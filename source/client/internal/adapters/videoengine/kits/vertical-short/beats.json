@@ -1,0 +1,32 @@
+{
+  "duration": 15,
+  "tag": "@breans",
+  "cta": "Try it today",
+  "beats": [
+    {
+      "at": 0,
+      "text": "You hired three AI assistants",
+      "emphasis": "three"
+    },
+    {
+      "at": 2.2,
+      "text": "and now you are the mailroom",
+      "emphasis": "mailroom"
+    },
+    {
+      "at": 5,
+      "text": "Give the team one task instead",
+      "emphasis": "one"
+    },
+    {
+      "at": 8.2,
+      "text": "They pass the work to each other",
+      "emphasis": "each"
+    },
+    {
+      "at": 11.4,
+      "text": "You get the finished result",
+      "emphasis": "finished"
+    }
+  ]
+}

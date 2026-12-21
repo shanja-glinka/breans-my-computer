@@ -1,0 +1,61 @@
+{
+  "voice": "en-ryan",
+  "lines": [
+    {
+      "at": 0.36,
+      "text": "A lesson in modern office efficiency."
+    },
+    {
+      "at": 2.94,
+      "text": "Meet Frank."
+    },
+    {
+      "at": 3.8,
+      "text": "He hired three assistants to save time."
+    },
+    {
+      "at": 6.36,
+      "text": "One writes."
+    },
+    {
+      "at": 7.4,
+      "text": "One reviews."
+    },
+    {
+      "at": 8.57,
+      "text": "So what does Frank do?"
+    },
+    {
+      "at": 10.45,
+      "text": "Interoffice mail."
+    },
+    {
+      "at": 13.05,
+      "text": "Each assistant saves Frank five minutes."
+    },
+    {
+      "at": 16.15,
+      "text": "He spends twenty passing their work around."
+    },
+    {
+      "at": 20.88,
+      "text": "In Breans, give the team one task."
+    },
+    {
+      "at": 23.56,
+      "text": "They pass the work to each other."
+    },
+    {
+      "at": 26.39,
+      "text": "Look. Frank finally has time for coffee."
+    },
+    {
+      "at": 29.77,
+      "text": "That was yesterday's coffee, Frank."
+    },
+    {
+      "at": 33.86,
+      "text": "Breans. Give your agents the work."
+    }
+  ]
+}

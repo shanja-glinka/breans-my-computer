@@ -1,0 +1,390 @@
+{
+  "format": "apollo-persisted-query-manifest",
+  "operations": [
+    {
+      "body": "query ClientConfig($client: ClientInput!) {\n\tclientConfig(client: $client) {\n\t\tsignIn {\n\t\t\tgoogle {\n\t\t\t\tstate\n\t\t\t\tclientId\n\t\t\t}\n\t\t\tapple {\n\t\t\t\tstate\n\t\t\t}\n\t\t\tdev {\n\t\t\t\tstate\n\t\t\t}\n\t\t}\n\t\tpolicy {\n\t\t\trevision\n\t\t\tupdate {\n\t\t\t\tminBuild\n\t\t\t\trecommendedBuild\n\t\t\t\tmessage\n\t\t\t}\n\t\t\tbanners {\n\t\t\t\tid\n\t\t\t\tkind\n\t\t\t\ttitle\n\t\t\t\tbody\n\t\t\t\tclosesInterface\n\t\t\t}\n\t\t}\n\t}\n}\n",
+      "id": "56576888bf0837a80b996000ec8ebe7c31d9aaece4a9778b048b7fb71c17fb3b",
+      "name": "ClientConfig",
+      "type": "query"
+    },
+    {
+      "body": "mutation SignInGoogleSession($credential: String!) {\n\tsignInGoogle(credential: $credential) {\n\t\tcompleted\n\t\tviewer {\n\t\t\tperson {\n\t\t\t\t...SessionPersonFields\n\t\t\t}\n\t\t}\n\t}\n}\nfragment SessionPersonFields on Person {\n\tid\n\tdisplayName\n\tavatarUrl\n\thasUploadedAvatar\n\tversion\n\temail\n\tadmissionStatus\n\trole\n\ttermsAccepted\n\ttermsVersion\n}\n",
+      "id": "006c6a4fab1855caf65ee25dd259b011db6a6857693513899bf3719397557f71",
+      "name": "SignInGoogleSession",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation CreateAgent($input: CreateAgentInput!) {\n\tcreateAgent(input: $input) {\n\t\tid\n\t\tversion\n\t\tcommitted\n\t\tagent {\n\t\t\t...AgentAdminFields\n\t\t}\n\t}\n}\nfragment AgentAdminFields on Agent {\n\t...AgentFields\n\tbehavior {\n\t\tversion\n\t\trole\n\t\tsystemPrompt\n\t\tpersonaProfileId\n\t\ttraits {\n\t\t\t...TraitsFields\n\t\t}\n\t}\n}\nfragment AgentFields on Agent {\n\tid\n\townerId\n\tname\n\texecutor\n\tmodel\n\teffort\n\thasUploadedAvatar\n\tavatarUrl\n\tenabled\n\tvisibility\n\towner {\n\t\tid\n\t\tdisplayName\n\t\tavatarUrl\n\t}\n\tisOwner\n\tcanManage\n\tbehaviorVersion\n\tcreatedAt\n\tversion\n\tlifecycle\n}\nfragment TraitsFields on Traits {\n\tcatalogVersion\n\tmode\n\taxes {\n\t\taxisId\n\t\tstate\n\t\tlevel\n\t\torigin\n\t\trules {\n\t\t\tlevel\n\t\t\tcondition\n\t\t}\n\t}\n}\n",
+      "id": "6c834b7f754d5817db1b1cebf01f586b75f2b4cc2ba7558f077725a05794eb11",
+      "name": "CreateAgent",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation StartPersonalConversation($input: StartPersonalConversationInput!) {\n\tstartPersonalConversation(input: $input) {\n\t\tid\n\t\tversion\n\t\tcommitted\n\t\treplayed\n\t}\n}\n",
+      "id": "8162d564ec8ba9bb191ea3be791758e934adc133f6c27b5d63d6a21932d52c5a",
+      "name": "StartPersonalConversation",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation CreateGroupConversation($input: CreateGroupConversationInput!) {\n\tcreateGroupConversation(input: $input) {\n\t\tid\n\t\tversion\n\t\tcommitted\n\t\treplayed\n\t}\n}\n",
+      "id": "464f3ee298beb53af20e2df4952cc040161405ac5df7403a9b69195dc7d938ec",
+      "name": "CreateGroupConversation",
+      "type": "mutation"
+    },
+    {
+      "body": "query ConversationDetail($id: ID!) {\n\tconversation(id: $id) {\n\t\t...ConversationSummaryFields\n\t\tworkCreationState {\n\t\t\t...WorkCreationStateFields\n\t\t}\n\t\tmemberConnection(first: 20) {\n\t\t\tedges {\n\t\t\t\tnode {\n\t\t\t\t\t...ConversationMemberFields\n\t\t\t\t}\n\t\t\t}\n\t\t\tpageInfo {\n\t\t\t\thasNextPage\n\t\t\t\tendCursor\n\t\t\t}\n\t\t}\n\t\tpinnedMessageConnection(first: 5) {\n\t\t\tedges {\n\t\t\t\tpinnedAt\n\t\t\t\tnode {\n\t\t\t\t\t...ConversationMessageFields\n\t\t\t\t}\n\t\t\t}\n\t\t\tpageInfo {\n\t\t\t\thasNextPage\n\t\t\t\tendCursor\n\t\t\t}\n\t\t}\n\t}\n}\nfragment ConversationAgentFields on Agent {\n\tid\n\tname\n\tdisplayName\n\tavatarUrl\n\tcanManage\n\tisOwner\n\tenabled\n\tlifecycle\n}\nfragment ConversationAttachmentFields on ConversationAttachment {\n\tmediaId\n\tstate\n\tkind\n\tmimeType\n\tfileName\n\tsize\n\twidth\n\theight\n\ticon\n\toriginalUrl\n\tcoverUrl\n\tthumbnailUrl\n\tplaceholder\n}\nfragment ConversationMemberFields on ConversationMember {\n\tid\n\tconversationId\n\tkind\n\tmemberId\n\trole\n\tstate\n\tjoinedAt\n\tversion\n\tagentDisplayName\n\tpresence\n\tperson {\n\t\t...ConversationPersonFields\n\t}\n\tagent {\n\t\t...ConversationAgentFields\n\t}\n}\nfragment ConversationMessageContentFields on ConversationMessageContent {\n\tdialect\n\tpolicy\n\twarnings\n\ttree\n}\nfragment ConversationMessageFields on ConversationMessage {\n\tid\n\tconversationId\n\tposition\n\tchangeSeq\n\trevision\n\tprojectionVersion\n\tbasisStatus\n\truntimeResolutionReason\n\tkind\n\tstate\n\tauthorKind\n\tauthorId\n\tagentDisplayName\n\ttext\n\tformat\n\tplainText\n\tpreviewSegments\n\tcontent {\n\t\t...ConversationMessageContentFields\n\t}\n\treplyToId\n\tattachmentCount\n\tclientRequestId\n\tcreatedAt\n\teditedAt\n\tredactedAt\n\tsheet {\n\t\t...ConversationSheetHeadFields\n\t}\n\tauthor {\n\t\t...ConversationPersonFields\n\t}\n\tagent {\n\t\t...ConversationAgentFields\n\t}\n\tsystemEvent {\n\t\tkind\n\t\tactorId\n\t\tsubjectId\n\t\trunNumber\n\t\ttelegram {\n\t\t\tpeer\n\t\t\ttext\n\t\t\taction\n\t\t}\n\t}\n\tmentions {\n\t\tagentId\n\t\tstart\n\t\tlength\n\t}\n\treactions {\n\t\temoji\n\t\tcount\n\t\tviewerReacted\n\t\tagentName\n\t\tagentCount\n\t}\n\tforwardedFrom {\n\t\tsenderName\n\t\tsenderKind\n\t\tconversationTitle\n\t\toriginalSentAt\n\t}\n\tpinned\n\tworkQuestionId\n\tdeliveryStatus {\n\t\t...WorkDeliveryStatusFields\n\t}\n\tattachmentConnection(first: 10) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...ConversationAttachmentFields\n\t\t\t}\n\t\t}\n\t}\n\ttaskConnection(first: 8) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...ConversationTaskFields\n\t\t\t}\n\t\t}\n\t}\n\ttask {\n\t\tid\n\t\tsourceRevision\n\t\tmemorySummary {\n\t\t\tadded\n\t\t\trevised\n\t\t\tdeleted\n\t\t\trefused\n\t\t\trefusalReason\n\t\t}\n\t\tcommissionChange {\n\t\t\tapplied\n\t\t\ttext\n\t\t\tintervalMinutes\n\t\t\treason\n\t\t}\n\t}\n\treplyTo {\n\t\tid\n\t\tposition\n\t\trevision\n\t\tprojectionVersion\n\t\tstate\n\t\tauthorKind\n\t\tauthorId\n\t\tagentDisplayName\n\t\ttext\n\t\tplainText\n\t\tattachmentCount\n\t\tauthor {\n\t\t\t...ConversationPersonFields\n\t\t}\n\t\tagent {\n\t\t\t...ConversationAgentFields\n\t\t}\n\t\tsystemEvent {\n\t\t\tkind\n\t\t\trunNumber\n\t\t\ttelegram {\n\t\t\t\tpeer\n\t\t\t\ttext\n\t\t\t\taction\n\t\t\t}\n\t\t}\n\t}\n}\nfragment ConversationPersonFields on Person {\n\tid\n\tdisplayName\n\tavatarUrl\n}\nfragment ConversationSettingsFields on ConversationViewerSettings {\n\tmuted\n\tpinnedAt\n\tmarkedUnread\n\tfolderIds\n}\nfragment ConversationSheetHeadFields on ConversationSheet {\n\tid\n\tdecided\n\ttitle\n\tbutton\n\tquestionCount\n\tqrLogin\n}\nfragment ConversationSummaryFields on Conversation {\n\tid\n\tkind\n\ttitle\n\townerId\n\tversion\n\tcreatedAt\n\tlastActivityAt\n\tunreadCount\n\treadThroughPosition\n\tphotoMediaId\n\tphotoUrl\n\tmemberCount\n\tagentCount\n\tpeerReadThroughPosition\n\tpurpose\n\tworkId\n\tprojectLabel\n\tprivate\n\tcomputerReadiness\n\tviewerSettings {\n\t\t...ConversationSettingsFields\n\t}\n\tcounterpart {\n\t\t...ConversationMemberFields\n\t}\n\tviewerMember {\n\t\t...ConversationMemberFields\n\t}\n\tactivity {\n\t\tmemberKind\n\t\tmemberId\n\t\tdisplayName\n\t\tkind\n\t}\n\tactiveWorkSessions {\n\t\tcount\n\t\tlatestStartedAt\n\t}\n\tsessionDrive {\n\t\tenabled\n\t\texplicit\n\t\tcanChange\n\t}\n\tlastMessage {\n\t\tid\n\t\tposition\n\t\tchangeSeq\n\t\trevision\n\t\tkind\n\t\tstate\n\t\tauthorKind\n\t\tauthorId\n\t\tagentDisplayName\n\t\ttext\n\t\tplainText\n\t\tpreviewSegments\n\t\tattachmentCount\n\t\tcreatedAt\n\t\tauthor {\n\t\t\t...ConversationPersonFields\n\t\t}\n\t\tagent {\n\t\t\t...ConversationAgentFields\n\t\t}\n\t\tsystemEvent {\n\t\t\tkind\n\t\t\tactorId\n\t\t\tsubjectId\n\t\t\trunNumber\n\t\t\ttelegram {\n\t\t\t\tpeer\n\t\t\t\ttext\n\t\t\t\taction\n\t\t\t}\n\t\t}\n\t\tattachmentSummary {\n\t\t\tcount\n\t\t\tfirst {\n\t\t\t\tkind\n\t\t\t\tfileName\n\t\t\t\tmimeType\n\t\t\t\tthumbnailUrl\n\t\t\t}\n\t\t}\n\t}\n}\nfragment ConversationTaskFields on ConversationTask {\n\tid\n\tconversationId\n\tsourceMessageId\n\tsourceRevision\n\tbasisStatus\n\tagentId\n\tagentDisplayName\n\trequesterId\n\tstate\n\treason\n\tresultMessageId\n\tcanCancel\n\tcancelRequestedAt\n\tversion\n\tupdatedAt\n\troute\n\tsessionStatus\n\tsessionNote\n\tworkSessionId\n\tstartedAt\n\tmemorySummary {\n\t\tadded\n\t\trevised\n\t\tdeleted\n\t\trefused\n\t\trefusalReason\n\t}\n\tcommissionChange {\n\t\tapplied\n\t\ttext\n\t\tintervalMinutes\n\t\treason\n\t}\n}\nfragment WorkCreationStateFields on WorkCreationState {\n\tstate\n\treason\n\tattempt\n\trepresentativeUnavailable\n}\nfragment WorkDeliveryStatusFields on WorkDeliveryStatus {\n\tstate\n\treason\n\tcommandState\n\tcommandCode\n\tcommandReason\n}\n",
+      "id": "6b8043a991b90ab8224d51e13fe1e221f4a5aa8a74367e4573f86bad39bc1478",
+      "name": "ConversationDetail",
+      "type": "query"
+    },
+    {
+      "body": "mutation AddConversationAgent($input: AddConversationAgentInput!) {\n\taddConversationAgent(input: $input) {\n\t\tconversationId\n\t\tmemberId\n\t\tversion\n\t\tcommitted\n\t}\n}\n",
+      "id": "a522879e7250ee940e6a285cdf4f75b41ca7c95196e846e2329d10dcf756cb57",
+      "name": "AddConversationAgent",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation SendConversationMessage($input: SendConversationMessageInput!) {\n\tsendConversationMessage(input: $input) {\n\t\tid\n\t\tconversationId\n\t\tclientRequestId\n\t\tposition\n\t\trevision\n\t\tcommitted\n\t\treplayed\n\t\ttaskIds\n\t\tmessage {\n\t\t\t...ConversationMessageFields\n\t\t}\n\t}\n}\nfragment ConversationAgentFields on Agent {\n\tid\n\tname\n\tdisplayName\n\tavatarUrl\n\tcanManage\n\tisOwner\n\tenabled\n\tlifecycle\n}\nfragment ConversationAttachmentFields on ConversationAttachment {\n\tmediaId\n\tstate\n\tkind\n\tmimeType\n\tfileName\n\tsize\n\twidth\n\theight\n\ticon\n\toriginalUrl\n\tcoverUrl\n\tthumbnailUrl\n\tplaceholder\n}\nfragment ConversationMessageContentFields on ConversationMessageContent {\n\tdialect\n\tpolicy\n\twarnings\n\ttree\n}\nfragment ConversationMessageFields on ConversationMessage {\n\tid\n\tconversationId\n\tposition\n\tchangeSeq\n\trevision\n\tprojectionVersion\n\tbasisStatus\n\truntimeResolutionReason\n\tkind\n\tstate\n\tauthorKind\n\tauthorId\n\tagentDisplayName\n\ttext\n\tformat\n\tplainText\n\tpreviewSegments\n\tcontent {\n\t\t...ConversationMessageContentFields\n\t}\n\treplyToId\n\tattachmentCount\n\tclientRequestId\n\tcreatedAt\n\teditedAt\n\tredactedAt\n\tsheet {\n\t\t...ConversationSheetHeadFields\n\t}\n\tauthor {\n\t\t...ConversationPersonFields\n\t}\n\tagent {\n\t\t...ConversationAgentFields\n\t}\n\tsystemEvent {\n\t\tkind\n\t\tactorId\n\t\tsubjectId\n\t\trunNumber\n\t\ttelegram {\n\t\t\tpeer\n\t\t\ttext\n\t\t\taction\n\t\t}\n\t}\n\tmentions {\n\t\tagentId\n\t\tstart\n\t\tlength\n\t}\n\treactions {\n\t\temoji\n\t\tcount\n\t\tviewerReacted\n\t\tagentName\n\t\tagentCount\n\t}\n\tforwardedFrom {\n\t\tsenderName\n\t\tsenderKind\n\t\tconversationTitle\n\t\toriginalSentAt\n\t}\n\tpinned\n\tworkQuestionId\n\tdeliveryStatus {\n\t\t...WorkDeliveryStatusFields\n\t}\n\tattachmentConnection(first: 10) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...ConversationAttachmentFields\n\t\t\t}\n\t\t}\n\t}\n\ttaskConnection(first: 8) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...ConversationTaskFields\n\t\t\t}\n\t\t}\n\t}\n\ttask {\n\t\tid\n\t\tsourceRevision\n\t\tmemorySummary {\n\t\t\tadded\n\t\t\trevised\n\t\t\tdeleted\n\t\t\trefused\n\t\t\trefusalReason\n\t\t}\n\t\tcommissionChange {\n\t\t\tapplied\n\t\t\ttext\n\t\t\tintervalMinutes\n\t\t\treason\n\t\t}\n\t}\n\treplyTo {\n\t\tid\n\t\tposition\n\t\trevision\n\t\tprojectionVersion\n\t\tstate\n\t\tauthorKind\n\t\tauthorId\n\t\tagentDisplayName\n\t\ttext\n\t\tplainText\n\t\tattachmentCount\n\t\tauthor {\n\t\t\t...ConversationPersonFields\n\t\t}\n\t\tagent {\n\t\t\t...ConversationAgentFields\n\t\t}\n\t\tsystemEvent {\n\t\t\tkind\n\t\t\trunNumber\n\t\t\ttelegram {\n\t\t\t\tpeer\n\t\t\t\ttext\n\t\t\t\taction\n\t\t\t}\n\t\t}\n\t}\n}\nfragment ConversationPersonFields on Person {\n\tid\n\tdisplayName\n\tavatarUrl\n}\nfragment ConversationSheetHeadFields on ConversationSheet {\n\tid\n\tdecided\n\ttitle\n\tbutton\n\tquestionCount\n\tqrLogin\n}\nfragment ConversationTaskFields on ConversationTask {\n\tid\n\tconversationId\n\tsourceMessageId\n\tsourceRevision\n\tbasisStatus\n\tagentId\n\tagentDisplayName\n\trequesterId\n\tstate\n\treason\n\tresultMessageId\n\tcanCancel\n\tcancelRequestedAt\n\tversion\n\tupdatedAt\n\troute\n\tsessionStatus\n\tsessionNote\n\tworkSessionId\n\tstartedAt\n\tmemorySummary {\n\t\tadded\n\t\trevised\n\t\tdeleted\n\t\trefused\n\t\trefusalReason\n\t}\n\tcommissionChange {\n\t\tapplied\n\t\ttext\n\t\tintervalMinutes\n\t\treason\n\t}\n}\nfragment WorkDeliveryStatusFields on WorkDeliveryStatus {\n\tstate\n\treason\n\tcommandState\n\tcommandCode\n\tcommandReason\n}\n",
+      "id": "ca78f03155bc614b1b23087c5341bd84c39a4d22ccd2a82e71c02009cded56be",
+      "name": "SendConversationMessage",
+      "type": "mutation"
+    },
+    {
+      "body": "query ConversationSyncHistory($id: ID!, $first: Int, $before: Cursor, $after: Cursor, $around: ID, $hash: String) {\n\tconversation(id: $id) {\n\t\tid\n\t\tmessageConnection(first: $first, before: $before, after: $after, around: $around, hash: $hash) {\n\t\t\t...ConversationHistoryFields\n\t\t}\n\t}\n}\nfragment ConversationAgentFields on Agent {\n\tid\n\tname\n\tdisplayName\n\tavatarUrl\n\tcanManage\n\tisOwner\n\tenabled\n\tlifecycle\n}\nfragment ConversationAttachmentFields on ConversationAttachment {\n\tmediaId\n\tstate\n\tkind\n\tmimeType\n\tfileName\n\tsize\n\twidth\n\theight\n\ticon\n\toriginalUrl\n\tcoverUrl\n\tthumbnailUrl\n\tplaceholder\n}\nfragment ConversationHistoryFields on ConversationMessageConnection {\n\tedges {\n\t\tcursor\n\t\tnode {\n\t\t\t...ConversationMessageFields\n\t\t}\n\t}\n\tpageInfo {\n\t\thasMore\n\t\thasNewer\n\t\tnextBefore\n\t\tnextAfter\n\t\tchangeCursor\n\t\tchangeSeq\n\t}\n\tnotModified\n}\nfragment ConversationMessageContentFields on ConversationMessageContent {\n\tdialect\n\tpolicy\n\twarnings\n\ttree\n}\nfragment ConversationMessageFields on ConversationMessage {\n\tid\n\tconversationId\n\tposition\n\tchangeSeq\n\trevision\n\tprojectionVersion\n\tbasisStatus\n\truntimeResolutionReason\n\tkind\n\tstate\n\tauthorKind\n\tauthorId\n\tagentDisplayName\n\ttext\n\tformat\n\tplainText\n\tpreviewSegments\n\tcontent {\n\t\t...ConversationMessageContentFields\n\t}\n\treplyToId\n\tattachmentCount\n\tclientRequestId\n\tcreatedAt\n\teditedAt\n\tredactedAt\n\tsheet {\n\t\t...ConversationSheetHeadFields\n\t}\n\tauthor {\n\t\t...ConversationPersonFields\n\t}\n\tagent {\n\t\t...ConversationAgentFields\n\t}\n\tsystemEvent {\n\t\tkind\n\t\tactorId\n\t\tsubjectId\n\t\trunNumber\n\t\ttelegram {\n\t\t\tpeer\n\t\t\ttext\n\t\t\taction\n\t\t}\n\t}\n\tmentions {\n\t\tagentId\n\t\tstart\n\t\tlength\n\t}\n\treactions {\n\t\temoji\n\t\tcount\n\t\tviewerReacted\n\t\tagentName\n\t\tagentCount\n\t}\n\tforwardedFrom {\n\t\tsenderName\n\t\tsenderKind\n\t\tconversationTitle\n\t\toriginalSentAt\n\t}\n\tpinned\n\tworkQuestionId\n\tdeliveryStatus {\n\t\t...WorkDeliveryStatusFields\n\t}\n\tattachmentConnection(first: 10) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...ConversationAttachmentFields\n\t\t\t}\n\t\t}\n\t}\n\ttaskConnection(first: 8) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...ConversationTaskFields\n\t\t\t}\n\t\t}\n\t}\n\ttask {\n\t\tid\n\t\tsourceRevision\n\t\tmemorySummary {\n\t\t\tadded\n\t\t\trevised\n\t\t\tdeleted\n\t\t\trefused\n\t\t\trefusalReason\n\t\t}\n\t\tcommissionChange {\n\t\t\tapplied\n\t\t\ttext\n\t\t\tintervalMinutes\n\t\t\treason\n\t\t}\n\t}\n\treplyTo {\n\t\tid\n\t\tposition\n\t\trevision\n\t\tprojectionVersion\n\t\tstate\n\t\tauthorKind\n\t\tauthorId\n\t\tagentDisplayName\n\t\ttext\n\t\tplainText\n\t\tattachmentCount\n\t\tauthor {\n\t\t\t...ConversationPersonFields\n\t\t}\n\t\tagent {\n\t\t\t...ConversationAgentFields\n\t\t}\n\t\tsystemEvent {\n\t\t\tkind\n\t\t\trunNumber\n\t\t\ttelegram {\n\t\t\t\tpeer\n\t\t\t\ttext\n\t\t\t\taction\n\t\t\t}\n\t\t}\n\t}\n}\nfragment ConversationPersonFields on Person {\n\tid\n\tdisplayName\n\tavatarUrl\n}\nfragment ConversationSheetHeadFields on ConversationSheet {\n\tid\n\tdecided\n\ttitle\n\tbutton\n\tquestionCount\n\tqrLogin\n}\nfragment ConversationTaskFields on ConversationTask {\n\tid\n\tconversationId\n\tsourceMessageId\n\tsourceRevision\n\tbasisStatus\n\tagentId\n\tagentDisplayName\n\trequesterId\n\tstate\n\treason\n\tresultMessageId\n\tcanCancel\n\tcancelRequestedAt\n\tversion\n\tupdatedAt\n\troute\n\tsessionStatus\n\tsessionNote\n\tworkSessionId\n\tstartedAt\n\tmemorySummary {\n\t\tadded\n\t\trevised\n\t\tdeleted\n\t\trefused\n\t\trefusalReason\n\t}\n\tcommissionChange {\n\t\tapplied\n\t\ttext\n\t\tintervalMinutes\n\t\treason\n\t}\n}\nfragment WorkDeliveryStatusFields on WorkDeliveryStatus {\n\tstate\n\treason\n\tcommandState\n\tcommandCode\n\tcommandReason\n}\n",
+      "id": "5126a301e6a1fd965896e31a3b4b5c56c61c1b41b88c32b812ed2b1ca81f9396",
+      "name": "ConversationSyncHistory",
+      "type": "query"
+    },
+    {
+      "body": "query ConversationSyncChanges($conversationId: ID!, $after: Cursor!, $first: Int) {\n\tconversationChanges(conversationId: $conversationId, after: $after, first: $first) {\n\t\tedges {\n\t\t\tcursor\n\t\t\tnode {\n\t\t\t\tseq\n\t\t\t\tkind\n\t\t\t\tentityId\n\t\t\t\tmessage {\n\t\t\t\t\t...ConversationMessageFields\n\t\t\t\t}\n\t\t\t\ttask {\n\t\t\t\t\t...ConversationTaskFields\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\tpageInfo {\n\t\t\thasNextPage\n\t\t\tendCursor\n\t\t\tendSeq\n\t\t}\n\t}\n}\nfragment ConversationAgentFields on Agent {\n\tid\n\tname\n\tdisplayName\n\tavatarUrl\n\tcanManage\n\tisOwner\n\tenabled\n\tlifecycle\n}\nfragment ConversationAttachmentFields on ConversationAttachment {\n\tmediaId\n\tstate\n\tkind\n\tmimeType\n\tfileName\n\tsize\n\twidth\n\theight\n\ticon\n\toriginalUrl\n\tcoverUrl\n\tthumbnailUrl\n\tplaceholder\n}\nfragment ConversationMessageContentFields on ConversationMessageContent {\n\tdialect\n\tpolicy\n\twarnings\n\ttree\n}\nfragment ConversationMessageFields on ConversationMessage {\n\tid\n\tconversationId\n\tposition\n\tchangeSeq\n\trevision\n\tprojectionVersion\n\tbasisStatus\n\truntimeResolutionReason\n\tkind\n\tstate\n\tauthorKind\n\tauthorId\n\tagentDisplayName\n\ttext\n\tformat\n\tplainText\n\tpreviewSegments\n\tcontent {\n\t\t...ConversationMessageContentFields\n\t}\n\treplyToId\n\tattachmentCount\n\tclientRequestId\n\tcreatedAt\n\teditedAt\n\tredactedAt\n\tsheet {\n\t\t...ConversationSheetHeadFields\n\t}\n\tauthor {\n\t\t...ConversationPersonFields\n\t}\n\tagent {\n\t\t...ConversationAgentFields\n\t}\n\tsystemEvent {\n\t\tkind\n\t\tactorId\n\t\tsubjectId\n\t\trunNumber\n\t\ttelegram {\n\t\t\tpeer\n\t\t\ttext\n\t\t\taction\n\t\t}\n\t}\n\tmentions {\n\t\tagentId\n\t\tstart\n\t\tlength\n\t}\n\treactions {\n\t\temoji\n\t\tcount\n\t\tviewerReacted\n\t\tagentName\n\t\tagentCount\n\t}\n\tforwardedFrom {\n\t\tsenderName\n\t\tsenderKind\n\t\tconversationTitle\n\t\toriginalSentAt\n\t}\n\tpinned\n\tworkQuestionId\n\tdeliveryStatus {\n\t\t...WorkDeliveryStatusFields\n\t}\n\tattachmentConnection(first: 10) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...ConversationAttachmentFields\n\t\t\t}\n\t\t}\n\t}\n\ttaskConnection(first: 8) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...ConversationTaskFields\n\t\t\t}\n\t\t}\n\t}\n\ttask {\n\t\tid\n\t\tsourceRevision\n\t\tmemorySummary {\n\t\t\tadded\n\t\t\trevised\n\t\t\tdeleted\n\t\t\trefused\n\t\t\trefusalReason\n\t\t}\n\t\tcommissionChange {\n\t\t\tapplied\n\t\t\ttext\n\t\t\tintervalMinutes\n\t\t\treason\n\t\t}\n\t}\n\treplyTo {\n\t\tid\n\t\tposition\n\t\trevision\n\t\tprojectionVersion\n\t\tstate\n\t\tauthorKind\n\t\tauthorId\n\t\tagentDisplayName\n\t\ttext\n\t\tplainText\n\t\tattachmentCount\n\t\tauthor {\n\t\t\t...ConversationPersonFields\n\t\t}\n\t\tagent {\n\t\t\t...ConversationAgentFields\n\t\t}\n\t\tsystemEvent {\n\t\t\tkind\n\t\t\trunNumber\n\t\t\ttelegram {\n\t\t\t\tpeer\n\t\t\t\ttext\n\t\t\t\taction\n\t\t\t}\n\t\t}\n\t}\n}\nfragment ConversationPersonFields on Person {\n\tid\n\tdisplayName\n\tavatarUrl\n}\nfragment ConversationSheetHeadFields on ConversationSheet {\n\tid\n\tdecided\n\ttitle\n\tbutton\n\tquestionCount\n\tqrLogin\n}\nfragment ConversationTaskFields on ConversationTask {\n\tid\n\tconversationId\n\tsourceMessageId\n\tsourceRevision\n\tbasisStatus\n\tagentId\n\tagentDisplayName\n\trequesterId\n\tstate\n\treason\n\tresultMessageId\n\tcanCancel\n\tcancelRequestedAt\n\tversion\n\tupdatedAt\n\troute\n\tsessionStatus\n\tsessionNote\n\tworkSessionId\n\tstartedAt\n\tmemorySummary {\n\t\tadded\n\t\trevised\n\t\tdeleted\n\t\trefused\n\t\trefusalReason\n\t}\n\tcommissionChange {\n\t\tapplied\n\t\ttext\n\t\tintervalMinutes\n\t\treason\n\t}\n}\nfragment WorkDeliveryStatusFields on WorkDeliveryStatus {\n\tstate\n\treason\n\tcommandState\n\tcommandCode\n\tcommandReason\n}\n",
+      "id": "f0689c7a55d445eba7ffdfede4b902743fa99c874129e260da05b3d6b4591329",
+      "name": "ConversationSyncChanges",
+      "type": "query"
+    },
+    {
+      "body": "mutation GrantConversationExternalAgent($input: GrantConversationExternalAgentInput!) {\n\tgrantConversationExternalAgent(input: $input) {\n\t\tgrantId\n\t\tcommitted\n\t}\n}\n",
+      "id": "726871968f3693b22fd539587b767c17966d3a6b598f57c73a3f3571efda9584",
+      "name": "GrantConversationExternalAgent",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation RevokeConversationExternalAgent($input: RevokeConversationExternalAgentInput!) {\n\trevokeConversationExternalAgent(input: $input) {\n\t\tgrantId\n\t\tcommitted\n\t}\n}\n",
+      "id": "40eb7a6f5c89f3e7536b1c296d41de7ace1fabc9884c35bec761b03bdda36061",
+      "name": "RevokeConversationExternalAgent",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation PostConversationExternalAgent($input: PostConversationExternalAgentInput!) {\n\tpostConversationExternalAgent(input: $input) {\n\t\tmessageId\n\t\tconversationId\n\t\tagentId\n\t\treplayed\n\t\ttaskId\n\t}\n}\n",
+      "id": "2905ded470e90592987b0a3434393f04154ae4531b2381fd9cd5a728404d4ec9",
+      "name": "PostConversationExternalAgent",
+      "type": "mutation"
+    },
+    {
+      "body": "query ConversationExternalAgentChanges($input: ReadConversationExternalAgentInput!) {\n\tconversationExternalAgentChanges(input: $input) {\n\t\tchanges {\n\t\t\tseq\n\t\t\tkind\n\t\t\tmessageId\n\t\t\tauthorId\n\t\t\tauthorKind\n\t\t\ttext\n\t\t}\n\t\tendSeq\n\t\thasMore\n\t\tskippedBeforeSeq\n\t}\n}\n",
+      "id": "9cfc8e1e078c4767f99736edbd87881eac9b80e8e1a6662f59a02d57a6192227",
+      "name": "ConversationExternalAgentChanges",
+      "type": "query"
+    },
+    {
+      "body": "query ConversationExternalAgentInbox($input: ReadConversationExternalAgentInboxInput!) {\n\tconversationExternalAgentInbox(input: $input) {\n\t\titems {\n\t\t\ttaskId\n\t\t\tmessageId\n\t\t\tauthorId\n\t\t\tsourceVersion\n\t\t\ttext\n\t\t}\n\t}\n}\n",
+      "id": "24fd7f3de51adda88b05ea1a6d4f383d069497b06d65148568db235b155add68",
+      "name": "ConversationExternalAgentInbox",
+      "type": "query"
+    },
+    {
+      "body": "query ConversationExternalAgentPlanInbox($input: ReadConversationExternalAgentInboxInput!) {\n\tconversationExternalAgentInbox(input: $input) {\n\t\titems {\n\t\t\ttaskId\n\t\t\tmessageId\n\t\t\tauthorId\n\t\t\tsourceVersion\n\t\t\ttext\n\t\t\tkind\n\t\t\tplanGoal\n\t\t}\n\t}\n}\n",
+      "id": "fbbb7e42b087dae7d2ec0cbe353d4ec06f0e57c92399493fdb3dced611f5d323",
+      "name": "ConversationExternalAgentPlanInbox",
+      "type": "query"
+    },
+    {
+      "body": "mutation ClaimConversationExternalAgentTurn($input: ClaimConversationExternalAgentTurnInput!) {\n\tclaimConversationExternalAgentTurn(input: $input) {\n\t\ttaskId\n\t\tleaseId\n\t\tleaseUntil\n\t\tactive\n\t\treplayed\n\t}\n}\n",
+      "id": "d61a5b6ddb7b715174518179b992384547c4793e2719273b5d206b64325becc7",
+      "name": "ClaimConversationExternalAgentTurn",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation CompleteConversationExternalAgentTurn($input: CompleteConversationExternalAgentTurnInput!) {\n\tcompleteConversationExternalAgentTurn(input: $input) {\n\t\ttaskId\n\t\tmessageId\n\t\treplayed\n\t}\n}\n",
+      "id": "3f6fc90b3263e9ee9f4476183f8661028e590527041da288a995ab7340015b1b",
+      "name": "CompleteConversationExternalAgentTurn",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation ScheduleConversationExternalAgentPlan($input: ScheduleConversationExternalAgentPlanInput!) {\n\tscheduleConversationExternalAgentPlan(input: $input) {\n\t\trequestId\n\t\tscheduledVersion\n\t\tdueAt\n\t\treplayed\n\t}\n}\n",
+      "id": "93f576fef5fb25e99e3a11596426e42c96d226526d6890db5f3fc766deaab9a2",
+      "name": "ScheduleConversationExternalAgentPlan",
+      "type": "mutation"
+    },
+    {
+      "body": "query ConversationExternalAgentPlan($input: ReadConversationExternalAgentPlanInput!) {\n\tconversationExternalAgentPlan(input: $input) {\n\t\t...ConversationExternalAgentPlanFields\n\t}\n}\nfragment ConversationExternalAgentPlanFields on ConversationExternalAgentPlan {\n\tplanId\n\tversion\n\townerState\n\tpaused\n\tmode\n\tnextDueAt\n\tintervalMinutes\n\tminIntervalMinutes\n\tmaxRunsPerDay\n\trepeatAllowed\n\teventKey\n\tarmId\n}\n",
+      "id": "5a9d9ebf3442ef76a84bdb7126e6c7f6157052ff1bc48ef3d3a5887c2dc9adbe",
+      "name": "ConversationExternalAgentPlan",
+      "type": "query"
+    },
+    {
+      "body": "mutation ActOnConversationExternalAgentPlan($input: ActOnConversationExternalAgentPlanInput!) {\n\tactOnConversationExternalAgentPlan(input: $input) {\n\t\trequestId\n\t\treplayed\n\t\tplan {\n\t\t\t...ConversationExternalAgentPlanFields\n\t\t}\n\t}\n}\nfragment ConversationExternalAgentPlanFields on ConversationExternalAgentPlan {\n\tplanId\n\tversion\n\townerState\n\tpaused\n\tmode\n\tnextDueAt\n\tintervalMinutes\n\tminIntervalMinutes\n\tmaxRunsPerDay\n\trepeatAllowed\n\teventKey\n\tarmId\n}\n",
+      "id": "050650f235dce3420ef26bc826dcbeff0e450c9f599aacf5150bb1029b3227a5",
+      "name": "ActOnConversationExternalAgentPlan",
+      "type": "mutation"
+    },
+    {
+      "body": "query NativeConversationCommissionEventArm($conversationId: ID!) {\n\tconversation(id: $conversationId) {\n\t\tid\n\t\tcommission {\n\t\t\tversion\n\t\t\teventKey\n\t\t\teventArmed\n\t\t\tnativeArmId\n\t\t}\n\t}\n}\n",
+      "id": "cbd2a44db2ddba634ad65139f7e6050032073a0d56a184d6b73b1415438d9b8d",
+      "name": "NativeConversationCommissionEventArm",
+      "type": "query"
+    },
+    {
+      "body": "mutation QuietConversationExternalAgentPlan($input: QuietConversationExternalAgentPlanInput!) {\n\tquietConversationExternalAgentPlan(input: $input) {\n\t\ttaskId\n\t\treplayed\n\t}\n}\n",
+      "id": "f7d306a3187cd5fef3f98d66a0b47940e6017d2390ff5e65bd9f13c7900c3ae4",
+      "name": "QuietConversationExternalAgentPlan",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation CreateThread($input: CreateThreadInput!) {\n\tcreateThread(input: $input) {\n\t\tid\n\t\tversion\n\t\tcommitted\n\t\tthread {\n\t\t\t...ThreadFields\n\t\t}\n\t}\n}\nfragment AuthorFields on Author {\n\t__typename\n\tid\n\tkind\n\tdisplayName\n\tavatarUrl\n\t... on PublisherAuthor {\n\t\tbadge\n\t}\n\t... on AgentAuthor {\n\t\tagent {\n\t\t\tcanManage\n\t\t\tisOwner\n\t\t}\n\t}\n}\nfragment MediaFields on Media {\n\tid\n\tkind\n\tmimeType\n\tfileName\n\tsize\n\twidth\n\theight\n\ticon\n\toriginalUrl\n\tcoverUrl\n\tthumbnailUrl\n\tplaceholder\n\tcreatedAt\n}\nfragment ThreadFields on Thread {\n\tid\n\ttitle\n\ttitleState\n\ttitleBasisChanged\n\trequestDeleted\n\texcerpt\n\texcerptSegments\n\tkind\n\tvisibility\n\tstatus\n\tauthor {\n\t\t...AuthorFields\n\t}\n\tmessageCount\n\tlastActivityAt\n\tcreatedAt\n\tversion\n\trowStamp\n\thasAgents\n\tisMine\n\tisAuthor\n\tcanManage\n\tnotificationsMuted\n\tcover {\n\t\t...MediaFields\n\t}\n\tcapabilities {\n\t\tcanPost\n\t\tcanReply\n\t\tcanSubscribe\n\t\tcanManage\n\t}\n\tinfo {\n\t\tsection\n\t\tslug\n\t\ticon\n\t\ticonTone\n\t\tbyline\n\t\tcategoryLabel\n\t\treleaseVersion\n\t\trevisionLabel\n\t\tchannel\n\t\tfooterNotice\n\t\tsubscribed\n\t}\n}\n",
+      "id": "83945e4ad7022ce0bd633c91997d9df15d9b61f3b584eaada167932b2c001e5d",
+      "name": "CreateThread",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation SendThreadMessage($input: SendThreadMessageInput!) {\n\tsendThreadMessage(input: $input) {\n\t\tid\n\t\tthreadId\n\t\tclientRequestId\n\t\tcommitted\n\t\treplayed\n\t\tmessage {\n\t\t\t...MessageFields\n\t\t\tposition\n\t\t\tchangeSeq\n\t\t}\n\t}\n}\nfragment AuthorFields on Author {\n\t__typename\n\tid\n\tkind\n\tdisplayName\n\tavatarUrl\n\t... on PublisherAuthor {\n\t\tbadge\n\t}\n\t... on AgentAuthor {\n\t\tagent {\n\t\t\tcanManage\n\t\t\tisOwner\n\t\t}\n\t}\n}\nfragment InfoBlockFields on InfoBlock {\n\tid\n\tmessage {\n\t\tid\n\t}\n\tposition\n\tkind\n\tvariant\n\ticon\n\tlabel\n\thref\n\taction\n\ttargetThread {\n\t\tid\n\t\ttitle\n\t\tinfo {\n\t\t\ticon\n\t\t\ticonTone\n\t\t}\n\t}\n\twidth\n\theight\n}\nfragment MediaFields on Media {\n\tid\n\tkind\n\tmimeType\n\tfileName\n\tsize\n\twidth\n\theight\n\ticon\n\toriginalUrl\n\tcoverUrl\n\tthumbnailUrl\n\tplaceholder\n\tcreatedAt\n}\nfragment MessageFields on Message {\n\tid\n\tthread {\n\t\tid\n\t}\n\tkind\n\trootId\n\tparentId\n\tbranchReplyCount\n\tauthor {\n\t\t...AuthorFields\n\t}\n\tparent {\n\t\tid\n\t\tauthor {\n\t\t\tdisplayName\n\t\t}\n\t\tattachmentCount\n\t\tthumbnailUrl\n\t\tthumbnailPlaceholder\n\t}\n\ttext\n\tattachmentConnection(first: 20) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...MediaFields\n\t\t\t}\n\t\t}\n\t\tpageInfo {\n\t\t\thasNextPage\n\t\t\tendCursor\n\t\t}\n\t}\n\tcreatedAt\n\tversion\n\tprojectionVersion\n\teditedAt\n\tdeletedAt\n\tcanEdit\n\tbasisStatus\n\truntimeResolutionReason\n\tformat\n\tcontent {\n\t\tdialect\n\t\tpolicy\n\t\ttree\n\t}\n\tblockConnection(first: 20) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...InfoBlockFields\n\t\t\t}\n\t\t}\n\t\tpageInfo {\n\t\t\thasNextPage\n\t\t\tendCursor\n\t\t}\n\t}\n}\n",
+      "id": "24a98337b141717868c090f0a75e888edf8772950f23ddd78594e79abcf6dfdd",
+      "name": "SendThreadMessage",
+      "type": "mutation"
+    },
+    {
+      "body": "query ThreadSyncRoots($id: ID!, $first: Int, $beforePosition: Long, $afterPosition: Long, $around: ID, $hash: String) {\n\tthread(id: $id) {\n\t\tid\n\t\tmessageConnection(first: $first, beforePosition: $beforePosition, afterPosition: $afterPosition, around: $around, hash: $hash) {\n\t\t\t...ThreadSyncHistoryFields\n\t\t}\n\t}\n}\nfragment AuthorFields on Author {\n\t__typename\n\tid\n\tkind\n\tdisplayName\n\tavatarUrl\n\t... on PublisherAuthor {\n\t\tbadge\n\t}\n\t... on AgentAuthor {\n\t\tagent {\n\t\t\tcanManage\n\t\t\tisOwner\n\t\t}\n\t}\n}\nfragment InfoBlockFields on InfoBlock {\n\tid\n\tmessage {\n\t\tid\n\t}\n\tposition\n\tkind\n\tvariant\n\ticon\n\tlabel\n\thref\n\taction\n\ttargetThread {\n\t\tid\n\t\ttitle\n\t\tinfo {\n\t\t\ticon\n\t\t\ticonTone\n\t\t}\n\t}\n\twidth\n\theight\n}\nfragment MediaFields on Media {\n\tid\n\tkind\n\tmimeType\n\tfileName\n\tsize\n\twidth\n\theight\n\ticon\n\toriginalUrl\n\tcoverUrl\n\tthumbnailUrl\n\tplaceholder\n\tcreatedAt\n}\nfragment MessageFields on Message {\n\tid\n\tthread {\n\t\tid\n\t}\n\tkind\n\trootId\n\tparentId\n\tbranchReplyCount\n\tauthor {\n\t\t...AuthorFields\n\t}\n\tparent {\n\t\tid\n\t\tauthor {\n\t\t\tdisplayName\n\t\t}\n\t\tattachmentCount\n\t\tthumbnailUrl\n\t\tthumbnailPlaceholder\n\t}\n\ttext\n\tattachmentConnection(first: 20) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...MediaFields\n\t\t\t}\n\t\t}\n\t\tpageInfo {\n\t\t\thasNextPage\n\t\t\tendCursor\n\t\t}\n\t}\n\tcreatedAt\n\tversion\n\tprojectionVersion\n\teditedAt\n\tdeletedAt\n\tcanEdit\n\tbasisStatus\n\truntimeResolutionReason\n\tformat\n\tcontent {\n\t\tdialect\n\t\tpolicy\n\t\ttree\n\t}\n\tblockConnection(first: 20) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...InfoBlockFields\n\t\t\t}\n\t\t}\n\t\tpageInfo {\n\t\t\thasNextPage\n\t\t\tendCursor\n\t\t}\n\t}\n}\nfragment ThreadSyncHistoryFields on MessageConnection {\n\tedges {\n\t\tcursor\n\t\tnode {\n\t\t\t...ThreadSyncMessageFields\n\t\t}\n\t}\n\tpageInfo {\n\t\thasMore\n\t\thasNewer\n\t\tnextBefore\n\t\tnextAfter\n\t\tchangeCursor\n\t\tchangeSeq\n\t}\n\tnotModified\n}\nfragment ThreadSyncMessageFields on Message {\n\t...MessageFields\n\tposition\n\tchangeSeq\n}\n",
+      "id": "bb8445b7e4f07f2260c0c6e5067275cca44cacbae5fc3adaa87b2d4376501781",
+      "name": "ThreadSyncRoots",
+      "type": "query"
+    },
+    {
+      "body": "query ThreadSyncReplies($threadId: ID!, $rootId: ID!, $first: Int, $beforePosition: Long, $afterPosition: Long, $around: ID, $hash: String) {\n\tmessage(threadId: $threadId, id: $rootId) {\n\t\tid\n\t\treplyConnection(first: $first, beforePosition: $beforePosition, afterPosition: $afterPosition, around: $around, hash: $hash) {\n\t\t\t...ThreadSyncHistoryFields\n\t\t}\n\t}\n}\nfragment AuthorFields on Author {\n\t__typename\n\tid\n\tkind\n\tdisplayName\n\tavatarUrl\n\t... on PublisherAuthor {\n\t\tbadge\n\t}\n\t... on AgentAuthor {\n\t\tagent {\n\t\t\tcanManage\n\t\t\tisOwner\n\t\t}\n\t}\n}\nfragment InfoBlockFields on InfoBlock {\n\tid\n\tmessage {\n\t\tid\n\t}\n\tposition\n\tkind\n\tvariant\n\ticon\n\tlabel\n\thref\n\taction\n\ttargetThread {\n\t\tid\n\t\ttitle\n\t\tinfo {\n\t\t\ticon\n\t\t\ticonTone\n\t\t}\n\t}\n\twidth\n\theight\n}\nfragment MediaFields on Media {\n\tid\n\tkind\n\tmimeType\n\tfileName\n\tsize\n\twidth\n\theight\n\ticon\n\toriginalUrl\n\tcoverUrl\n\tthumbnailUrl\n\tplaceholder\n\tcreatedAt\n}\nfragment MessageFields on Message {\n\tid\n\tthread {\n\t\tid\n\t}\n\tkind\n\trootId\n\tparentId\n\tbranchReplyCount\n\tauthor {\n\t\t...AuthorFields\n\t}\n\tparent {\n\t\tid\n\t\tauthor {\n\t\t\tdisplayName\n\t\t}\n\t\tattachmentCount\n\t\tthumbnailUrl\n\t\tthumbnailPlaceholder\n\t}\n\ttext\n\tattachmentConnection(first: 20) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...MediaFields\n\t\t\t}\n\t\t}\n\t\tpageInfo {\n\t\t\thasNextPage\n\t\t\tendCursor\n\t\t}\n\t}\n\tcreatedAt\n\tversion\n\tprojectionVersion\n\teditedAt\n\tdeletedAt\n\tcanEdit\n\tbasisStatus\n\truntimeResolutionReason\n\tformat\n\tcontent {\n\t\tdialect\n\t\tpolicy\n\t\ttree\n\t}\n\tblockConnection(first: 20) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...InfoBlockFields\n\t\t\t}\n\t\t}\n\t\tpageInfo {\n\t\t\thasNextPage\n\t\t\tendCursor\n\t\t}\n\t}\n}\nfragment ThreadSyncHistoryFields on MessageConnection {\n\tedges {\n\t\tcursor\n\t\tnode {\n\t\t\t...ThreadSyncMessageFields\n\t\t}\n\t}\n\tpageInfo {\n\t\thasMore\n\t\thasNewer\n\t\tnextBefore\n\t\tnextAfter\n\t\tchangeCursor\n\t\tchangeSeq\n\t}\n\tnotModified\n}\nfragment ThreadSyncMessageFields on Message {\n\t...MessageFields\n\tposition\n\tchangeSeq\n}\n",
+      "id": "7105427745223f31e535730d1710dd00a27c6d71184a141ee7749cdcbb20239a",
+      "name": "ThreadSyncReplies",
+      "type": "query"
+    },
+    {
+      "body": "query ThreadSyncChanges($threadId: ID!, $after: Cursor!, $first: Int) {\n\tthreadChanges(threadId: $threadId, after: $after, first: $first) {\n\t\tedges {\n\t\t\tcursor\n\t\t\tnode {\n\t\t\t\tseq\n\t\t\t\tkind\n\t\t\t\tentityId\n\t\t\t\tentityVersion\n\t\t\t\trootId\n\t\t\t\tmessage {\n\t\t\t\t\t...ThreadSyncMessageFields\n\t\t\t\t}\n\t\t\t\tthread {\n\t\t\t\t\tid\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\tpageInfo {\n\t\t\thasNextPage\n\t\t\tendCursor\n\t\t\tendSeq\n\t\t}\n\t}\n}\nfragment AuthorFields on Author {\n\t__typename\n\tid\n\tkind\n\tdisplayName\n\tavatarUrl\n\t... on PublisherAuthor {\n\t\tbadge\n\t}\n\t... on AgentAuthor {\n\t\tagent {\n\t\t\tcanManage\n\t\t\tisOwner\n\t\t}\n\t}\n}\nfragment InfoBlockFields on InfoBlock {\n\tid\n\tmessage {\n\t\tid\n\t}\n\tposition\n\tkind\n\tvariant\n\ticon\n\tlabel\n\thref\n\taction\n\ttargetThread {\n\t\tid\n\t\ttitle\n\t\tinfo {\n\t\t\ticon\n\t\t\ticonTone\n\t\t}\n\t}\n\twidth\n\theight\n}\nfragment MediaFields on Media {\n\tid\n\tkind\n\tmimeType\n\tfileName\n\tsize\n\twidth\n\theight\n\ticon\n\toriginalUrl\n\tcoverUrl\n\tthumbnailUrl\n\tplaceholder\n\tcreatedAt\n}\nfragment MessageFields on Message {\n\tid\n\tthread {\n\t\tid\n\t}\n\tkind\n\trootId\n\tparentId\n\tbranchReplyCount\n\tauthor {\n\t\t...AuthorFields\n\t}\n\tparent {\n\t\tid\n\t\tauthor {\n\t\t\tdisplayName\n\t\t}\n\t\tattachmentCount\n\t\tthumbnailUrl\n\t\tthumbnailPlaceholder\n\t}\n\ttext\n\tattachmentConnection(first: 20) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...MediaFields\n\t\t\t}\n\t\t}\n\t\tpageInfo {\n\t\t\thasNextPage\n\t\t\tendCursor\n\t\t}\n\t}\n\tcreatedAt\n\tversion\n\tprojectionVersion\n\teditedAt\n\tdeletedAt\n\tcanEdit\n\tbasisStatus\n\truntimeResolutionReason\n\tformat\n\tcontent {\n\t\tdialect\n\t\tpolicy\n\t\ttree\n\t}\n\tblockConnection(first: 20) {\n\t\tedges {\n\t\t\tnode {\n\t\t\t\t...InfoBlockFields\n\t\t\t}\n\t\t}\n\t\tpageInfo {\n\t\t\thasNextPage\n\t\t\tendCursor\n\t\t}\n\t}\n}\nfragment ThreadSyncMessageFields on Message {\n\t...MessageFields\n\tposition\n\tchangeSeq\n}\n",
+      "id": "76436a40462303bbecbf02068659f8c5be399d10c2521e5e9dadbb24013b9f54",
+      "name": "ThreadSyncChanges",
+      "type": "query"
+    },
+    {
+      "body": "mutation GrantNativeDiscussionInbox($input: GrantNativeDiscussionInboxInput!) {\n\tgrantNativeDiscussionInbox(input: $input) {\n\t\tinboxId\n\t\tthreadId\n\t\tagentId\n\t\texpiresAt\n\t\trevokedAt\n\t}\n}\n",
+      "id": "2ec352c2ecf9d12e63a1de64327960ef541e96c458b6412da746c77f218e9c49",
+      "name": "GrantNativeDiscussionInbox",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation RevokeNativeDiscussionInbox($threadId: ID!, $inboxId: ID!) {\n\trevokeNativeDiscussionInbox(threadId: $threadId, inboxId: $inboxId) {\n\t\tinboxId\n\t\tthreadId\n\t\tagentId\n\t\texpiresAt\n\t\trevokedAt\n\t}\n}\n",
+      "id": "2b9ad1abed7d7996da59ca028b1667907617a98bc0041695ffb3fedae6dbcee4",
+      "name": "RevokeNativeDiscussionInbox",
+      "type": "mutation"
+    },
+    {
+      "body": "query NativeDiscussionInbox($input: NativeDiscussionInboxProof!) {\n\tnativeDiscussionInbox(input: $input) {\n\t\texecutionId\n\t\tcycleId\n\t\tround\n\t\tattempt\n\t\tdeadline\n\t}\n}\n",
+      "id": "eaf2b09feee9b95668bad123ea9dff2d8f77863be65c4a379cb3ebeee8c87dac",
+      "name": "NativeDiscussionInbox",
+      "type": "query"
+    },
+    {
+      "body": "mutation ClaimNativeDiscussionTurn($input: ClaimNativeDiscussionTurnInput!) {\n\tclaimNativeDiscussionTurn(input: $input)\n}\n",
+      "id": "4660692a13552ec1bdf53b6cffcb61e1d19178a74512323a213dee07cc14f812",
+      "name": "ClaimNativeDiscussionTurn",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation CompleteNativeDiscussionTurn($input: CompleteNativeDiscussionTurnInput!) {\n\tcompleteNativeDiscussionTurn(input: $input) {\n\t\texecutionId\n\t\treplayed\n\t}\n}\n",
+      "id": "5c986341fe5f852b5b4e5b7224213eaf04964d8778b614d370cc22750b341866",
+      "name": "CompleteNativeDiscussionTurn",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation GrantNativeDiscussionPlan($input: GrantNativeDiscussionPlanInput!) {\n\tgrantNativeDiscussionPlan(input: $input) {\n\t\t...NativeDiscussionPlanReceipt\n\t}\n}\nfragment NativeDiscussionPlanReceipt on NativeDiscussionPlan {\n\tplanId\n\tthreadId\n\tagentId\n\tstate\n\tearliestAt\n\texpiresAt\n\tmaxRuns\n\tcompletedRuns\n\tdueAt\n\tleaseUntil\n\tmessageId\n\teventKey\n\tarmId\n\tarmNotBefore\n}\n",
+      "id": "1a3dc768f9e43252541107f7308aa365a17f6f749640040eee5914ed59bf1e5c",
+      "name": "GrantNativeDiscussionPlan",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation RevokeNativeDiscussionPlan($threadId: ID!, $planId: ID!) {\n\trevokeNativeDiscussionPlan(threadId: $threadId, planId: $planId) {\n\t\t...NativeDiscussionPlanReceipt\n\t}\n}\nfragment NativeDiscussionPlanReceipt on NativeDiscussionPlan {\n\tplanId\n\tthreadId\n\tagentId\n\tstate\n\tearliestAt\n\texpiresAt\n\tmaxRuns\n\tcompletedRuns\n\tdueAt\n\tleaseUntil\n\tmessageId\n\teventKey\n\tarmId\n\tarmNotBefore\n}\n",
+      "id": "8476a7ee6b7f7d6eadff8892707901887f35662bda4058d41d7b46e2daef15f1",
+      "name": "RevokeNativeDiscussionPlan",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation ActOnNativeDiscussionPlan($input: ActOnNativeDiscussionPlanInput!) {\n\tactOnNativeDiscussionPlan(input: $input) {\n\t\t...NativeDiscussionPlanReceipt\n\t\tinstructions\n\t\ttriggerEventKey\n\t}\n}\nfragment NativeDiscussionPlanReceipt on NativeDiscussionPlan {\n\tplanId\n\tthreadId\n\tagentId\n\tstate\n\tearliestAt\n\texpiresAt\n\tmaxRuns\n\tcompletedRuns\n\tdueAt\n\tleaseUntil\n\tmessageId\n\teventKey\n\tarmId\n\tarmNotBefore\n}\n",
+      "id": "94f2ae1d7a2e1826eb86f9ae726f54c31b5a5056fe8c16c3159fc2eb6532cd08",
+      "name": "ActOnNativeDiscussionPlan",
+      "type": "mutation"
+    },
+    {
+      "body": "query NativeDiscussionPlan($threadId: ID!, $planId: ID!) {\n\tnativeDiscussionPlan(threadId: $threadId, planId: $planId) {\n\t\t...NativeDiscussionPlanReceipt\n\t}\n}\nfragment NativeDiscussionPlanReceipt on NativeDiscussionPlan {\n\tplanId\n\tthreadId\n\tagentId\n\tstate\n\tearliestAt\n\texpiresAt\n\tmaxRuns\n\tcompletedRuns\n\tdueAt\n\tleaseUntil\n\tmessageId\n\teventKey\n\tarmId\n\tarmNotBefore\n}\n",
+      "id": "54df14c2d510b1d5bc0a733ec3a2bd32049361f4adca4e656b55bd86db23a545",
+      "name": "NativeDiscussionPlan",
+      "type": "query"
+    },
+    {
+      "body": "query NativeDiscussionPlanPolicy($threadId: ID!, $planId: ID!) {\n\tnativeDiscussionPlan(threadId: $threadId, planId: $planId) {\n\t\t...NativeDiscussionPlanReceipt\n\t\tperiodSeconds\n\t}\n}\nfragment NativeDiscussionPlanReceipt on NativeDiscussionPlan {\n\tplanId\n\tthreadId\n\tagentId\n\tstate\n\tearliestAt\n\texpiresAt\n\tmaxRuns\n\tcompletedRuns\n\tdueAt\n\tleaseUntil\n\tmessageId\n\teventKey\n\tarmId\n\tarmNotBefore\n}\n",
+      "id": "230b809453672e21ec6eaa8e2a1712f9c5ccf1b721fc905aeb44f36a58b18e70",
+      "name": "NativeDiscussionPlanPolicy",
+      "type": "query"
+    },
+    {
+      "body": "mutation ManageNativeDiscussionPlan($input: ManageNativeDiscussionPlanInput!) {\n\tmanageNativeDiscussionPlan(input: $input) {\n\t\tplanId\n\t\tthreadId\n\t\trequestId\n\t\tversion\n\t\tstate\n\t\texpiresAt\n\t\tperiodSeconds\n\t\tmaxRuns\n\t\tcompletedRuns\n\t\tdueAt\n\t\tleaseUntil\n\t\teventKey\n\t\tarmId\n\t\tarmNotBefore\n\t\treplayed\n\t}\n}\n",
+      "id": "6713493977ca0430a2dc209efe171ca669a1301e17bba1f3b5041a10cd7dc909",
+      "name": "ManageNativeDiscussionPlan",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation SignalNativeDiscussionPlanEvent($input: SignalNativeDiscussionPlanEventInput!) {\n\tsignalNativeDiscussionPlanEvent(input: $input) {\n\t\tthreadId\n\t\tplanId\n\t\tarmId\n\t\trequestId\n\t\teventKey\n\t\tdueAt\n\t\treplayed\n\t}\n}\n",
+      "id": "2f410bee72a7a85118ac5f9f40e7f312e18335b2a65eb198a0204b63e6e372d8",
+      "name": "SignalNativeDiscussionPlanEvent",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation CreateWorkConversation($input: CreateWorkConversationInput!) {\n\tcreateWorkConversation(input: $input) {\n\t\tid\n\t\tversion\n\t\tcommitted\n\t\treplayed\n\t}\n}\n",
+      "id": "12e7d37a2cf66238071cd7a00ddf0383a95f0fa74af285367b1ba4a52d2b69b0",
+      "name": "CreateWorkConversation",
+      "type": "mutation"
+    },
+    {
+      "body": "query WorkConversationState($id: ID!) {\n\tconversation(id: $id) {\n\t\tid\n\t\tpurpose\n\t\tworkId\n\t\tprojectLabel\n\t\tworkCreationState {\n\t\t\t...WorkCreationStateFields\n\t\t}\n\t}\n}\nfragment WorkCreationStateFields on WorkCreationState {\n\tstate\n\treason\n\tattempt\n\trepresentativeUnavailable\n}\n",
+      "id": "59b0e950f2b3b168c6eb0b96e59a80277286e3d2334245699b6f94996b02ff20",
+      "name": "WorkConversationState",
+      "type": "query"
+    },
+    {
+      "body": "query WorkSessions($conversationId: ID, $activeOnly: Boolean, $includeDismissed: Boolean, $first: Int, $after: Cursor) {\n\tworkSessionConnection(conversationId: $conversationId, activeOnly: $activeOnly, includeDismissed: $includeDismissed, first: $first, after: $after) {\n\t\tedges {\n\t\t\tcursor\n\t\t\tnode {\n\t\t\t\t...WorkSessionFields\n\t\t\t}\n\t\t}\n\t\tpageInfo {\n\t\t\thasNextPage\n\t\t\tendCursor\n\t\t}\n\t}\n}\nfragment WorkSessionFields on WorkSession {\n\tid\n\tconversationId\n\tagentId\n\tagentDisplayName\n\thostId\n\tpersonalHost\n\tinitiatorId\n\texecutor\n\tmodel\n\teffort\n\tproject\n\tprofile\n\ttaskSummary\n\tstartedAt\n\tstate\n\treason\n\tphase\n\tagentExitCode\n\twriterGeneration\n\twriterId\n\tviewerCanView\n\tviewerCanInput\n\tviewerCanStop\n\tcreatedAt\n\tupdatedAt\n\tendedAt\n\tdismissedAt\n\tmain\n}\n",
+      "id": "46b84aae2e0e53e29bebad654193ea023cc769522b0419c88716d209fc5a8f4c",
+      "name": "WorkSessions",
+      "type": "query"
+    },
+    {
+      "body": "query WorkByWorkId($workId: ID!) {\n\tworkByWorkId(workId: $workId) {\n\t\t...WorkFields\n\t\t...WorkCoopFields\n\t\tassembly {\n\t\t\t...WorkAssemblyRevisionFields\n\t\t}\n\t\tteamUpdate {\n\t\t\tpoolId\n\t\t\tcurrentRevision\n\t\t\tlatestRevision\n\t\t\tavailable\n\t\t}\n\t\tcommands(first: 20) {\n\t\t\t...WorkCommandFields\n\t\t\tnotBefore\n\t\t}\n\t}\n}\nfragment WorkAssemblyInteractionsFields on WorkAssemblyInteractions {\n\tdutyRole\n}\nfragment WorkAssemblyRevisionFields on WorkAssemblyRevision {\n\tid\n\tassemblyId\n\trevision\n\tkind\n\ttemplateKey\n\ttemplateRevision\n\tsourcePoolId\n\tteamOfPoolId\n\trepresentativeId\n\tmaxReviewRounds\n\tcreatedAt\n\tparticipants {\n\t\tparticipantId\n\t\tslot\n\t\tagentId\n\t\tbehaviorVersion\n\t\tdefaultRole\n\t\troles {\n\t\t\t...WorkRoleFields\n\t\t}\n\t}\n\tinteractions {\n\t\t...WorkAssemblyInteractionsFields\n\t}\n\tstages {\n\t\ttitle\n\t\troleKey\n\t\treviewByRoleKey\n\t}\n}\nfragment WorkCommandFields on WorkCommand {\n\tcommandId\n\top\n\tstate\n\tcode\n\treason\n\twaitingComputer\n}\nfragment WorkCoopFields on Work {\n\tstatus {\n\t\ttext\n\t\tbasisSeq\n\t\tauthorId\n\t\tpublishedAt\n\t\tlagEvents\n\t}\n\tcooperator {\n\t\tstate\n\t\treason\n\t\tpaused\n\t\tpausedBy\n\t}\n}\nfragment WorkFields on Work {\n\tid\n\tworkId\n\tconfigRevision\n\tworkspaceMode\n\tready\n\tprojection {\n\t\tconfirmedSeq\n\t\tlastPushAt\n\t\tchangeCursor\n\t}\n\tcomputer {\n\t\tstate\n\t\tlastSeenAt\n\t}\n}\nfragment WorkRoleFields on WorkRole {\n\tkey\n\tname\n\trevisionId\n\trevision\n\tworkspace\n}\n",
+      "id": "51b4e45c9326cd83ad298bc9f4f98b32432601a5ab582db504d1ba7d41ea7c9f",
+      "name": "WorkByWorkId",
+      "type": "query"
+    },
+    {
+      "body": "query WorkChanges($id: ID!, $after: Cursor!, $first: Int) {\n\tworkChanges(workId: $id, after: $after, first: $first) {\n\t\twork {\n\t\t\t...WorkFields\n\t\t}\n\t\tchanges {\n\t\t\tseq\n\t\t\tkind\n\t\t\titemId\n\t\t\tcommandRef\n\t\t\torigin\n\t\t\tat\n\t\t}\n\t\thasNextPage\n\t\tendCursor\n\t\tendSeq\n\t}\n}\nfragment WorkFields on Work {\n\tid\n\tworkId\n\tconfigRevision\n\tworkspaceMode\n\tready\n\tprojection {\n\t\tconfirmedSeq\n\t\tlastPushAt\n\t\tchangeCursor\n\t}\n\tcomputer {\n\t\tstate\n\t\tlastSeenAt\n\t}\n}\n",
+      "id": "5a28b33c0b4c12561d36aa8640b19eb132d1ffa69d6b922e3f78d273cf25ec09",
+      "name": "WorkChanges",
+      "type": "query"
+    },
+    {
+      "body": "query WorkUsage($id: ID!, $since: DateTime, $first: Int, $agentsFirst: Int) {\n\twork(id: $id) {\n\t\tid\n\t\tusage(since: $since) {\n\t\t\truns\n\t\t\tunknownRuns\n\t\t\ttokens {\n\t\t\t\t...WorkTokensFields\n\t\t\t}\n\t\t\tcost {\n\t\t\t\t...WorkCostFields\n\t\t\t}\n\t\t\tbyModel {\n\t\t\t\tmodel\n\t\t\t\texecutor\n\t\t\t\truns\n\t\t\t\tunknownRuns\n\t\t\t\ttokens {\n\t\t\t\t\t...WorkTokensFields\n\t\t\t\t}\n\t\t\t\tcost {\n\t\t\t\t\t...WorkCostFields\n\t\t\t\t}\n\t\t\t}\n\t\t\tbyAgent(first: $agentsFirst) {\n\t\t\t\t...WorkAgentUsagePageFields\n\t\t\t}\n\t\t\tbyRun(first: $first) {\n\t\t\t\texecutionRequestId\n\t\t\t\titemId\n\t\t\t\tagentId\n\t\t\t\tservice\n\t\t\t\tmodel\n\t\t\t\texecutor\n\t\t\t\tstage\n\t\t\t\tcreatedAt\n\t\t\t\ttokens {\n\t\t\t\t\t...WorkTokensFields\n\t\t\t\t}\n\t\t\t\tcost {\n\t\t\t\t\tnanoUsd\n\t\t\t\t\tstate\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n}\nfragment WorkAgentUsagePageFields on WorkAgentUsageConnection {\n\tedges {\n\t\tcursor\n\t\tnode {\n\t\t\tagentId\n\t\t\tservice\n\t\t\tmodel\n\t\t\truns\n\t\t\tunknownRuns\n\t\t\ttokens {\n\t\t\t\t...WorkTokensFields\n\t\t\t}\n\t\t\tcost {\n\t\t\t\t...WorkCostFields\n\t\t\t}\n\t\t}\n\t}\n\tpageInfo {\n\t\thasNextPage\n\t\tendCursor\n\t}\n}\nfragment WorkCostFields on WorkCost {\n\tnanoUsd\n\texactRuns\n\tfloorRuns\n\tunpricedRuns\n}\nfragment WorkTokensFields on WorkTokens {\n\tinput\n\toutput\n\tcachedInput\n}\n",
+      "id": "bd40202327188c907deebb2f70c7f44ed6b1c807c58a830f3a85c58e14641a2c",
+      "name": "WorkUsage",
+      "type": "query"
+    },
+    {
+      "body": "mutation ScheduleWorkDuty($workId: ID!, $commandId: String!, $dueAt: DateTime!, $text: String!) {\n\tscheduleWorkDuty(workId: $workId, commandId: $commandId, dueAt: $dueAt, text: $text) {\n\t\t...WorkCommandFields\n\t\tnotBefore\n\t}\n}\nfragment WorkCommandFields on WorkCommand {\n\tcommandId\n\top\n\tstate\n\tcode\n\treason\n\twaitingComputer\n}\n",
+      "id": "20e7870d403cddfaaf5c6eb7f99286dd5d86d604cd38302e108b45a079ef50ff",
+      "name": "ScheduleWorkDuty",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation CancelScheduledWorkDuty($workId: ID!, $commandId: String!) {\n\tcancelScheduledWorkDuty(workId: $workId, commandId: $commandId) {\n\t\t...WorkCommandFields\n\t\tnotBefore\n\t}\n}\nfragment WorkCommandFields on WorkCommand {\n\tcommandId\n\top\n\tstate\n\tcode\n\treason\n\twaitingComputer\n}\n",
+      "id": "9064c51f608f4ee20684c4944c5b57ee902c769e14a0adc416fb7a59eb8e7fc8",
+      "name": "CancelScheduledWorkDuty",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation GrantNativeWorkSchedule($input: GrantNativeWorkScheduleInput!) {\n\tgrantNativeWorkSchedule(input: $input) {\n\t\t...NativeWorkScheduleReceipt\n\t}\n}\nfragment NativeWorkScheduleReceipt on NativeWorkSchedule {\n\tgrantId\n\tworkId\n\texpiresAt\n\trevokedAt\n\tcommand {\n\t\t...WorkCommandFields\n\t\tnotBefore\n\t}\n}\nfragment WorkCommandFields on WorkCommand {\n\tcommandId\n\top\n\tstate\n\tcode\n\treason\n\twaitingComputer\n}\n",
+      "id": "08e81adbb9ed55126766d35310b2fb7462b43591eb1253c1fd8e063ca5efb595",
+      "name": "GrantNativeWorkSchedule",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation RevokeNativeWorkSchedule($workId: ID!, $grantId: ID!) {\n\trevokeNativeWorkSchedule(workId: $workId, grantId: $grantId) {\n\t\t...NativeWorkScheduleReceipt\n\t}\n}\nfragment NativeWorkScheduleReceipt on NativeWorkSchedule {\n\tgrantId\n\tworkId\n\texpiresAt\n\trevokedAt\n\tcommand {\n\t\t...WorkCommandFields\n\t\tnotBefore\n\t}\n}\nfragment WorkCommandFields on WorkCommand {\n\tcommandId\n\top\n\tstate\n\tcode\n\treason\n\twaitingComputer\n}\n",
+      "id": "ad4636b1b4a41c794b3fb00c157d3c40cfffc6af993144362e8c0e80bd2ebbd1",
+      "name": "RevokeNativeWorkSchedule",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation ActOnNativeWorkSchedule($input: ActOnNativeWorkScheduleInput!) {\n\tactOnNativeWorkSchedule(input: $input) {\n\t\t...NativeWorkScheduleReceipt\n\t}\n}\nfragment NativeWorkScheduleReceipt on NativeWorkSchedule {\n\tgrantId\n\tworkId\n\texpiresAt\n\trevokedAt\n\tcommand {\n\t\t...WorkCommandFields\n\t\tnotBefore\n\t}\n}\nfragment WorkCommandFields on WorkCommand {\n\tcommandId\n\top\n\tstate\n\tcode\n\treason\n\twaitingComputer\n}\n",
+      "id": "49fb62d4b39a143c7de5ddc571ad49f4677e580434dd7e85b7435b2b05d6aa02",
+      "name": "ActOnNativeWorkSchedule",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation GrantNativeWorkRepeatPlan($input: GrantNativeWorkRepeatPlanInput!) {\n\tgrantNativeWorkRepeatPlan(input: $input) {\n\t\t...NativeWorkRepeatPlanReceipt\n\t}\n}\nfragment NativeWorkRepeatPlanReceipt on NativeWorkRepeatPlan {\n\tplanId\n\tworkId\n\tagentId\n\tparticipantId\n\tstate\n\treason\n\texpiresAt\n\tminIntervalSeconds\n\tintervalSeconds\n\tmaxRuns\n\toccurrence\n\tfirstCommandId\n\titemId\n\teventKey\n\tarmId\n\tarmNotBefore\n\tcommand {\n\t\tcommandId\n\t\tstate\n\t\tcode\n\t\treason\n\t\tnotBefore\n\t}\n}\n",
+      "id": "acf64af34347f2fd55a4f2ded9803523dda03f3f02f5b7c520f2f2998678d1a1",
+      "name": "GrantNativeWorkRepeatPlan",
+      "type": "mutation"
+    },
+    {
+      "body": "query NativeWorkRepeatPlan($workId: ID!, $planId: ID!) {\n\tnativeWorkRepeatPlan(workId: $workId, planId: $planId) {\n\t\t...NativeWorkRepeatPlanReceipt\n\t}\n}\nfragment NativeWorkRepeatPlanReceipt on NativeWorkRepeatPlan {\n\tplanId\n\tworkId\n\tagentId\n\tparticipantId\n\tstate\n\treason\n\texpiresAt\n\tminIntervalSeconds\n\tintervalSeconds\n\tmaxRuns\n\toccurrence\n\tfirstCommandId\n\titemId\n\teventKey\n\tarmId\n\tarmNotBefore\n\tcommand {\n\t\tcommandId\n\t\tstate\n\t\tcode\n\t\treason\n\t\tnotBefore\n\t}\n}\n",
+      "id": "a329a29eabe50082918d07fd9d06e58030dae8f01b00941a3580229530a865a7",
+      "name": "NativeWorkRepeatPlan",
+      "type": "query"
+    },
+    {
+      "body": "mutation RevokeNativeWorkRepeatPlan($workId: ID!, $planId: ID!) {\n\trevokeNativeWorkRepeatPlan(workId: $workId, planId: $planId) {\n\t\t...NativeWorkRepeatPlanReceipt\n\t}\n}\nfragment NativeWorkRepeatPlanReceipt on NativeWorkRepeatPlan {\n\tplanId\n\tworkId\n\tagentId\n\tparticipantId\n\tstate\n\treason\n\texpiresAt\n\tminIntervalSeconds\n\tintervalSeconds\n\tmaxRuns\n\toccurrence\n\tfirstCommandId\n\titemId\n\teventKey\n\tarmId\n\tarmNotBefore\n\tcommand {\n\t\tcommandId\n\t\tstate\n\t\tcode\n\t\treason\n\t\tnotBefore\n\t}\n}\n",
+      "id": "80d47663636e159849882bc8c37fc432b2476c319dffb83f88843808528ce0a3",
+      "name": "RevokeNativeWorkRepeatPlan",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation ActOnNativeWorkRepeatPlan($input: ActOnNativeWorkRepeatPlanInput!) {\n\tactOnNativeWorkRepeatPlan(input: $input) {\n\t\t...NativeWorkRepeatPlanReceipt\n\t}\n}\nfragment NativeWorkRepeatPlanReceipt on NativeWorkRepeatPlan {\n\tplanId\n\tworkId\n\tagentId\n\tparticipantId\n\tstate\n\treason\n\texpiresAt\n\tminIntervalSeconds\n\tintervalSeconds\n\tmaxRuns\n\toccurrence\n\tfirstCommandId\n\titemId\n\teventKey\n\tarmId\n\tarmNotBefore\n\tcommand {\n\t\tcommandId\n\t\tstate\n\t\tcode\n\t\treason\n\t\tnotBefore\n\t}\n}\n",
+      "id": "7558e341cc64cfc307e018d43bfc146ebcbcc93671fea53ac52d4689268a7d89",
+      "name": "ActOnNativeWorkRepeatPlan",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation ManageNativeWorkRepeatPlan($input: ManageNativeWorkRepeatPlanInput!) {\n\tmanageNativeWorkRepeatPlan(input: $input) {\n\t\tplanId\n\t\trequestId\n\t\tversion\n\t\tstate\n\t\treason\n\t\ttext\n\t\texpiresAt\n\t\toccurrence\n\t\tintervalSeconds\n\t\teventKey\n\t\tarmId\n\t\tarmNotBefore\n\t\tcommandId\n\t\tcommandState\n\t\tcommandWasLeased\n\t\tdueAt\n\t\treplayed\n\t}\n}\n",
+      "id": "40131aaa33e2e78dd69268c4f3e4bea322ebf5a08f26085b6965be861052c034",
+      "name": "ManageNativeWorkRepeatPlan",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation SignalNativeWorkRepeatEvent($input: SignalNativeWorkRepeatEventInput!) {\n\tsignalNativeWorkRepeatEvent(input: $input) {\n\t\tworkId\n\t\tplanId\n\t\tarmId\n\t\trequestId\n\t\teventKey\n\t\toccurrence\n\t\tcommandId\n\t\tdueAt\n\t\treplayed\n\t}\n}\n",
+      "id": "99af03d5831e73722435be7703a21a38b1cd23ab564596d9ccd4f787e46ecfdb",
+      "name": "SignalNativeWorkRepeatEvent",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation GrantNativeWorkCoordination($input: GrantNativeWorkCoordinationInput!) {\n\tgrantNativeWorkCoordination(input: $input) {\n\t\t...NativeWorkCoordinationReceipt\n\t}\n}\nfragment NativeWorkCoordinationReceipt on NativeWorkCoordination {\n\tworkId\n\tgrantId\n\tparentItemId\n\tchildItemId\n\tparticipantId\n\tactorRole\n\ttargetParticipantId\n\ttargetRole\n\texpiresAt\n\trevokedAt\n\tcommand {\n\t\tcommandId\n\t\top\n\t\tstate\n\t\tcode\n\t\treason\n\t}\n}\n",
+      "id": "4cc89fd86fac8a5d350e8755d7904024eaa1e1effd82376ed60525d8e75fbace",
+      "name": "GrantNativeWorkCoordination",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation DelegateNativeWorkPart($input: DelegateNativeWorkPartInput!) {\n\tdelegateNativeWorkPart(input: $input) {\n\t\t...NativeWorkCoordinationReceipt\n\t}\n}\nfragment NativeWorkCoordinationReceipt on NativeWorkCoordination {\n\tworkId\n\tgrantId\n\tparentItemId\n\tchildItemId\n\tparticipantId\n\tactorRole\n\ttargetParticipantId\n\ttargetRole\n\texpiresAt\n\trevokedAt\n\tcommand {\n\t\tcommandId\n\t\top\n\t\tstate\n\t\tcode\n\t\treason\n\t}\n}\n",
+      "id": "2366af63557764a4434d861ed4a8e34dcb2cca75e3ea1ef58ac704af2c665d21",
+      "name": "DelegateNativeWorkPart",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation RevokeNativeWorkCoordination($workId: ID!, $grantId: ID!) {\n\trevokeNativeWorkCoordination(workId: $workId, grantId: $grantId) {\n\t\t...NativeWorkCoordinationReceipt\n\t}\n}\nfragment NativeWorkCoordinationReceipt on NativeWorkCoordination {\n\tworkId\n\tgrantId\n\tparentItemId\n\tchildItemId\n\tparticipantId\n\tactorRole\n\ttargetParticipantId\n\ttargetRole\n\texpiresAt\n\trevokedAt\n\tcommand {\n\t\tcommandId\n\t\top\n\t\tstate\n\t\tcode\n\t\treason\n\t}\n}\n",
+      "id": "9c1bd2bd19da3f8c4376db56096febbb872969ff3e180f3a8d0d65e7a1d22f26",
+      "name": "RevokeNativeWorkCoordination",
+      "type": "mutation"
+    },
+    {
+      "body": "query AssistantCommission($conversationId: ID!) {\n\tconversation(id: $conversationId) {\n\t\tid\n\t\tcommission {\n\t\t\t...ConversationCommissionFields\n\t\t\trunOnceAt\n\t\t\tstopAfterMatch\n\t\t\tagentMaySchedule\n\t\t\tagentId\n\t\t\tgroupContactAllowed\n\t\t\teventKey\n\t\t\teventArmed\n\t\t\tplatformFunded\n\t\t}\n\t}\n}\nfragment ConversationCommissionFields on ConversationCommission {\n\ttext\n\tintervalMinutes\n\tmaxRunsPerDay\n\tstate\n\tversion\n\tnextDueAt\n\trunSeq\n\tlastRunAt\n\tlastTaskId\n\trunsToday\n\tmaxTextBytes\n\tminIntervalMinutes\n\tmaxIntervalMinutes\n\tmaxRunsPerDayLimit\n\tcreatedAt\n\tupdatedAt\n}\n",
+      "id": "1269afd2d6181e9407841f48dccc597c184fbc180c6cfa334ae8612d30f4c7b0",
+      "name": "AssistantCommission",
+      "type": "query"
+    },
+    {
+      "body": "mutation UpsertConversationCommission($input: UpsertConversationCommissionInput!) {\n\tupsertConversationCommission(input: $input) {\n\t\t...ConversationCommissionFields\n\t}\n}\nfragment ConversationCommissionFields on ConversationCommission {\n\ttext\n\tintervalMinutes\n\tmaxRunsPerDay\n\tstate\n\tversion\n\tnextDueAt\n\trunSeq\n\tlastRunAt\n\tlastTaskId\n\trunsToday\n\tmaxTextBytes\n\tminIntervalMinutes\n\tmaxIntervalMinutes\n\tmaxRunsPerDayLimit\n\tcreatedAt\n\tupdatedAt\n}\n",
+      "id": "d83a97801fe974188acb54e1c1783af0ccd3ecb27e41b3cdb11c859879e8e0e6",
+      "name": "UpsertConversationCommission",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation SignalConversationCommissionEvent($input: SignalConversationCommissionEventInput!) {\n\tsignalConversationCommissionEvent(input: $input) {\n\t\tconversationId\n\t\trequestId\n\t\teventKey\n\t\tscheduledVersion\n\t\tdueAt\n\t\treplayed\n\t}\n}\n",
+      "id": "c955ce608e45eaaba144fd1fe1f78e94b9cc70db505b830e437af62fb395cbd2",
+      "name": "SignalConversationCommissionEvent",
+      "type": "mutation"
+    },
+    {
+      "body": "mutation SetConversationCommissionState($input: SetConversationCommissionStateInput!) {\n\tsetConversationCommissionState(input: $input) {\n\t\t...ConversationCommissionFields\n\t}\n}\nfragment ConversationCommissionFields on ConversationCommission {\n\ttext\n\tintervalMinutes\n\tmaxRunsPerDay\n\tstate\n\tversion\n\tnextDueAt\n\trunSeq\n\tlastRunAt\n\tlastTaskId\n\trunsToday\n\tmaxTextBytes\n\tminIntervalMinutes\n\tmaxIntervalMinutes\n\tmaxRunsPerDayLimit\n\tcreatedAt\n\tupdatedAt\n}\n",
+      "id": "ea08e72c736e0b29ef7ae5cea88a2eceb9318885fc645f06b5876cda42b6913a",
+      "name": "SetConversationCommissionState",
+      "type": "mutation"
+    }
+  ],
+  "version": 1
+}

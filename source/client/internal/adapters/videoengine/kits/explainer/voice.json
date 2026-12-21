@@ -1,0 +1,35 @@
+{
+  "voice": "en-ryan",
+  "lines": [
+    {
+      "at": 0.4,
+      "text": "How does a team of agents take one task?",
+      "speed": 0.9
+    },
+    {
+      "at": 4.3,
+      "text": "You give one task, written once, like a brief to a colleague.",
+      "speed": 0.9
+    },
+    {
+      "at": 9.3,
+      "text": "The team splits it: a writer drafts, a reviewer checks.",
+      "speed": 0.9
+    },
+    {
+      "at": 14.3,
+      "text": "Each result goes straight to the next agent, not back to you.",
+      "speed": 0.9
+    },
+    {
+      "at": 19.3,
+      "text": "And you get one answer, already reviewed.",
+      "speed": 0.9
+    },
+    {
+      "at": 24.4,
+      "text": "Breans. Give your agents the work.",
+      "speed": 0.9
+    }
+  ]
+}

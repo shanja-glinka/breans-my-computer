@@ -1,0 +1,72 @@
+{
+  "coverage": "release-inputs",
+  "files": [
+    {
+      "gitBlob": "16844246d226b2ba515ccc5e790773b31f162551",
+      "gitMode": "100755",
+      "path": "release/breans.sh",
+      "repositoryPath": "projects/ops/personal/breans.sh",
+      "role": "lifecycle-payload",
+      "sha256": "bc012ec9375dbfd22a3a325bd4b15656a71a8225ce53a87e30c12e6af71a45a9"
+    },
+    {
+      "gitBlob": "538da013662aae76c92099032f51f43fe031b6f7",
+      "gitMode": "100755",
+      "path": "release/build.sh",
+      "repositoryPath": "projects/ops/personal/build.sh",
+      "role": "official-build-recipe-reference",
+      "sha256": "e5ca08b010ec5d4023e7a1ba96eb30e22f2b0bfaa0f8de196f5bb67cb626b174"
+    },
+    {
+      "gitBlob": "c9f8d9a5c968b4044fc267841950c07d13893821",
+      "gitMode": "100755",
+      "path": "release/install.sh",
+      "repositoryPath": "projects/ops/personal/install.sh",
+      "role": "installer-payload",
+      "sha256": "000225b4c55bab1d813dbe2739ee7a13965444eaff0957f5ffba64e753deb59b"
+    },
+    {
+      "gitBlob": "a7f6f9a6378fd41f56a28b2eb41fbd3b3c971f26",
+      "gitMode": "100644",
+      "path": "release/pack-release.py",
+      "repositoryPath": "projects/ops/personal/pack-release.py",
+      "role": "signed-feed-archive-tool",
+      "sha256": "bb72dae800c0f44e468b3adfd94e6cb84e20a893f10e959bc481eab241bfc1f9"
+    },
+    {
+      "gitBlob": "b165d97f207494ad803e110c89c7740ee0362057",
+      "gitMode": "100644",
+      "path": "release/shim.sh",
+      "repositoryPath": "projects/ops/personal/shim.sh",
+      "role": "launcher-payload",
+      "sha256": "dd668269ee75a80086031177a0914d59259e6cda8001152c2a806ce35353302f"
+    },
+    {
+      "gitBlob": "30febaf08939d2b77c31af60fc3f0143b44688bb",
+      "gitMode": "100644",
+      "path": "client/cmd/personalclis/archives.go",
+      "repositoryPath": "projects/services/main/cmd/personalclis/archives.go",
+      "role": "release-metadata-tool",
+      "sha256": "52ce375f544e9df851e7b376bc771385c469bde889f714b1d26b6fefbfa98492"
+    },
+    {
+      "gitBlob": "c5c8d7d84c10deb2a2e10d3b90795a6df67153b7",
+      "gitMode": "100644",
+      "path": "client/cmd/personalclis/main.go",
+      "repositoryPath": "projects/services/main/cmd/personalclis/main.go",
+      "role": "release-metadata-tool",
+      "sha256": "e25caceddf682deaf097825009ad873f0108f491138d9e2e2b4e2a84cb9e1e9a"
+    },
+    {
+      "gitBlob": "0838860462f57e1fca5d28e9729b10d63224fa6b",
+      "gitMode": "100644",
+      "path": "client/cmd/personalclis/tools.go",
+      "repositoryPath": "projects/services/main/cmd/personalclis/tools.go",
+      "role": "release-metadata-tool",
+      "sha256": "b33f4334fa6e5e17c8e06abfc2ef5284cc47fd9def286485cf7b66382823c7b6"
+    }
+  ],
+  "format": 1,
+  "missing": [],
+  "sourceTree": "8e313c0c0d75aedf0c818a693d7983cca91d9cd7"
+}

@@ -1,0 +1,34 @@
+{
+  "title": "How a team of agents takes one task",
+  "subtitle": "in thirty seconds",
+  "steps": [
+    {
+      "title": "You give one task",
+      "short": "Task",
+      "text": "Write it once, the way you would brief a colleague."
+    },
+    {
+      "title": "The team splits it",
+      "short": "Plan",
+      "text": "A writer drafts, a reviewer checks.",
+      "note": "roles agree before they start"
+    },
+    {
+      "title": "They hand work over",
+      "short": "Handoff",
+      "text": "Each result goes straight to the next agent, not back to you."
+    },
+    {
+      "title": "You get the result",
+      "short": "Result",
+      "text": "One answer, already reviewed, with the sources attached."
+    }
+  ],
+  "outro": "Breans",
+  "cta": "Give your agents the work",
+  "timing": {
+    "intro": 4,
+    "step": 5,
+    "outro": 4
+  }
+}

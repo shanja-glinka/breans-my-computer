@@ -1,0 +1,56 @@
+package orchestration
+
+import (
+	"context"
+	"errors"
+
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/producttools"
+)
+
+// ToolQuery binds a typed call to the host's proved current assignment.
+type ToolQuery struct {
+	HostID, AttemptID string
+	Fence             int64
+	Call              producttools.Call
+}
+
+// ToolAuthority derives the sole admitted permit from the current assignment.
+type ToolAuthority interface {
+	AuthorizeTool(context.Context, ToolQuery) (PermitRequest, error)
+}
+
+// ToolOrigin calls the source owner through the independently signed pair.
+type ToolOrigin interface {
+	ReadOriginTool(context.Context, PermitRequest, producttools.Call) (producttools.Result, error)
+}
+
+// ToolLink is the worker's private product-tool transport, distinct from model credentials.
+type ToolLink interface {
+	ProductTool(context.Context, string, int64, producttools.Call) (producttools.Result, error)
+}
+
+// ToolSession is an ephemeral loopback MCP server for exactly one running attempt.
+type ToolSession interface {
+	Address() string
+	Token() string
+	Close() error
+}
+
+// ToolServerFactory exposes typed product reads without service credentials.
+type ToolServerFactory interface {
+	Start(context.Context, func(context.Context, producttools.Call) (producttools.Result, error)) (ToolSession, error)
+}
+
+// RichCheckServerFactory starts the loopback MCP server of a turn whose policy is the check of the look of a message alone
+// ([producttools.RichCheckPolicy]): the same server the product catalogue carries, in the mode that offers rich_check and nothing
+// else, so it takes no read callback and never reaches an origin.
+type RichCheckServerFactory interface {
+	StartRichCheck(context.Context) (ToolSession, error)
+}
+
+// NativeToolGuard verifies current runtime readiness separately from config flags.
+type NativeToolGuard interface{ NativeProductToolsReady(context.Context) error }
+
+// ErrNativeIsolationUnavailable refuses a shared proc-exposing dispatch when
+// a legacy same-UID observer remains or its namespace readiness is unknown.
+var ErrNativeIsolationUnavailable = errors.New("native isolation unavailable: legacy global-proc observer or unknown namespace readiness")

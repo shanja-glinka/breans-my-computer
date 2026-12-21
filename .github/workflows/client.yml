@@ -1,0 +1,93 @@
+name: Client
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      stage_commit:
+        description: Full commit of the deployed Breans release
+        required: true
+        type: string
+      serial:
+        description: Signed positive release serial
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and restart on ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, target: linux/amd64}
+          - {runner: ubuntu-24.04-arm, target: linux/arm64}
+          - {runner: macos-15, target: darwin/arm64}
+          - {runner: macos-15-intel, target: darwin/amd64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.2'
+          cache: false
+      - name: Check packaging and signature boundary
+        run: python3 -B -m unittest discover -s ci -p 'test_*.py' -v
+      - name: Check inputs, compile and exercise WorkCore
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          test "$(go env GOOS)/$(go env GOARCH)" = "$TARGET"
+          python3 -B ci/check.py --target "$TARGET"
+          test -z "$(git status --porcelain)"
+      - name: Test the signed download on its native system
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        env:
+          TARGET: ${{ matrix.target }}
+          STAGE: ${{ inputs.stage_commit }}
+          SERIAL: ${{ inputs.serial }}
+        run: python3 -B ci/signed.py --target "$TARGET" --stage "$STAGE" --serial "$SERIAL"
+
+  publish:
+    name: Publish verified downloads
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'shanja-glinka/breans-my-computer'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency: publish-downloads
+    env:
+      STAGE: ${{ inputs.stage_commit }}
+      SERIAL: ${{ inputs.serial }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.27.2'
+          cache: false
+      - name: Verify the official feed and every packaged file
+        run: |
+          [[ "$STAGE" =~ ^[0-9a-f]{40}$ && "$SERIAL" =~ ^[1-9][0-9]*$ ]] || exit 1
+          python3 -B ci/publish.py "$RUNNER_TEMP/downloads" --stage "$STAGE" --serial "$SERIAL"
+      - name: Create the release only after all assets are ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          label="${STAGE:0:12}"
+          dir="$RUNNER_TEMP/downloads"
+          gh release create "v$SERIAL-$label" --target "$GITHUB_SHA" --latest \
+            --title "Breans — Мой компьютер · $SERIAL · $label" \
+            --notes-file "$dir/README.md" "$dir/"*

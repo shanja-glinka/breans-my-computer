@@ -1,0 +1,42 @@
+{
+  "loudness": -14,
+  "tracks": [
+    {
+      "file": "voice.wav",
+      "gain": 0
+    },
+    {
+      "file": "bed.wav",
+      "gain": -20,
+      "music": true,
+      "loop": true,
+      "fadeIn": 1,
+      "fadeOut": 1.5
+    },
+    {
+      "file": "click.wav",
+      "at": 10.29,
+      "gain": -10
+    },
+    {
+      "file": "thud.wav",
+      "at": 18.98,
+      "gain": -8
+    },
+    {
+      "file": "pop.wav",
+      "at": 26.77,
+      "gain": -12
+    },
+    {
+      "file": "thud.wav",
+      "at": 29.43,
+      "gain": -6
+    },
+    {
+      "file": "ding.wav",
+      "at": 33.52,
+      "gain": -12
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "duration": 12,
+  "grain": 3,
+  "phrases": [
+    {
+      "at": 0.2,
+      "text": "Stop forwarding.",
+      "move": "slam"
+    },
+    {
+      "at": 2.4,
+      "text": "Start delegating work",
+      "move": "slide",
+      "accent": true
+    },
+    {
+      "at": 5,
+      "text": "> one task, one team",
+      "move": "type"
+    },
+    {
+      "at": 8,
+      "text": "Write it once / review it once / ship it",
+      "move": "stack",
+      "accent": true
+    }
+  ]
+}

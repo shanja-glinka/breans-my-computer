@@ -1,0 +1,25 @@
+{
+  "voice": "en-ryan",
+  "lines": [
+    {
+      "at": 0.1,
+      "text": "You hired three AI assistants,"
+    },
+    {
+      "at": 2.3,
+      "text": "and now you are the mailroom."
+    },
+    {
+      "at": 5.1,
+      "text": "Give the team one task instead."
+    },
+    {
+      "at": 8.3,
+      "text": "They pass the work to each other."
+    },
+    {
+      "at": 11.5,
+      "text": "You get the finished result."
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "material": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["conversation", "lyrics", "scripted", "mixed", "unknown"] },
+        "basis": { "type": "string" }
+      },
+      "required": ["kind", "basis"]
+    },
+    "utterances": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scope": { "type": "string", "enum": ["speech", "interaction"] },
+          "category": { "type": "string" },
+          "text": { "type": "string" },
+          "evidenceIndices": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
+          "condition": { "type": "string" }
+        },
+        "required": ["scope", "category", "text", "evidenceIndices"]
+      }
+    },
+    "axisLevels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "axisId": {
+            "type": "string",
+            "enum": ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10", "P11", "P12", "S01", "S02", "S03", "S04", "S05"]
+          },
+          "level": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "confidence": { "type": "string" },
+          "evidenceIndices": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "level": { "type": "integer", "minimum": 1, "maximum": 5 },
+                "condition": { "type": "string" },
+                "evidenceIndices": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
+              },
+              "required": ["level", "condition"]
+            }
+          }
+        },
+        "required": ["axisId", "level", "evidenceIndices"]
+      }
+    },
+    "unknownAxes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10", "P11", "P12", "S01", "S02", "S03", "S04", "S05"]
+      }
+    },
+    "quotes": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
+  },
+  "required": ["material", "utterances", "axisLevels", "unknownAxes", "quotes"]
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["abstain", "position"],
+  "properties": {
+    "abstain": { "type": "boolean" },
+    "publicReply": {
+      "type": ["object", "null"],
+      "required": ["text"],
+      "properties": {
+        "addressee": { "type": ["string", "null"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "decisiveCondition": { "type": ["string", "null"] },
+        "sources": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "position": {
+      "type": "object",
+      "required": ["stance", "statementType", "thesis", "grounds", "assumptions", "unknowns", "revisionConditions", "change"],
+      "properties": {
+        "stance": { "enum": ["supports", "objects", "supports_conditionally", "insufficient_data", "not_evaluated"] },
+        "statementType": { "enum": ["fact", "hypothesis", "forecast", "preference"] },
+        "thesis": { "type": "string" },
+        "grounds": { "type": "string" },
+        "assumptions": { "type": "string" },
+        "unknowns": { "type": "string" },
+        "revisionConditions": { "type": "string" },
+        "change": { "type": "string" }
+      }
+    }
+  }
+}

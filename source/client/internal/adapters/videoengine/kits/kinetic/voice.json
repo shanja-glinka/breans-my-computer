@@ -1,0 +1,21 @@
+{
+  "voice": "en-ryan",
+  "lines": [
+    {
+      "at": 0.25,
+      "text": "Stop forwarding."
+    },
+    {
+      "at": 2.5,
+      "text": "Start delegating work."
+    },
+    {
+      "at": 5.1,
+      "text": "One task. One team."
+    },
+    {
+      "at": 8.1,
+      "text": "Write it once. Review it once. Ship it."
+    }
+  ]
+}
