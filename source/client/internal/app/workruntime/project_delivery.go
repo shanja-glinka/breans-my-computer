@@ -79,9 +79,9 @@ func (c *ResultChecks) proveDelivery(ctx context.Context, binding workskillv1.Bi
 	return proof, ""
 }
 
-// recheckProjectDelivery re-reads the currently approved monitor for a staged or completed verifier receipt.
+// RecheckProjectDelivery re-reads the currently approved monitor for a staged or completed verifier receipt.
 // The caller supplies the version fixed from the current Work tree outside the store transaction.
-func (c *ResultChecks) recheckProjectDelivery(ctx context.Context, ref workskillv1.AttemptRef, commit string) *work.ProjectDeliveryObservation {
+func (c *ResultChecks) RecheckProjectDelivery(ctx context.Context, ref workskillv1.AttemptRef, commit string) *work.ProjectDeliveryObservation {
 	if c == nil || c.workspace == nil || c.workspace.attempts == nil || c.delivery == nil || c.clock == nil || commit == "" {
 		return nil
 	}

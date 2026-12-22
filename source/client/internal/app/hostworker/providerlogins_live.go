@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	orch "github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/providerlogins"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/loopv1"
@@ -256,11 +257,8 @@ func (l *AssistantLoops) liveRequeue(s *loopSession, inputs []string, ev ports.A
 	if l.logins == nil || run == nil || len(inputs) == 0 || !switchOutcome(outcome) {
 		return false
 	}
-	for _, id := range inputs {
-		in := s.st.Inputs[id]
-		if in == nil || in.unsaved || in.Stages.FirstActMS != 0 || in.LoginRetries >= providerlogins.MaxLogins || !transportClosed(in) {
-			return false
-		}
+	if !untouched(s, inputs) {
+		return false
 	}
 	// The refusal is recorded on its login before the circle is judged (IMPL-087 R4-02): a closed circle names the cause from the logins'
 	// states, and the login that just refused the turn is still ready until its outcome is recorded — a limit on it after a limit on the login
@@ -284,6 +282,30 @@ func (l *AssistantLoops) liveRequeue(s *loopSession, inputs []string, ev ports.A
 	}
 	s.liveLeave = run.route.Login.ID
 	return true
+}
+
+// untouched reports whether nothing the turn of inputs did can be repeated or lost: no act began and every write of it is closed. The
+// caller holds the session lock.
+func untouched(s *loopSession, inputs []string) bool {
+	for _, id := range inputs {
+		in := s.st.Inputs[id]
+		if in == nil || in.unsaved || in.Stages.FirstActMS != 0 || in.LoginRetries >= providerlogins.MaxLogins || !transportClosed(in) {
+			return false
+		}
+	}
+	return true
+}
+
+// refusedCode is the typed cause of a turn the provider refused on the only login its conversation has (a live conversation of Claude has
+// no circle of logins), or "" when the turn failed for another reason.
+func refusedCode(ev ports.AgentEvent, now time.Time) string {
+	switch outcome := liveOutcome(ev, now); outcome.Kind {
+	case providerlogins.OutcomeLimited:
+		return (&ports.ProviderLimitError{ResetAt: ev.LimitUntil}).Code()
+	case providerlogins.OutcomeNeedsLogin, providerlogins.OutcomeNeedsBilling:
+		return orch.LoginsExhaustedCode(providerlogins.OutcomeReason(outcome))
+	}
+	return ""
 }
 
 // liveCircleJob is the key of the circle of logins of the live conversation of a session in the registry: a live conversation is no job,
@@ -317,6 +339,8 @@ func liveOutcome(ev ports.AgentEvent, now time.Time) providerlogins.Outcome {
 	switch {
 	case ev.Status == "completed":
 		return providerlogins.Outcome{Kind: providerlogins.OutcomeSuccess}
+	case ev.ErrorKind == ports.ErrorKindRateLimit && !ev.LimitUntil.IsZero():
+		return OutcomeOf(&ports.ProviderLimitError{ResetAt: ev.LimitUntil}, now)
 	case ev.ErrorKind != "":
 		return OutcomeOf(&ports.ProviderFailure{Kind: ev.ErrorKind, Err: fmt.Errorf("live turn ended %s", ev.Status)}, now)
 	}

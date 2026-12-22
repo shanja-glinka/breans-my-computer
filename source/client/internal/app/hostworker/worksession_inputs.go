@@ -1036,13 +1036,15 @@ func (m *WorkSessions) advance(ctx context.Context, in *hostInput, l orch.LiveWo
 func (m *WorkSessions) typeInput(ctx context.Context, in *hostInput, pending map[string]time.Time, open []*hostInput) {
 	key := in.Args.Key
 	state := m.key(key)
-	succession := m.consumeSuccessionStop(in) && in.Args.ActorRole != "system_signal"
 	if _, waiting := pending[key]; waiting {
 		return // the start task goes first
 	}
 	for _, other := range open {
 		if other != in && other.Args.Key == key && (other.Status == ws1.InputTyped || other.Status == ws1.InputAnswering ||
 			other.Status == ws1.InputQueued && other.Created.Before(in.Created)) {
+			if other.Status != ws1.InputQueued {
+				m.consumeSuccessionStop(in)
+			}
 			return // one message at a time, in order
 		}
 	}
@@ -1058,6 +1060,7 @@ func (m *WorkSessions) typeInput(ctx context.Context, in *hostInput, pending map
 	}
 	path := m.journalPath(key)
 	if busy := m.turnRunning(key, path, readiness); busy {
+		m.consumeSuccessionStop(in)
 		return
 	}
 	if m.opening(key, path) {
@@ -1066,7 +1069,7 @@ func (m *WorkSessions) typeInput(ctx context.Context, in *hostInput, pending map
 		}
 		return
 	}
-	if succession && path != "" && m.stopIdleForSuccession(ctx, in, state) {
+	if m.consumeSuccessionStop(in) && in.Args.ActorRole != "system_signal" && path != "" && m.stopIdleForSuccession(ctx, in, state) {
 		return
 	}
 	var offset int64
@@ -1102,8 +1105,9 @@ func (m *WorkSessions) typeInput(ctx context.Context, in *hostInput, pending map
 	}
 }
 
-// consumeSuccessionStop gives the host one chance to prove idleness. If the
-// session is busy, later loops deliver the input on the running model.
+// consumeSuccessionStop takes the request to stop the session for the successor of its model. It is taken when the session is idle, and
+// when a turn is running: the input then belongs to that conversation and is delivered on the running model. A terminal that is only
+// not ready yet, or that a person types in, keeps the request for a later loop (D-218 item 2).
 func (m *WorkSessions) consumeSuccessionStop(in *hostInput) bool {
 	m.mu.Lock()
 	stop := in.Args.StopForSuccession

@@ -607,6 +607,12 @@ func newWorkCoreSupervisor(cfg config.HostWorkerConfig, dataDir string, logger *
 		logger.Warn("work core is not started: no work data directory")
 		return nil
 	}
+	if verify, env := standWorkCore(); verify != nil {
+		return &workCoreSupervisor{
+			Verify: verify, DataDir: dataDir, Release: buildRelease,
+			Env: append(workCoreEnv(cfg, dataDir), env...), Output: os.Stderr, Logger: logger, StopWait: cfg.ShutdownTimeout,
+		}
+	}
 	layout, err := resolveLayout("")
 	if err != nil {
 		logger.Warn("work core is not started: the worker does not run from a version directory", slog.Any("error", err))

@@ -23,6 +23,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/clisupport"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/workrole"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/safefile"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/meetingv1"
 	orchv1 "github.com/shanja-glinka/agent-threads/services/main/internal/wire/orchv1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 )
@@ -64,17 +65,24 @@ type PersonalRoleImageRun struct {
 // toolEnv is the environment of a run that tells the program where it may read and write (D-179 item 3): the place ctx
 // carries, or no work folder and no turn area when it carries none (a tool of a personal role, a check), so a program of the
 // computer that obeys it reads and writes nothing. The executor gives it only to "workcore doc"; any other program of a role gets
-// none of it (roletoolexec.RunWithEnv).
+// none of it (roletoolexec.RunWithEnv). A run of a meeting command also carries its confirmed scope and the owner's links
+// (IMPL-117); without them that command refuses.
 func toolEnv(ctx context.Context) []string {
 	place, ok := workruntime.ToolPlaceFrom(ctx)
 	if !ok || (place.Mode != workbridgev1.WorkspaceRead && place.Mode != workbridgev1.WorkspaceWrite) {
 		place.Folder, place.Mode = "", workbridgev1.WorkspaceNone
 	}
-	return []string{
+	env := []string{
 		roletoolexec.EnvWorkFolder + "=" + place.Folder,
 		roletoolexec.EnvFolderMode + "=" + place.Mode,
 		roletoolexec.EnvTurnDir + "=" + place.TurnDir,
 	}
+	if basis, ok := workruntime.MeetingBasisFrom(ctx); ok && basis.Scope != "" {
+		env = append(env,
+			roletoolexec.EnvScope+"="+basis.Scope,
+			roletoolexec.EnvOwnerLinks+"="+meetingv1.EncodeLinks(basis.OwnerLinks))
+	}
+	return env
 }
 
 // GroupAbsent reports that the process group pgid of an earlier run has no process (kill(-pgid, 0) answers ESRCH).

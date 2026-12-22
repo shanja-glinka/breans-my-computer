@@ -2,6 +2,10 @@
   "embeddedAssets": {
     "client/internal/adapters/videoengine/assets/fonts/DejaVuSans-Bold.ttf": [
       {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
+      {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
       },
@@ -11,6 +15,10 @@
       }
     ],
     "client/internal/adapters/videoengine/assets/fonts/DejaVuSans-BoldOblique.ttf": [
+      {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
       {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
@@ -22,6 +30,10 @@
     ],
     "client/internal/adapters/videoengine/assets/fonts/DejaVuSans-Oblique.ttf": [
       {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
+      {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
       },
@@ -31,6 +43,10 @@
       }
     ],
     "client/internal/adapters/videoengine/assets/fonts/DejaVuSans.ttf": [
+      {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
       {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
@@ -42,6 +58,10 @@
     ],
     "client/internal/adapters/videoengine/assets/fonts/DejaVuSansMono-Bold.ttf": [
       {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
+      {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
       },
@@ -51,6 +71,10 @@
       }
     ],
     "client/internal/adapters/videoengine/assets/fonts/DejaVuSansMono.ttf": [
+      {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
       {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
@@ -62,6 +86,10 @@
     ],
     "client/internal/adapters/videoengine/assets/fonts/DejaVuSerif-Bold.ttf": [
       {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
+      {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
       },
@@ -71,6 +99,10 @@
       }
     ],
     "client/internal/adapters/videoengine/assets/fonts/DejaVuSerif-BoldItalic.ttf": [
+      {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
       {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
@@ -82,6 +114,10 @@
     ],
     "client/internal/adapters/videoengine/assets/fonts/DejaVuSerif-Italic.ttf": [
       {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
+      {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
       },
@@ -91,6 +127,10 @@
       }
     ],
     "client/internal/adapters/videoengine/assets/fonts/DejaVuSerif.ttf": [
+      {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
       {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
@@ -102,6 +142,10 @@
     ],
     "client/internal/adapters/videoengine/assets/fonts/texgyreschola-bold.otf": [
       {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
+      {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
       },
@@ -111,6 +155,10 @@
       }
     ],
     "client/internal/adapters/videoengine/assets/fonts/texgyreschola-bolditalic.otf": [
+      {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
       {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
@@ -122,6 +170,10 @@
     ],
     "client/internal/adapters/videoengine/assets/fonts/texgyreschola-italic.otf": [
       {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
+      {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
       },
@@ -132,6 +184,10 @@
     ],
     "client/internal/adapters/videoengine/assets/fonts/texgyreschola-regular.otf": [
       {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
+      {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"
       },
@@ -141,6 +197,10 @@
       }
     ],
     "client/internal/adapters/videoengine/assets/resvg.wasm": [
+      {
+        "path": "client/internal/adapters/meetingengine/NOTICE.md",
+        "sha256": "4b80e8fa30353f15fc80727392a57e322ec7733f0b2d0c420de7c2f9c580d631"
+      },
       {
         "path": "client/internal/adapters/videoengine/assets/NOTICE.md",
         "sha256": "35330d948637eebefaf2a23822391ebed4c672cc233b6e86da44e4a9d11f3cf8"

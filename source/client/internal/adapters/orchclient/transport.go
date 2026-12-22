@@ -26,6 +26,9 @@ type Config struct {
 	// Logger is the process logger; it records an availability reason the
 	// contract does not define (IMPL-059 B3). A nil logger skips that warning.
 	Logger *slog.Logger
+	// SignRun signs the claims of an attempt of a Work for the Orchestrator ([serviceauth.MachineSigner.SignWorkRunProof]); without it
+	// such a run is refused here.
+	SignRun func(claims []byte) (string, error)
 }
 
 // Client submits Core runs to the Orchestrator. It is safe for concurrent use.

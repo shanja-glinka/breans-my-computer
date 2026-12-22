@@ -432,7 +432,7 @@ func (r *raiser) fromEvent(prev State, ev Event) {
 	case EventReviewExhausted:
 		r.raise(SignalReviewExhausted, ev.ItemID, ev.Seq, n.signalTo(ev.ItemID), "")
 	case EventWaitReconsidered:
-		if ev.Origin != threadcore.OriginHuman {
+		if ev.Origin != threadcore.OriginHuman && !n.waitsAgain(ev.ItemID, ev.Seq) {
 			r.raise(SignalOverdue, ev.ItemID, ev.Seq, n.signalTo(ev.ItemID), SignalDetailWait)
 		}
 	case EventResultStaleConditions:
@@ -981,6 +981,28 @@ func (s State) stalledItems() []int {
 		}
 	}
 	return waits
+}
+
+// waitsAgain reports whether the item keeps a watch the cooperator was told about before the event before: its last two turns only
+// looked and waited again. A participant that checks an outside matter by the clock (a meeting that goes on, IMPL-117) takes itself
+// back to work at each time of reconsideration, so telling the cooperator every time gives it turns with nothing to do, and three of
+// them pause it (K123). Any other end of a turn of the item starts the count again. A work that stands is another matter: its signal
+// ([raiser.stalledWaits]) comes with every wait, so a condition nothing can fulfil reaches the owner.
+func (s State) waitsAgain(itemID string, before int64) bool {
+	suspended := 0
+	for i := len(s.Attempts) - 1; i >= 0 && suspended < 2; i-- {
+		a := &s.Attempts[i]
+		if a.ItemID != itemID || a.Outcome == OutcomeOpen {
+			continue
+		}
+		if a.Outcome != OutcomeSuspended {
+			return false
+		}
+		suspended++
+	}
+	return suspended == 2 && slices.ContainsFunc(s.Signals, func(g Signal) bool {
+		return g.Kind == SignalOverdue && g.ItemID == itemID && g.Detail != SignalDetailQuestion && g.Seq < before
+	})
 }
 
 // stallUntold reports whether the work stands on a wait for which no stalled signal was raised yet: the next settle would

@@ -94,6 +94,9 @@ Commands:
             makes the film, the voice and the sound; video cut|join|fit|captions|probe|check edits and checks a film. The tools
             (ffmpeg, the voices) are downloaded by serve and checked by their sha256; video setup does it in a terminal. It never
             writes over a file and takes the same place as doc. video help lists them.
+  meeting   the program of the skill "Встречи и конспекты" (IMPL-117), in Russian: meeting join|status|transcript|leave|save|
+            transcribe|list. serve attends the meeting of a link the owner wrote and transcribes it on this computer; an agent
+            reaches it only as a role tool or a skill command. meeting setup and meeting doctor are for the owner's terminal.
   works     list the registered works
   command   apply any command: --work W --op OP [--payload JSON] [--actor A] [--command-id ID]
   agent-grant  issue --work W --participant A --credential-file NEW [--recipients B,C] [--broadcast] [--read-inbox] [--read-own-profile] [--wake-recipient B] [--coordinate]
@@ -177,6 +180,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return docCommand(ctx, rest, stdout, stderr)
 	case "video":
 		return videoCommand(ctx, rest, stdout, stderr)
+	case "meeting":
+		return meetingCommand(ctx, rest, stdout, stderr)
 	case "works":
 		return listWorks(ctx, rest, stdout, stderr)
 	case "command":

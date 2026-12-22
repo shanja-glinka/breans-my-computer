@@ -40,6 +40,10 @@ const (
 	MoodPolicy Policy = "mood"
 )
 
+// SuccessionSubject marks the close of a route whose only fault is a retired model (D-218): the host takes no new input of the route
+// at once and lets the turn that already runs finish. A host that does not know the mark stops the turn, as for any other route close.
+const SuccessionSubject = "model_succession"
+
 // Close is the committed request to revoke one generation of producer authority.
 type Close struct {
 	wire.Header
@@ -52,6 +56,11 @@ type Close struct {
 	NewGeneration      int64     `json:"newGeneration"`
 	ExecutionRequestID string    `json:"executionRequestId,omitempty"`
 	CloseMode          CloseMode `json:"closeMode"`
+}
+
+// Drains reports whether the running turns of the closed route finish on their own.
+func (f Close) Drains() bool {
+	return f.Policy == RoutePolicy && f.PolicySubjectID == SuccessionSubject
 }
 
 // Validate checks a generation transition and the required fence strength.

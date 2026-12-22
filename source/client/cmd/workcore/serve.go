@@ -233,6 +233,7 @@ func serveAll(ctx context.Context, server *workapi.Server, store *worksqlite.Sto
 	var wg sync.WaitGroup
 	wg.Go(func() { errs <- server.Serve(ctx) })
 	wg.Go(func() { errs <- runLocalPlans(ctx, workruntime.NewLocalPlans(store), localchat.New(store), logger) })
+	wg.Go(func() { errs <- runMeetings(ctx, cfg.DataDir, store, logger) })
 	if exec != nil {
 		runManagedWorkLoops(ctx, &wg, errs, store, exec, reg, proj, cfg, notes, creations, assemblies, audience, logger)
 	}

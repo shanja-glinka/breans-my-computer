@@ -95,6 +95,11 @@ func (r personalRoleRunner) RunScopedPersonalRole(ctx context.Context, dir strin
 	return r.RunPersonalRole(personalupdate.WithDesktopRoleScope(ctx, scope), dir, tool, values)
 }
 
+// BindSkillCall gives a meeting command of a helper the basis the server froze for it (IMPL-117).
+func (personalRoleRunner) BindSkillCall(ctx context.Context, command string, parent *orchv1.LoopParent) (bound context.Context, refusal string) {
+	return roletoolrun.BindMeetingCall(ctx, command, parent)
+}
+
 // RunSkillPersonalRole runs a command a skill gives a computer task's helper as Work runs a role command (IMPL-085, D-195 п. 12): the
 // same executor in the helper's folder, which "workcore doc" is told it may write, without the desktop scope of a protected turn.
 func (personalRoleRunner) RunSkillPersonalRole(ctx context.Context, folder, turnDir string, tool orchv1.PersonalRoleTool, values map[string]string) (ports.PersonalRoleToolResult, error) {

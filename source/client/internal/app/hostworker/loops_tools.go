@@ -88,12 +88,19 @@ func (l *AssistantLoops) toolCall(ctx context.Context, call ports.ToolCall) port
 		}
 	}
 	if call.Tool == loopv1.ToolSay {
+		tried := func() {
+			s.mu.Lock()
+			s.sayTried = call.TurnID
+			s.mu.Unlock()
+		}
 		var args loopv1.SayArgs
 		if json.Unmarshal(call.Arguments, &args) != nil || strings.TrimSpace(args.Text) == "" {
+			tried()
 			return ports.ToolResult{Text: "Not sent: give the message in text."}
 		}
 		if l.cfg.Check != nil {
 			if remarks := l.cfg.Check(args.Text); len(remarks) > 0 {
+				tried()
 				return ports.ToolResult{Text: "Not sent. Fix: " + strings.Join(remarks, "; ")}
 			}
 		}

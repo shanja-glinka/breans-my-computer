@@ -53,16 +53,38 @@ const (
 	EnvFolderMode = "WORKCORE_TOOL_FOLDER_MODE"
 	// EnvTurnDir is the absolute path of the area of the turn of the calling agent, empty when the computer does not know it.
 	EnvTurnDir = "WORKCORE_TOOL_TURN_DIR"
+	// EnvScope is the Work or the personal conversation the computer confirmed for a run of "workcore meeting" (IMPL-117), and
+	// EnvOwnerLinks the links to meetings the owner wrote there with their messages (meetingv1.EncodeLinks). A run of any
+	// other command gets none of them.
+	EnvScope      = "WORKCORE_TOOL_SCOPE"
+	EnvOwnerLinks = "WORKCORE_TOOL_OWNER_LINKS"
 )
 
+// envDataDir tells the program of this computer where the work core keeps its data; it is inherited by that program alone.
+const envDataDir = "WORKCORE_DATA_DIR"
+
 // SelfCommand is a subcommand of [SelfProgram] a tool of a role may run: "workcore doc", the program of the library skill
-// "Документы и таблицы" (D-179). [SelfVideoCommand] is the other one. The remaining subcommands of the program of this computer
-// (tools, send, serve …) belong to its owner and are never started through a tool of a role.
+// "Документы и таблицы" (D-179). [SelfVideoCommand] and [SelfMeetingCommand] are the others. The remaining subcommands of the
+// program of this computer (tools, send, serve …) belong to its owner and are never started through a tool of a role.
 const SelfCommand = "doc"
 
 // SelfVideoCommand is the second subcommand of [SelfProgram] a tool of a role may run: "workcore video", the program of the
 // library skills of video production (D-196); it reads and writes under the same place as "workcore doc".
 const SelfVideoCommand = "video"
+
+// SelfMeetingCommand is the third subcommand of [SelfProgram] a tool of a role may run: "workcore meeting", the program of the
+// library skill of meeting notes (IMPL-117), and only with one of the operations of an agent ([MeetingOperation]).
+const SelfMeetingCommand = "meeting"
+
+// MeetingOperation reports an operation of "workcore meeting" an agent may run. The others (setup, signin, doctor, run) belong
+// to the owner in a terminal and to the work core.
+func MeetingOperation(name string) bool {
+	switch name {
+	case "join", "status", "transcript", "leave", "save", "transcribe", "list":
+		return true
+	}
+	return false
+}
 
 // envPrefix begins the names of the environment that tells the program of this computer its place (EnvWorkFolder, EnvFolderMode,
 // EnvTurnDir); only that program gets them.
@@ -70,21 +92,25 @@ const envPrefix = "WORKCORE_TOOL_"
 
 // ErrSelfCommand is returned for a command whose first word is [SelfProgram] and whose second word is neither [SelfCommand] nor
 // [SelfVideoCommand]: the run is refused before anything starts.
-var ErrSelfCommand = errors.New("roletoolexec: a tool of a role runs the program of this computer only as \"workcore doc\" or \"workcore video\"")
+var ErrSelfCommand = errors.New("roletoolexec: a tool of a role runs the program of this computer only as \"workcore doc\", \"workcore video\" or an operation of \"workcore meeting\"")
 
 // selfExecutable returns the path of the running executable; the tests replace it.
 var selfExecutable = os.Executable //nolint:gochecknoglobals // a hook of the tests, never set by the program
 
 // programOf returns the program to start for the words of a command: the first word itself, or for [SelfProgram] followed by
-// [SelfCommand] or [SelfVideoCommand] the path of the program of this computer with its links resolved; self reports the latter. [SelfProgram] with any
-// other second word, or with none, is [ErrSelfCommand].
+// [SelfCommand], [SelfVideoCommand] or [SelfMeetingCommand] and a [MeetingOperation], the path of the program of this computer
+// with its links resolved; self reports the latter. [SelfProgram] with any other words is [ErrSelfCommand].
 func programOf(argv []string) (program string, self bool, err error) {
 	if argv[0] != SelfProgram {
 		return argv[0], false, nil
 	}
-	if len(argv) < 2 || (argv[1] != SelfCommand && argv[1] != SelfVideoCommand) {
+	meeting := len(argv) >= 3 && argv[1] == SelfMeetingCommand && MeetingOperation(argv[2])
+	if len(argv) < 2 || (argv[1] != SelfCommand && argv[1] != SelfVideoCommand && !meeting) {
 		sub := "with no subcommand"
-		if len(argv) >= 2 {
+		switch {
+		case len(argv) >= 3 && argv[1] == SelfMeetingCommand:
+			sub = fmt.Sprintf("with the subcommand %q %q", argv[1], argv[2])
+		case len(argv) >= 2:
 			sub = fmt.Sprintf("with the subcommand %q", argv[1])
 		}
 		return "", false, fmt.Errorf("%w: %s %s is refused", ErrSelfCommand, SelfProgram, sub)
@@ -129,12 +155,12 @@ func roleRuntimeEnv(key string) bool {
 }
 
 // environ gives role commands a bounded runtime environment. WorkCore place variables come only from the current invocation
-// and reach only "workcore doc".
+// and reach only the program of this computer, which alone also inherits where the data of the work core lie.
 func environ(inherited, env []string, self bool) []string {
 	out := make([]string, 0, len(inherited)+len(env))
 	for _, kv := range inherited {
 		key, _, ok := strings.Cut(kv, "=")
-		if ok && roleRuntimeEnv(key) {
+		if ok && (roleRuntimeEnv(key) || self && key == envDataDir) {
 			out = append(out, kv)
 		}
 	}
@@ -190,6 +216,10 @@ var beforeCollect = func(int) {} //nolint:gochecknoglobals // a hook of the test
 
 // afterCollect is called with the PID of the program once it is collected; the tests end the context of the run there.
 var afterCollect = func(int) {} //nolint:gochecknoglobals // a hook of the tests, never set by the program
+
+// WaitExited blocks until the process pid, a child of this one, has ended, without collecting it, so that its group may
+// still be signalled by its PID; it answers an error on a system where that cannot be done (IMPL-072 A6.6).
+func WaitExited(pid int) error { return waitExited(pid) }
 
 // errMembersUnsettled is the answer of liveMembers when two listings of the processes of a group never agreed: a process may have
 // been born between them, so an empty group is not proven.

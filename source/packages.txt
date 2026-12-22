@@ -23,6 +23,7 @@ internal/adapters/idgen
 internal/adapters/imagegeneration
 internal/adapters/keycipher
 internal/adapters/loginfolder
+internal/adapters/meetingengine
 internal/adapters/modelapi
 internal/adapters/opsprobe
 internal/adapters/orchclient
@@ -57,6 +58,7 @@ internal/app/hostworker
 internal/app/hostworker/clipolicy
 internal/app/localchat
 internal/app/localdiscussion
+internal/app/meetings
 internal/app/personalupdate
 internal/app/richcheck
 internal/app/richtext
@@ -121,6 +123,7 @@ internal/wire/localdiscussionv1
 internal/wire/loopv1
 internal/wire/mcpcatalog
 internal/wire/mediabindv1
+internal/wire/meetingv1
 internal/wire/orchv1
 internal/wire/permitv1
 internal/wire/personalv1

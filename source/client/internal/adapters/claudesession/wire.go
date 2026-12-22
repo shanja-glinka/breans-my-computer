@@ -24,6 +24,13 @@ type outLine struct {
 	State       string          `json:"state"`
 	Message     json.RawMessage `json:"message"`
 	Response    json.RawMessage `json:"response"`
+	// Error is the word an assistant line carries for a refusal of the provider; raw, since another line may hold an object here.
+	Error json.RawMessage `json:"error"`
+	// RateLimitInfo is the limit of the login of a rate_limit_event line; "rejected" means that it is used up.
+	RateLimitInfo *struct {
+		Status   string          `json:"status"`
+		ResetsAt json.RawMessage `json:"resetsAt"`
+	} `json:"rate_limit_info"`
 }
 
 // outBlock is one content block of an assistant message or of a user line.

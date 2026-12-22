@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -70,6 +71,10 @@ type LocalWorkRuntime struct {
 	targets map[workleasev1.WorkScope]*localTarget
 	running map[string]context.CancelFunc
 	closed  []workleasev1.ClosedAck
+	// draining names the Works whose route waits for a running turn: Core repeats their fence only to a request that names them.
+	draining map[workleasev1.WorkScope]bool
+	// ledgers are the closed leases whose complete account Core has not acknowledged; the next route opens only after it.
+	ledgers map[string]workleasev1.ProducerCloseAck
 	finals  *LocalFinals
 }
 
@@ -82,6 +87,7 @@ func NewLocalWorkRuntime(ledger *LocalWorkLedger, link LocalLeaseLink, key ed255
 	return &LocalWorkRuntime{
 		ledger: ledger, link: link, key: key, runner: runner, newID: newID, clock: ledger.clock, log: log,
 		targets: map[workleasev1.WorkScope]*localTarget{}, running: map[string]context.CancelFunc{},
+		draining: map[workleasev1.WorkScope]bool{}, ledgers: map[string]workleasev1.ProducerCloseAck{},
 	}, nil
 }
 
@@ -349,7 +355,7 @@ func (r *LocalWorkRuntime) activeTargets() []workleasev1.SyncTarget {
 	now := r.clock()
 	out := make([]workleasev1.SyncTarget, 0, len(r.targets))
 	for scope, t := range r.targets {
-		if now.Sub(t.lastUsed) > localTargetIdle && len(r.running) == 0 {
+		if now.Sub(t.lastUsed) > localTargetIdle && len(r.running) == 0 && !r.draining[scope] {
 			delete(r.targets, scope)
 			continue
 		}
@@ -397,13 +403,9 @@ func (r *LocalWorkRuntime) sync(ctx context.Context, targets []workleasev1.SyncT
 	}
 	r.dropReported(res.Closed)
 	for _, fence := range res.Fences {
-		ack, err := r.ledger.CloseWriter(ctx, fence, r.closeWriters)
-		if err != nil {
+		if err := r.close(ctx, fence); err != nil {
 			return err
 		}
-		r.mu.Lock()
-		r.closed = append(r.closed, ack)
-		r.mu.Unlock()
 	}
 	var failed error
 	for _, t := range targets {
@@ -415,6 +417,36 @@ func (r *LocalWorkRuntime) sync(ctx context.Context, targets []workleasev1.SyncT
 		}
 	}
 	return failed
+}
+
+// close applies one fence of Core. The fence of a route names the lease it ends: its complete account follows the closed writers, and
+// Core opens the next route of the Work only with both.
+func (r *LocalWorkRuntime) close(ctx context.Context, fence workleasev1.Close) error {
+	var producer *workleasev1.ProducerCloseAck
+	ack, err := workleasev1.ClosedAck{}, error(nil)
+	if request, ok := r.ledger.routeProducer(fence); ok {
+		var closed workleasev1.ProducerCloseAck
+		closed, err = r.ledger.CloseProducer(ctx, request, r.closeWriters)
+		ack, producer = closed.ClosedAck, &closed
+	} else {
+		ack, err = r.ledger.CloseWriter(ctx, fence, r.closeWriters)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if errors.Is(err, errLocalDraining) {
+		// The fence is committed and refuses new input; Core repeats it, and a later sync reports it after the turn.
+		r.draining[fence.Scope] = true
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	delete(r.draining, fence.Scope)
+	r.closed = append(r.closed, ack)
+	if producer != nil {
+		r.ledgers[producer.LeaseID] = *producer
+	}
+	return nil
 }
 
 // verify checks Core's signatures over the lease, its route grant and the exact freshness window of this sync.
@@ -458,8 +490,12 @@ func (r *LocalWorkRuntime) dropReported(receipts []workleasev1.ClosedReceipt) {
 	r.closed = kept
 }
 
-// closeWriters stops the running writers of the fenced attempts and reports them closed only after their runs ended.
-func (r *LocalWorkRuntime) closeWriters(ctx context.Context, _ workleasev1.Close, pending []workleasev1.LocalState) ([]string, error) {
+// closeWriters stops the running writers of the fenced attempts and reports them closed only after their runs ended. The writers of a
+// draining close are left to finish: errLocalDraining says that one still runs.
+func (r *LocalWorkRuntime) closeWriters(ctx context.Context, fence workleasev1.Close, pending []workleasev1.LocalState) ([]string, error) {
+	if fence.Drains() && r.runsAny(pending) {
+		return nil, errLocalDraining
+	}
 	writers := make([]string, 0, len(pending))
 	for _, state := range pending {
 		r.mu.Lock()
@@ -486,17 +522,27 @@ func (r *LocalWorkRuntime) closeWriters(ctx context.Context, _ workleasev1.Close
 	return writers, nil
 }
 
-// settle reports the pending terminal reports of this broker's scope and removes the ones Core acknowledged.
+func (r *LocalWorkRuntime) runsAny(attempts []workleasev1.LocalState) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.ContainsFunc(attempts, func(s workleasev1.LocalState) bool {
+		_, live := r.running[s.ExecutionRequestID]
+		return live
+	})
+}
+
+// settle reports the pending terminal reports of this broker's scope and the accounts of its closed leases, and removes the ones Core
+// acknowledged.
 func (r *LocalWorkRuntime) settle(ctx context.Context) {
-	reports := r.ledger.PendingReports(r.ledger.host)
-	if len(reports) == 0 {
+	reports, closes := r.ledger.PendingReports(r.ledger.host), r.pendingLedgers(ctx)
+	if len(reports) == 0 && len(closes) == 0 {
 		return
 	}
 	op, err := r.newID()
 	if err != nil {
 		return
 	}
-	req := workleasev1.SettleRequest{Header: wire.V1(), OperationID: op, Host: r.ledger.host, Reports: reports, Closes: []workleasev1.LeaseClose{}}
+	req := workleasev1.SettleRequest{Header: wire.V1(), OperationID: op, Host: r.ledger.host, Reports: reports, Closes: closes}
 	res, err := r.link.SettleWorkLease(ctx, req)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -506,7 +552,34 @@ func (r *LocalWorkRuntime) settle(ctx context.Context) {
 	}
 	if err := r.ledger.AckReports(ctx, req, res); err != nil {
 		r.log.WarnContext(ctx, "local work settlement not recorded", slog.Any("error", err))
+		return
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, ack := range res.Closes {
+		delete(r.ledgers, ack.LeaseID)
+	}
+}
+
+// pendingLedgers returns the complete accounts of the closed leases. A lease with an attempt that has no terminal yet waits.
+func (r *LocalWorkRuntime) pendingLedgers(ctx context.Context) []workleasev1.LeaseClose {
+	r.mu.Lock()
+	acks := slices.Collect(maps.Values(r.ledgers))
+	r.mu.Unlock()
+	out := make([]workleasev1.LeaseClose, 0, min(len(acks), workleasev1.MaxBatch))
+	for _, ack := range acks {
+		if len(out) == workleasev1.MaxBatch {
+			break
+		}
+		ledger, err := r.ledger.LeaseClose(ack)
+		switch {
+		case err == nil:
+			out = append(out, ledger)
+		case !errors.Is(err, errLocalUncertain):
+			r.log.WarnContext(ctx, "local work lease not accounted", slog.String("lease", ack.LeaseID), slog.Any("error", err))
+		}
+	}
+	return out
 }
 
 // AssistantActClient sends one representative action of a local attempt to the work core in its compact form (IMPL-083 Ф4 L6).

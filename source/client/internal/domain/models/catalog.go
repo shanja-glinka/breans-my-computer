@@ -152,6 +152,17 @@ func RuntimeForRun(model, effort string) (runModel, runEffort string) {
 	return model, effort
 }
 
+// RuntimeForChoice is [RuntimeForRun] for a runtime a client or a package names: surrounding space is dropped, and an effort the retired
+// model never had stays as it was sent, for the caller's validation to refuse.
+func RuntimeForChoice(model, effort string) (runModel, runEffort string) {
+	model, effort = strings.TrimSpace(model), strings.TrimSpace(effort)
+	runModel, runEffort = RuntimeForRun(model, effort)
+	if entry, ok := lookup(model); ok && effort != "" && !slices.Contains(entry.EffortLevels(), effort) {
+		runEffort = effort
+	}
+	return runModel, runEffort
+}
+
 // Same reports whether two known identifiers resolve to the same current model.
 func Same(a, b string) bool {
 	resolved := Resolve(a)
@@ -201,8 +212,9 @@ func Display(id string) (label, executesOn string) {
 	return label, executesOn
 }
 
-// EffortFor chooses the nearest supported effort at or below the model's cap.
-// An unspecified effort stays unspecified. Unknown levels use the model default.
+// EffortFor maps an effort chosen for a model to the current model that runs it: a level the current model supports stays (D-159 item 3),
+// also one above the base cap that a personal computer allows (D-151), and another one becomes the nearest supported level below it. The
+// base cap is [BaseEffortFor]. An unspecified effort stays unspecified. Unknown levels use the model default.
 func EffortFor(id, effort string) string {
 	m, ok := lookup(Resolve(id))
 	effort = strings.TrimSpace(effort)
@@ -212,8 +224,26 @@ func EffortFor(id, effort string) string {
 	if !slices.Contains(effortLevels(), effort) {
 		effort = m.DefaultEffort
 	}
+	return m.nearestEffort(effort)
+}
+
+// BaseEffortFor is [EffortFor] within the base cap of the current model (D-74): the settings of the platform itself never exceed it.
+func BaseEffortFor(id, effort string) string {
+	m, ok := lookup(Resolve(id))
+	effort = EffortFor(id, effort)
+	if !ok || effort == "" {
+		return effort
+	}
+	if orchv1.EffortAbove(effort, m.MaxEffort) {
+		effort = m.MaxEffort
+	}
+	return m.nearestEffort(effort)
+}
+
+// nearestEffort is the highest supported effort at or below effort.
+func (m Entry) nearestEffort(effort string) string {
 	for _, candidate := range slices.Backward(m.Efforts) {
-		if !orchv1.EffortAbove(candidate, effort) && !orchv1.EffortAbove(candidate, m.MaxEffort) {
+		if !orchv1.EffortAbove(candidate, effort) {
 			return candidate
 		}
 	}

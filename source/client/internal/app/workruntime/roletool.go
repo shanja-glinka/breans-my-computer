@@ -14,6 +14,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/workrole"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/ports"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/ports/workstate"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/meetingv1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workskillv1"
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
@@ -28,14 +29,15 @@ import (
 var ErrToolArguments = errors.New("workruntime: the arguments do not fit the tool")
 
 // ErrToolCommand is wrapped by the error of a [ToolExecutor] that refuses the command of the tool itself before anything starts:
-// the word "workcore" names the program of this computer only as "workcore doc" or "workcore video" (D-179 item 2, D-196).
+// the word "workcore" names the program of this computer only as "workcore doc", "workcore video" or an operation of
+// "workcore meeting" (D-179 item 2, D-196, IMPL-117).
 var ErrToolCommand = errors.New("workruntime: the computer refuses the command of the tool")
 
 // ErrDesktopBusy reports that another trusted desktop operation holds the GUI lease.
 var ErrDesktopBusy = errors.New("desktop_busy")
 
 // toolCommandRefusal is what the agent is told about a command [ErrToolCommand] refused.
-const toolCommandRefusal = "the computer refuses the command of this tool: a tool of a role runs the program of this computer only as \"workcore doc\" or \"workcore video\""
+const toolCommandRefusal = "the computer refuses the command of this tool: a tool of a role runs the program of this computer only as \"workcore doc\", \"workcore video\" or an operation of \"workcore meeting\""
 
 // ToolRun is the outcome of a run of a tool.
 type ToolRun struct {
@@ -358,6 +360,9 @@ func (uc *RoleToolCalls) Call(ctx context.Context, binding workskillv1.Binding, 
 		place.TurnDir = ""
 	}
 	runCtx := WithToolPlace(ctx, place)
+	if meetingv1.Operation(stored.Tool.Command) != "" {
+		runCtx = WithMeetingBasis(runCtx, MeetingBasis{Scope: meetingv1.WorkScope(state.Work.ID), OwnerLinks: OwnerMeetingLinks(state)})
+	}
 	if call.Name == attachment.DesktopSelectionTool {
 		return uc.shareDesktopSelection(runCtx, state, at, *stored, tools, dir, place.TurnDir, call.Arguments, record)
 	}

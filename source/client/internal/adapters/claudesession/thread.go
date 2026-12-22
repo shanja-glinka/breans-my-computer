@@ -2,9 +2,12 @@ package claudesession
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"sync"
+	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/clisupport"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 )
 
@@ -50,6 +53,9 @@ type thread struct {
 	turnSerial    uint64
 	turnStarted   bool
 	interrupted   bool
+	refusal       ports.ErrorKind // why the provider refuses the active turn (noteRefusal)
+	limitUntil    time.Time
+	failedInput   string // how an earlier input of the active turn failed; "" when none did
 	pending       []pendingInput
 	written       map[string]struct{}
 	toolUses      map[string]toolUse
@@ -110,7 +116,49 @@ func (t *thread) clearTurn() {
 	t.activeTurn = ""
 	t.turnStarted = false
 	t.interrupted = false
+	t.refusal, t.limitUntil, t.failedInput = "", time.Time{}, ""
 	t.signalToolChange()
+}
+
+// noteRefusal keeps why the provider refuses the turn, from the structured lines only: the word of an assistant line or the state of the
+// limit. The newest line wins, and an overload is no reason of the login. It reports whether the line is such a refusal. The caller holds mu.
+func (t *thread) noteRefusal(line outLine) bool {
+	if line.Type == "rate_limit_event" {
+		if line.RateLimitInfo == nil {
+			return false
+		}
+		if line.RateLimitInfo.Status != "rejected" {
+			if t.refusal == ports.ErrorKindRateLimit {
+				t.refusal, t.limitUntil = "", time.Time{}
+			}
+			return false
+		}
+		t.refusal, t.limitUntil = ports.ErrorKindRateLimit, time.Time{}
+		// The moment is read apart: one the CLI writes another way leaves the refusal known.
+		var at float64
+		if json.Unmarshal(line.RateLimitInfo.ResetsAt, &at) == nil {
+			t.limitUntil = ports.ResetFromUnix(at)
+		}
+		return true
+	}
+	var word string
+	if len(line.Error) == 0 || json.Unmarshal(line.Error, &word) != nil || word == "" {
+		return false
+	}
+	switch clisupport.ClaudeErrorKind(word) {
+	case clisupport.RefusalLimited:
+		t.refusal = ports.ErrorKindRateLimit
+	case clisupport.RefusalNeedsLogin:
+		t.refusal = ports.ErrorKindAuthLost
+	case clisupport.RefusalNeedsBilling:
+		t.refusal = ports.ErrorKindBilling
+	default:
+		if word == "overloaded" {
+			t.refusal, t.limitUntil = "", time.Time{}
+		}
+		return false
+	}
+	return true
 }
 
 // signalToolChange wakes correlations waiting for stdout or for the end of their turn. The caller holds mu.

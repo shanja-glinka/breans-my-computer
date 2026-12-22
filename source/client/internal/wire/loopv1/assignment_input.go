@@ -1,6 +1,7 @@
 package loopv1
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +40,8 @@ type CapabilityRequest struct {
 	AgentID        string `json:"agentId"`
 	OwnerID        string `json:"ownerId"`
 	Executor       string `json:"executor"`
+	// Feature asks instead whether the text route of this pair has a host that announces the capability.
+	Feature string `json:"feature,omitempty"`
 }
 
 // CapabilityResponse reports the support and freshness of the current personal host.
@@ -50,6 +53,8 @@ type CapabilityResponse struct {
 	Executor         string    `json:"executor"`
 	ValidUntil       time.Time `json:"validUntil,omitzero"`
 	Reason           string    `json:"reason,omitempty"`
+	// Feature echoes the probed capability, so an earlier Orchestrator that ignores the question reads as unsupported.
+	Feature string `json:"feature,omitempty"`
 }
 
 // AssignmentAdmission freezes the personal executor that accepted the Assignment mode.
@@ -83,6 +88,8 @@ type InitiativeInput struct {
 	X05       int      `json:"x05"`
 	SlotID    string   `json:"slotId"`
 	SourceIDs []string `json:"sourceIds"`
+	// Quiet asks the executor to report explicit silence with [ReasonInitiativeQuiet]; absent in earlier inputs.
+	Quiet bool `json:"quiet,omitempty"`
 }
 
 // WatchInput binds a run to its assignment and an optional previously validated finding.
@@ -124,6 +131,24 @@ func UsesToolCatalogue(kind string) bool {
 // ReasonFocusQuiet is a completed focus turn with no attempted publication.
 // A generic completion or history recovery cannot prove intentional silence.
 const ReasonFocusQuiet = "focus_quiet"
+
+// CapabilityInitiativeReturn is the executor's ability to report that an initiative turn ended without any publication
+// attempt. A turn on a basis added by D-219 is handed only to an executor that announces it.
+const CapabilityInitiativeReturn = "assistant_loop_initiative_v1"
+
+// ReasonInitiativeQuiet is a completed initiative turn with no attempted publication, reported for an input that asked
+// for the signal ([InitiativeInput.Quiet]).
+const ReasonInitiativeQuiet = "initiative_quiet"
+
+// NewBasis reports a basis added by D-219: a follow-up, or an unfinished conversation at level 3.
+func (v *InitiativeInput) NewBasis() bool {
+	return v != nil && slices.ContainsFunc(v.SourceIDs, func(id string) bool {
+		return strings.HasPrefix(id, followUpSourcePrefix) || v.X05 == 3 && strings.HasPrefix(id, "conversation:")
+	})
+}
+
+// followUpSourcePrefix marks the basis of a follow-up, which is always the only basis of its turn.
+const followUpSourcePrefix = "follow_up:"
 
 // IsFocusReport identifies a text-only initiative about a single opted-in
 // observation. It can narrow the exposed tools and never confers authority.
@@ -203,7 +228,7 @@ func (v *InitiativeInput) valid() bool {
 		return false
 	}
 	for _, id := range v.SourceIDs {
-		if !assignmentID(id, 256) {
+		if !assignmentID(id, 256) || len(v.SourceIDs) > 1 && strings.HasPrefix(id, followUpSourcePrefix) {
 			return false
 		}
 	}

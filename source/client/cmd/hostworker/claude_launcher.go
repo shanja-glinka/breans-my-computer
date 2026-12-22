@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/adapters/processhost"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/clisupport"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/processenv"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
@@ -114,9 +115,11 @@ func snapshotExecutable(path, destination, digest string) error {
 
 // launcherSession keeps the private script until the child is reaped.
 type launcherSession struct {
-	ports.Session
-	cleanup func()
+	*processhost.Session // the whole session: a protected input needs its write deadline (IMPL-116)
+	cleanup              func()
 }
+
+var _ ports.SessionDeadlineWriter = (*launcherSession)(nil)
 
 func (s *launcherSession) Wait() error {
 	defer s.cleanup()

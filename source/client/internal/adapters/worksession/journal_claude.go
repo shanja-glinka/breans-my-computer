@@ -45,7 +45,9 @@ type claudeLine struct {
 	// IsAPIError and Error mark the entry Claude Code writes in place of an answer the provider refused (2.1.337, samples S3, S4, S6).
 	IsAPIError bool            `json:"isApiErrorMessage"`
 	Error      json.RawMessage `json:"error"`
-	Message    *struct {
+	// ErrorType is the provider's own name of the refusal; Claude Code 2.1.355 journals a refused payment as the word unknown with it.
+	ErrorType json.RawMessage `json:"apiErrorType"`
+	Message   *struct {
 		ID      string          `json:"id"`
 		Role    string          `json:"role"`
 		Model   string          `json:"model"`
@@ -189,6 +191,12 @@ func claudeRefusal(version string, l claudeLine) clisupport.RefusalKind {
 	var word string
 	if json.Unmarshal(l.Error, &word) != nil {
 		return ""
+	}
+	if word == "unknown" {
+		var kind string
+		if json.Unmarshal(l.ErrorType, &kind) == nil && kind == "billing_error" {
+			word = kind
+		}
 	}
 	return clisupport.ClaudeErrorKind(word)
 }

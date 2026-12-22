@@ -1,3 +1,5 @@
+internal/adapters/meetingengine/hook.js
+internal/adapters/meetingengine/probe.js
 internal/adapters/videoengine/assets/fonts/DejaVuSans-Bold.ttf
 internal/adapters/videoengine/assets/fonts/DejaVuSans-BoldOblique.ttf
 internal/adapters/videoengine/assets/fonts/DejaVuSans-Oblique.ttf

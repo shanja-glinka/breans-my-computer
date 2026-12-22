@@ -381,6 +381,7 @@
             "usage.go",
             "workbaseline.go",
             "workcore.go",
+            "workcore_release.go",
             "workfiles.go",
             "workhost.go",
             "worklocal.go",
@@ -418,6 +419,9 @@
             "local_discussion.go",
             "local_plan.go",
             "main.go",
+            "meeting_cli.go",
+            "meeting_engine.go",
+            "meeting_serve.go",
             "modebridge.go",
             "policy.go",
             "resources.go",
@@ -717,6 +721,34 @@
           ],
           "SFiles": []
         },
+        "internal/adapters/meetingengine": {
+          "EmbedFiles": [
+            "hook.js",
+            "probe.js"
+          ],
+          "GoFiles": [
+            "adapter.go",
+            "asr.go",
+            "audio.go",
+            "browser.go",
+            "doc.go",
+            "host.go",
+            "install.go",
+            "jitsi.go",
+            "meet.go",
+            "pins.go",
+            "pipe.go",
+            "platform.go",
+            "proc.go",
+            "session.go",
+            "signin.go",
+            "signin_pins.go",
+            "teams.go",
+            "telemost.go",
+            "zoom.go"
+          ],
+          "SFiles": []
+        },
         "internal/adapters/modelapi": {
           "EmbedFiles": [],
           "GoFiles": [
@@ -835,6 +867,7 @@
         "internal/adapters/roletoolrun": {
           "EmbedFiles": [],
           "GoFiles": [
+            "meeting.go",
             "roletoolrun.go"
           ],
           "SFiles": []
@@ -1364,6 +1397,20 @@
           ],
           "SFiles": []
         },
+        "internal/app/meetings": {
+          "EmbedFiles": [],
+          "GoFiles": [
+            "doc.go",
+            "engine.go",
+            "links.go",
+            "model.go",
+            "runner.go",
+            "service.go",
+            "store.go",
+            "supervisor.go"
+          ],
+          "SFiles": []
+        },
         "internal/app/personalupdate": {
           "EmbedFiles": [],
           "GoFiles": [
@@ -1481,6 +1528,7 @@
             "github.go",
             "hold.go",
             "local_plan.go",
+            "meeting.go",
             "notes.go",
             "project_box.go",
             "project_delivery.go",
@@ -1590,7 +1638,8 @@
             "desktop.go",
             "managed_desktop.go",
             "managed_desktop_gen.go",
-            "refusal.go"
+            "refusal.go",
+            "versions_gen.go"
           ],
           "SFiles": []
         },
@@ -1687,7 +1736,8 @@
           "GoFiles": [
             "catalog.go",
             "doc.go",
-            "entries.go"
+            "entries.go",
+            "entries_gen.go"
           ],
           "SFiles": []
         },
@@ -1930,6 +1980,7 @@
             "computer_use.go",
             "desktop.go",
             "git_environment.go",
+            "graphical_session.go",
             "host_pair.go",
             "host_personal.go",
             "host_shared.go",
@@ -2226,6 +2277,13 @@
           "GoFiles": [
             "doc.go",
             "mediabind.go"
+          ],
+          "SFiles": []
+        },
+        "internal/wire/meetingv1": {
+          "EmbedFiles": [],
+          "GoFiles": [
+            "meeting.go"
           ],
           "SFiles": []
         },
@@ -4311,6 +4369,7 @@
             "usage.go",
             "workbaseline.go",
             "workcore.go",
+            "workcore_release.go",
             "workfiles.go",
             "workhost.go",
             "worklocal.go",
@@ -4348,6 +4407,9 @@
             "local_discussion.go",
             "local_plan.go",
             "main.go",
+            "meeting_cli.go",
+            "meeting_engine.go",
+            "meeting_serve.go",
             "modebridge.go",
             "policy.go",
             "resources.go",
@@ -4647,6 +4709,34 @@
           ],
           "SFiles": []
         },
+        "internal/adapters/meetingengine": {
+          "EmbedFiles": [
+            "hook.js",
+            "probe.js"
+          ],
+          "GoFiles": [
+            "adapter.go",
+            "asr.go",
+            "audio.go",
+            "browser.go",
+            "doc.go",
+            "host.go",
+            "install.go",
+            "jitsi.go",
+            "meet.go",
+            "pins.go",
+            "pipe.go",
+            "platform.go",
+            "proc.go",
+            "session.go",
+            "signin.go",
+            "signin_pins.go",
+            "teams.go",
+            "telemost.go",
+            "zoom.go"
+          ],
+          "SFiles": []
+        },
         "internal/adapters/modelapi": {
           "EmbedFiles": [],
           "GoFiles": [
@@ -4765,6 +4855,7 @@
         "internal/adapters/roletoolrun": {
           "EmbedFiles": [],
           "GoFiles": [
+            "meeting.go",
             "roletoolrun.go"
           ],
           "SFiles": []
@@ -5294,6 +5385,20 @@
           ],
           "SFiles": []
         },
+        "internal/app/meetings": {
+          "EmbedFiles": [],
+          "GoFiles": [
+            "doc.go",
+            "engine.go",
+            "links.go",
+            "model.go",
+            "runner.go",
+            "service.go",
+            "store.go",
+            "supervisor.go"
+          ],
+          "SFiles": []
+        },
         "internal/app/personalupdate": {
           "EmbedFiles": [],
           "GoFiles": [
@@ -5411,6 +5516,7 @@
             "github.go",
             "hold.go",
             "local_plan.go",
+            "meeting.go",
             "notes.go",
             "project_box.go",
             "project_delivery.go",
@@ -5520,7 +5626,8 @@
             "desktop.go",
             "managed_desktop.go",
             "managed_desktop_gen.go",
-            "refusal.go"
+            "refusal.go",
+            "versions_gen.go"
           ],
           "SFiles": []
         },
@@ -5617,7 +5724,8 @@
           "GoFiles": [
             "catalog.go",
             "doc.go",
-            "entries.go"
+            "entries.go",
+            "entries_gen.go"
           ],
           "SFiles": []
         },
@@ -5860,6 +5968,7 @@
             "computer_use.go",
             "desktop.go",
             "git_environment.go",
+            "graphical_session.go",
             "host_pair.go",
             "host_personal.go",
             "host_shared.go",
@@ -6156,6 +6265,13 @@
           "GoFiles": [
             "doc.go",
             "mediabind.go"
+          ],
+          "SFiles": []
+        },
+        "internal/wire/meetingv1": {
+          "EmbedFiles": [],
+          "GoFiles": [
+            "meeting.go"
           ],
           "SFiles": []
         },
@@ -8237,6 +8353,7 @@
             "usage.go",
             "workbaseline.go",
             "workcore.go",
+            "workcore_release.go",
             "workfiles.go",
             "workhost.go",
             "worklocal.go",
@@ -8274,6 +8391,9 @@
             "local_discussion.go",
             "local_plan.go",
             "main.go",
+            "meeting_cli.go",
+            "meeting_engine.go",
+            "meeting_serve.go",
             "modebridge.go",
             "policy.go",
             "resources.go",
@@ -8573,6 +8693,34 @@
           ],
           "SFiles": []
         },
+        "internal/adapters/meetingengine": {
+          "EmbedFiles": [
+            "hook.js",
+            "probe.js"
+          ],
+          "GoFiles": [
+            "adapter.go",
+            "asr.go",
+            "audio.go",
+            "browser.go",
+            "doc.go",
+            "host.go",
+            "install.go",
+            "jitsi.go",
+            "meet.go",
+            "pins.go",
+            "pipe.go",
+            "platform.go",
+            "proc.go",
+            "session.go",
+            "signin.go",
+            "signin_pins.go",
+            "teams.go",
+            "telemost.go",
+            "zoom.go"
+          ],
+          "SFiles": []
+        },
         "internal/adapters/modelapi": {
           "EmbedFiles": [],
           "GoFiles": [
@@ -8691,6 +8839,7 @@
         "internal/adapters/roletoolrun": {
           "EmbedFiles": [],
           "GoFiles": [
+            "meeting.go",
             "roletoolrun.go"
           ],
           "SFiles": []
@@ -9220,6 +9369,20 @@
           ],
           "SFiles": []
         },
+        "internal/app/meetings": {
+          "EmbedFiles": [],
+          "GoFiles": [
+            "doc.go",
+            "engine.go",
+            "links.go",
+            "model.go",
+            "runner.go",
+            "service.go",
+            "store.go",
+            "supervisor.go"
+          ],
+          "SFiles": []
+        },
         "internal/app/personalupdate": {
           "EmbedFiles": [],
           "GoFiles": [
@@ -9337,6 +9500,7 @@
             "github.go",
             "hold.go",
             "local_plan.go",
+            "meeting.go",
             "notes.go",
             "project_box.go",
             "project_delivery.go",
@@ -9446,7 +9610,8 @@
             "desktop.go",
             "managed_desktop.go",
             "managed_desktop_gen.go",
-            "refusal.go"
+            "refusal.go",
+            "versions_gen.go"
           ],
           "SFiles": []
         },
@@ -9543,7 +9708,8 @@
           "GoFiles": [
             "catalog.go",
             "doc.go",
-            "entries.go"
+            "entries.go",
+            "entries_gen.go"
           ],
           "SFiles": []
         },
@@ -9786,6 +9952,7 @@
             "computer_use.go",
             "desktop.go",
             "git_environment.go",
+            "graphical_session.go",
             "host_pair.go",
             "host_personal.go",
             "host_shared.go",
@@ -10082,6 +10249,13 @@
           "GoFiles": [
             "doc.go",
             "mediabind.go"
+          ],
+          "SFiles": []
+        },
+        "internal/wire/meetingv1": {
+          "EmbedFiles": [],
+          "GoFiles": [
+            "meeting.go"
           ],
           "SFiles": []
         },
@@ -12179,6 +12353,7 @@
             "usage.go",
             "workbaseline.go",
             "workcore.go",
+            "workcore_release.go",
             "workfiles.go",
             "workhost.go",
             "worklocal.go",
@@ -12216,6 +12391,9 @@
             "local_discussion.go",
             "local_plan.go",
             "main.go",
+            "meeting_cli.go",
+            "meeting_engine.go",
+            "meeting_serve.go",
             "modebridge.go",
             "policy.go",
             "resources.go",
@@ -12515,6 +12693,34 @@
           ],
           "SFiles": []
         },
+        "internal/adapters/meetingengine": {
+          "EmbedFiles": [
+            "hook.js",
+            "probe.js"
+          ],
+          "GoFiles": [
+            "adapter.go",
+            "asr.go",
+            "audio.go",
+            "browser.go",
+            "doc.go",
+            "host.go",
+            "install.go",
+            "jitsi.go",
+            "meet.go",
+            "pins.go",
+            "pipe.go",
+            "platform.go",
+            "proc.go",
+            "session.go",
+            "signin.go",
+            "signin_pins.go",
+            "teams.go",
+            "telemost.go",
+            "zoom.go"
+          ],
+          "SFiles": []
+        },
         "internal/adapters/modelapi": {
           "EmbedFiles": [],
           "GoFiles": [
@@ -12633,6 +12839,7 @@
         "internal/adapters/roletoolrun": {
           "EmbedFiles": [],
           "GoFiles": [
+            "meeting.go",
             "roletoolrun.go"
           ],
           "SFiles": []
@@ -13162,6 +13369,20 @@
           ],
           "SFiles": []
         },
+        "internal/app/meetings": {
+          "EmbedFiles": [],
+          "GoFiles": [
+            "doc.go",
+            "engine.go",
+            "links.go",
+            "model.go",
+            "runner.go",
+            "service.go",
+            "store.go",
+            "supervisor.go"
+          ],
+          "SFiles": []
+        },
         "internal/app/personalupdate": {
           "EmbedFiles": [],
           "GoFiles": [
@@ -13279,6 +13500,7 @@
             "github.go",
             "hold.go",
             "local_plan.go",
+            "meeting.go",
             "notes.go",
             "project_box.go",
             "project_delivery.go",
@@ -13388,7 +13610,8 @@
             "desktop.go",
             "managed_desktop.go",
             "managed_desktop_gen.go",
-            "refusal.go"
+            "refusal.go",
+            "versions_gen.go"
           ],
           "SFiles": []
         },
@@ -13485,7 +13708,8 @@
           "GoFiles": [
             "catalog.go",
             "doc.go",
-            "entries.go"
+            "entries.go",
+            "entries_gen.go"
           ],
           "SFiles": []
         },
@@ -13728,6 +13952,7 @@
             "computer_use.go",
             "desktop.go",
             "git_environment.go",
+            "graphical_session.go",
             "host_pair.go",
             "host_personal.go",
             "host_shared.go",
@@ -14024,6 +14249,13 @@
           "GoFiles": [
             "doc.go",
             "mediabind.go"
+          ],
+          "SFiles": []
+        },
+        "internal/wire/meetingv1": {
+          "EmbedFiles": [],
+          "GoFiles": [
+            "meeting.go"
           ],
           "SFiles": []
         },

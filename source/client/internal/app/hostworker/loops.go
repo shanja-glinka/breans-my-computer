@@ -260,8 +260,11 @@ type loopSession struct {
 	refusedTurn string
 	// replyRefused names the turn a say or another visible action of which the server refused definitely (IMPL-087 live r3).
 	replyRefused string
-	refusedAt    time.Time
-	tried        map[string]time.Time
+	// sayTried names the turn in which the agent tried to say something this computer returned to it for a fix: whatever the turn ends
+	// with, it is no decision to stay quiet (D-219).
+	sayTried  string
+	refusedAt time.Time
+	tried     map[string]time.Time
 }
 
 // loopEvent is one queued event of a session: a notice of the server, or the exit of the server named by gone (review R3-01).
@@ -1957,12 +1960,14 @@ func (l *AssistantLoops) finishTurn(s *loopSession, ev ports.AgentEvent) {
 	visible := s.st.TurnVisible || s.st.TurnPending > 0
 	// The server refused a say or another visible action of this turn: if nothing else reached the person, the turn ends with that cause.
 	replyRefused := turn != "" && s.replyRefused == turn
+	sayTried := turn != "" && s.sayTried == turn
 	inputs := slices.Clone(s.st.TurnInputs)
 	first := firstOf(inputs)
-	imageTurn, focusTurn := false, false
+	imageTurn, focusTurn, quietSignal := false, false, false
 	if in := s.st.Inputs[first]; in != nil {
 		imageTurn = in.Args.Manifest.GenerateImages
 		focusTurn = in.Args.Input.IsFocusReport()
+		quietSignal = in.Args.Input.Initiative != nil && in.Args.Input.Initiative.Quiet
 	}
 	generated := s.generatedImage
 	s.generatedImage = nil
@@ -2014,8 +2019,12 @@ func (l *AssistantLoops) finishTurn(s *loopSession, ev ports.AgentEvent) {
 	case "completed":
 		// Unconfirmed or pending calls count as visible for replay protection.
 		// Only a turn with no publication attempt can settle the finding as quiet.
-		if focusTurn && !visible && !replyRefused {
+		switch {
+		case visible || replyRefused:
+		case focusTurn && !sayTried:
 			reason = loopv1.ReasonFocusQuiet
+		case quietSignal && !sayTried:
+			reason = loopv1.ReasonInitiativeQuiet
 		}
 	case "interrupted":
 		reason = "turn_interrupted"
@@ -2039,6 +2048,9 @@ func (l *AssistantLoops) finishTurn(s *loopSession, ev ports.AgentEvent) {
 	// The circle of logins closed on a turn that did nothing (liveRequeue checked every input of it): nothing reached the person and no action
 	// started, so its inputs end undelivered with the typed cause, not with an unknown outcome. An unknown outcome would hold the next strict
 	// input of the pair until its deadline and keep the quota hold (IMPL-087 R4-06).
+	if !requeue && s.liveClosed == "" && !imageTurn && reason == "turn_failed" && !visible && text == "" && untouched(s, inputs) {
+		s.liveClosed = refusedCode(ev, l.cfg.Now())
+	}
 	exhausted := !requeue && s.liveClosed != ""
 	if exhausted {
 		status, reason = loopv1.StatusUndelivered, s.liveClosed
@@ -2087,7 +2099,7 @@ func (l *AssistantLoops) finishTurn(s *loopSession, ev ports.AgentEvent) {
 	s.st.ActiveTurn, s.st.TurnStarted, s.st.TurnInputs, s.st.TurnKind, s.st.TurnVisible, s.st.LastText = "", time.Time{}, nil, "", false, ""
 	s.st.TurnPending = 0
 	s.refusedTurn = ""
-	s.replyRefused = ""
+	s.replyRefused, s.sayTried = "", ""
 	_ = l.save(s)
 	run := s.liveTaken()
 	s.mu.Unlock()

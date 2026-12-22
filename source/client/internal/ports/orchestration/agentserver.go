@@ -194,8 +194,10 @@ type AgentEvent struct {
 	// ErrorKind is the kind of the failure the host acts on (see [ErrorKind]); it is set for a failed turn_completed and for an
 	// error event, and is empty otherwise.
 	ErrorKind ErrorKind
-	Usage     *AgentUsage
-	At        time.Time
+	// LimitUntil is the reset the provider gave with ErrorKindRateLimit; zero when it gave none.
+	LimitUntil time.Time
+	Usage      *AgentUsage
+	At         time.Time
 }
 
 // AgentUsage is the token usage the server reports for a thread: totals so far and those of the last turn.

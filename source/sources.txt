@@ -32,6 +32,7 @@ cmd/hostworker/update.go
 cmd/hostworker/usage.go
 cmd/hostworker/workbaseline.go
 cmd/hostworker/workcore.go
+cmd/hostworker/workcore_release.go
 cmd/hostworker/workfiles.go
 cmd/hostworker/workhost.go
 cmd/hostworker/worklocal.go
@@ -57,6 +58,9 @@ cmd/workcore/held_loops.go
 cmd/workcore/local_discussion.go
 cmd/workcore/local_plan.go
 cmd/workcore/main.go
+cmd/workcore/meeting_cli.go
+cmd/workcore/meeting_engine.go
+cmd/workcore/meeting_serve.go
 cmd/workcore/modebridge.go
 cmd/workcore/policy.go
 cmd/workcore/resources.go
@@ -230,6 +234,25 @@ internal/adapters/loginfolder/doc.go
 internal/adapters/loginfolder/hold.go
 internal/adapters/loginfolder/seed.go
 internal/adapters/loginfolder/store.go
+internal/adapters/meetingengine/adapter.go
+internal/adapters/meetingengine/asr.go
+internal/adapters/meetingengine/audio.go
+internal/adapters/meetingengine/browser.go
+internal/adapters/meetingengine/doc.go
+internal/adapters/meetingengine/host.go
+internal/adapters/meetingengine/install.go
+internal/adapters/meetingengine/jitsi.go
+internal/adapters/meetingengine/meet.go
+internal/adapters/meetingengine/pins.go
+internal/adapters/meetingengine/pipe.go
+internal/adapters/meetingengine/platform.go
+internal/adapters/meetingengine/proc.go
+internal/adapters/meetingengine/session.go
+internal/adapters/meetingengine/signin.go
+internal/adapters/meetingengine/signin_pins.go
+internal/adapters/meetingengine/teams.go
+internal/adapters/meetingengine/telemost.go
+internal/adapters/meetingengine/zoom.go
 internal/adapters/modelapi/agent.go
 internal/adapters/modelapi/deepseek.go
 internal/adapters/modelapi/executor.go
@@ -276,6 +299,7 @@ internal/adapters/roletoolexec/members_linux.go
 internal/adapters/roletoolexec/roletoolexec.go
 internal/adapters/roletoolexec/wait_darwin.go
 internal/adapters/roletoolexec/wait_linux.go
+internal/adapters/roletoolrun/meeting.go
 internal/adapters/roletoolrun/roletoolrun.go
 internal/adapters/serviceauth/assertion.go
 internal/adapters/serviceauth/doc.go
@@ -573,6 +597,14 @@ internal/app/localchat/chat.go
 internal/app/localchat/plans.go
 internal/app/localchat/turns.go
 internal/app/localdiscussion/service.go
+internal/app/meetings/doc.go
+internal/app/meetings/engine.go
+internal/app/meetings/links.go
+internal/app/meetings/model.go
+internal/app/meetings/runner.go
+internal/app/meetings/service.go
+internal/app/meetings/store.go
+internal/app/meetings/supervisor.go
 internal/app/personalupdate/activate.go
 internal/app/personalupdate/cli.go
 internal/app/personalupdate/cli_extract.go
@@ -645,6 +677,7 @@ internal/app/workruntime/folder_set.go
 internal/app/workruntime/github.go
 internal/app/workruntime/hold.go
 internal/app/workruntime/local_plan.go
+internal/app/workruntime/meeting.go
 internal/app/workruntime/notes.go
 internal/app/workruntime/project_box.go
 internal/app/workruntime/project_delivery.go
@@ -719,6 +752,7 @@ internal/domain/clisupport/desktop.go
 internal/domain/clisupport/managed_desktop.go
 internal/domain/clisupport/managed_desktop_gen.go
 internal/domain/clisupport/refusal.go
+internal/domain/clisupport/versions_gen.go
 internal/domain/contextstate/compaction.go
 internal/domain/contextstate/computer_help.go
 internal/domain/contextstate/context.go
@@ -766,6 +800,7 @@ internal/domain/mention/mention.go
 internal/domain/models/catalog.go
 internal/domain/models/doc.go
 internal/domain/models/entries.go
+internal/domain/models/entries_gen.go
 internal/domain/notification/doc.go
 internal/domain/notification/errors.go
 internal/domain/notification/groups.go
@@ -895,6 +930,7 @@ internal/platform/config/attachment_media.go
 internal/platform/config/computer_use.go
 internal/platform/config/desktop.go
 internal/platform/config/git_environment.go
+internal/platform/config/graphical_session.go
 internal/platform/config/host_pair.go
 internal/platform/config/host_personal.go
 internal/platform/config/host_shared.go
@@ -1040,6 +1076,7 @@ internal/wire/loopv1/write.go
 internal/wire/mcpcatalog/mcpcatalog.go
 internal/wire/mediabindv1/doc.go
 internal/wire/mediabindv1/mediabind.go
+internal/wire/meetingv1/meeting.go
 internal/wire/orchv1/authority.go
 internal/wire/orchv1/computer_effect.go
 internal/wire/orchv1/doc.go

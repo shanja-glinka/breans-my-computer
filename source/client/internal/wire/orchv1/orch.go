@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	jsonv2 "encoding/json/v2"
 	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
@@ -151,11 +152,16 @@ func (r *SubmitRequest) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
-	for name := range fields {
+	for name, proof := range fields {
 		if !strings.EqualFold(name, "workRouteProof") {
 			continue
 		}
-		if err := workleasev1.StrictJSON(data, &value); err != nil {
+		// No name of the request is unknown or repeated, and the proof has every one of its fields. The rest of the request is an ordinary
+		// submit, where Core writes null for what a run does not have (a bound in money, for one).
+		if err := jsonv2.Unmarshal(data, &value, jsonv2.RejectUnknownMembers(true)); err != nil {
+			return workleasev1.ErrInvalid
+		}
+		if err := workleasev1.StrictJSON(proof, new(WorkRouteProof)); err != nil {
 			return err
 		}
 		out := SubmitRequest(value)
@@ -221,18 +227,22 @@ func (r SubmitRequest) ValidateWorkAdmission(verify func([]byte, string) bool) e
 	if r.Origin != OriginCoreWork && r.WorkRouteProof == nil {
 		return nil
 	}
-	var spec struct {
-		ExecutionID string `json:"executionId,case:ignore"`
-		RunID       string `json:"runId"`
+	// Core sends no run of a Work without its route (IMPL-084 Ф2-2g), so one without the proof is refused whatever its key looks like.
+	if r.WorkRouteProof == nil {
+		return workleasev1.ErrInvalid
 	}
-	if len(r.Spec) == 0 && r.WorkRouteProof == nil {
-		return nil
+	var spec struct {
+		ExecutionID string                  `json:"executionId,case:ignore"`
+		RunID       string                  `json:"runId"`
+		Authority   *wire.ProviderAuthority `json:"providerAuthority"`
 	}
 	if err := jsonv2.Unmarshal(r.Spec, &spec); err != nil {
 		return workleasev1.ErrInvalid
 	}
-	if r.WorkRouteProof == nil && !workleasev1.RoutedExecutionID(spec.ExecutionID) {
-		return nil
+	// The signature covers the authority inside the spec; the intake routes by the one beside it, so they must be one.
+	if r.Authority == nil || !reflect.DeepEqual(spec.Authority, r.Authority) || spec.Authority.IntentID != r.OriginIntentID ||
+		spec.Authority.RequesterID != r.WorkRouteProof.Grant.Scope.OwnerID {
+		return workleasev1.ErrInvalid
 	}
 	if r.ValidateWorkRouteProof() != nil || spec.ExecutionID != r.WorkRouteProof.ExecutionRequestID ||
 		spec.RunID != r.OriginIntentID || r.SpecDigest != SubmissionDigest(r.Spec, r.Payload) ||

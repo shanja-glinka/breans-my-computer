@@ -29,6 +29,27 @@ func (b *LocalWorkLedger) CloseProducer(ctx context.Context, req workleasev1.Pro
 	}, nil
 }
 
+// routeProducer names the producer slot that the fence of a route ends. The fence carries no lease, and one broker holds one slot of a
+// route, so anything but exactly one match is not guessed.
+func (b *LocalWorkLedger) routeProducer(fence workleasev1.Close) (workleasev1.ProducerClose, bool) {
+	if fence.Policy != workleasev1.RoutePolicy || fence.CloseMode != workleasev1.ProcessClosed {
+		return workleasev1.ProducerClose{}, false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	found := workleasev1.ProducerClose{Close: fence}
+	for id, slot := range b.state.Slots {
+		if slot.Scope != fence.Scope || slot.Host != fence.Host || (slot.CloseOperation != "" && slot.CloseOperation != fence.OperationID) {
+			continue
+		}
+		if found.LeaseID != "" {
+			return workleasev1.ProducerClose{}, false
+		}
+		found.ProducerSlotID, found.LeaseID = id, slot.LeaseID
+	}
+	return found, found.LeaseID != ""
+}
+
 func (b *LocalWorkLedger) fenceLocalSlot(ctx context.Context, req workleasev1.ProducerClose) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()

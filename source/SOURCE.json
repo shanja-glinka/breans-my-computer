@@ -1,12 +1,12 @@
 {
-  "exporterSha256": "6bc50780455e0922334ffea59665c6b5ce409e4a274616b95fcd948ff521bfed",
+  "exporterSha256": "5ba5e68719bc1b35b1c74b6caf5e7aee8c338164796266b973e835ce956da2b5",
   "format": 1,
-  "goVersion": "go1.27.2",
+  "goVersion": "go1.27.4",
   "inventoryGeneratorSha256": "f49fd7796b031f540c72041a1348f768c925d21bb97361a3c97d9ff33fb87ba8",
   "kind": "clean-monorepo-snapshot",
-  "monorepoCommit": "9df974363dde34d4f173d466ba364302ca0a5693",
-  "monorepoTree": "8e313c0c0d75aedf0c818a693d7983cca91d9cd7",
-  "sourceOperationManifestSha256": "bdb61d19ead0aca42fa293d95dfe950833c44203e09417dc85d2dc735e8a247b",
+  "monorepoCommit": "3a9d682dbebaaae12daf00a01ec5ff2e007f5595",
+  "monorepoTree": "53eb3ec96c3ffcd12d4830bbe1a5d55c3d86b29e",
+  "sourceOperationManifestSha256": "bed1701a264128e01cca640726aaea8cf401a532a1e96df4d8126d19d87f1fdf",
   "targets": [
     "darwin/arm64",
     "darwin/amd64",

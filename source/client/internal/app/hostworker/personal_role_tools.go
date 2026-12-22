@@ -121,6 +121,13 @@ func (w *Worker) callPersonalRoleTool(ctx context.Context, cancel context.Cancel
 	if observeOnly && !ObservationalPersonalRoleTool(*frozen) {
 		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: "Only observation is allowed for this task."}, nil
 	}
+	if binder, ok := w.cfg.PersonalRoleRunner.(SkillCallBinder); ok && fromSkill {
+		bound, refusal := binder.BindSkillCall(ctx, frozen.Command, env.Payload.LoopParent)
+		if refusal != "" {
+			return ports.PersonalRoleToolResult{Code: "tool_refused", Message: refusal}, nil
+		}
+		ctx = bound
+	}
 	allowed, reason, err := link.PersonalRoleTool(ctx, env.AttemptID, env.Fence, call.ToolName, call.Arguments)
 	if err != nil {
 		return ports.PersonalRoleToolResult{Code: "role_authority_unavailable", Message: "The current role permission could not be checked, so the command was not run."}, nil

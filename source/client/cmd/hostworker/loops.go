@@ -131,8 +131,10 @@ func newAssistantLoops(enabled bool, codexBin, claudeBin string, probes map[stri
 		cfg.TurnUnits = local.isolation.TurnUnitsNow
 	}
 	if local, ok := runner.(processRunner); ok && local.isolation == nil && processhost.PipeWriteDeadlinesSupported() {
-		// Claude's --system-prompt-file must also be verified on the pinned CLI before it can advertise this profile.
-		cfg.WriteFence = func(executor string) bool { return executor == clisupport.Codex && codexBin != "" }
+		// Claude reads its instructions from an inherited pipe (--system-prompt-file /dev/fd/3), checked on the pinned minimum of D-218.
+		cfg.WriteFence = func(executor string) bool {
+			return executor == clisupport.Codex && codexBin != "" || executor == clisupport.Claude && claudeBin != ""
+		}
 	}
 	if codexBin != "" {
 		launcher, err := codexappserver.NewLauncher(codexappserver.Config{Sessions: runner})

@@ -21,7 +21,33 @@ const (
 	MaxMemoryTombstones = 40
 	// MaxMemoryOps bounds the operations one result may carry; the rest are refused.
 	MaxMemoryOps = 8
+	// MaxFollowUps bounds the active follow-ups inside the entries of a conversation (D-219 п. 1).
+	MaxFollowUps = 10
+	// MaxFollowUpAhead bounds how far a follow-up window reaches.
+	MaxFollowUpAhead = 60 * 24 * time.Hour
+	// MaxFollowUpMoves bounds how often one follow-up is moved.
+	MaxFollowUpMoves = 1
+	// defaultFollowUpWindow closes a follow-up recorded without an explicit end.
+	defaultFollowUpWindow = 7 * 24 * time.Hour
 )
+
+// Why a follow-up was closed by the service; an entry the owner or the agent deleted has no outcome.
+const (
+	FollowUpContacted     = "contacted"
+	FollowUpQuiet         = "quiet"
+	FollowUpExpired       = "expired"
+	FollowUpSourceChanged = "source_changed"
+)
+
+// FollowUp is when the agent returns to the message an entry of kind follow_up rests on.
+type FollowUp struct {
+	NotBefore, NotAfter time.Time
+	// SourceRevision is the revision of the owner's message the entry was recorded from: an edit ends the follow-up.
+	SourceRevision int64
+	Moves          int
+	Outcome        string
+	ClosedAt       *time.Time
+}
 
 // MemoryState is the lifecycle of one entry.
 type MemoryState string
@@ -46,6 +72,7 @@ type MemoryKind string
 const (
 	MemoryKindDecision   MemoryKind = "decision"
 	MemoryKindCheckpoint MemoryKind = "checkpoint"
+	MemoryKindFollowUp   MemoryKind = "follow_up"
 )
 
 // OrDecision names an empty kind a decision.
@@ -67,6 +94,44 @@ type MemoryEntry struct {
 	Kind                 MemoryKind
 	DeletedBy            string
 	CreatedAt, UpdatedAt time.Time
+	// FollowUp is set for the kind follow_up only.
+	FollowUp *FollowUp
+}
+
+// Expired reports a follow-up whose window has passed: it is no longer in force and takes no room of the limits.
+func (e MemoryEntry) Expired(now time.Time) bool {
+	return e.Kind == MemoryKindFollowUp && e.FollowUp != nil && !e.FollowUp.NotAfter.IsZero() && !now.Before(e.FollowUp.NotAfter)
+}
+
+// ClosedByService reports a follow-up the service closed after its use or its term. Unlike a deletion, it withdraws no
+// turn that was already given the entry.
+func (e MemoryEntry) ClosedByService() bool {
+	return e.Kind == MemoryKindFollowUp && e.FollowUp != nil && e.FollowUp.Outcome != "" && e.FollowUp.Outcome != FollowUpSourceChanged
+}
+
+// MemoryFollowUp is the window of an operation that records or moves a follow-up, both times in RFC 3339.
+type MemoryFollowUp struct {
+	NotBefore string `json:"notBefore"`
+	NotAfter  string `json:"notAfter,omitempty"`
+}
+
+func (w MemoryFollowUp) window(now time.Time) (from, to time.Time, ok bool) {
+	from, err := time.Parse(time.RFC3339, w.NotBefore)
+	if err != nil || !from.After(now) {
+		return from, to, false
+	}
+	latest := now.Add(MaxFollowUpAhead)
+	if w.NotAfter == "" {
+		to = from.Add(defaultFollowUpWindow)
+		if to.After(latest) {
+			to = latest
+		}
+	} else if to, err = time.Parse(time.RFC3339, w.NotAfter); err != nil || to.After(latest) {
+		return from, to, false
+	}
+	// The order is checked on the stored precision: two times within one microsecond are one.
+	from, to = from.UTC().Truncate(time.Microsecond), to.UTC().Truncate(time.Microsecond)
+	return from, to, to.After(from)
 }
 
 // Memory operations an agent result may carry.
@@ -84,6 +149,8 @@ type MemoryOp struct {
 	ID             string `json:"id"`
 	Text           string `json:"text"`
 	SourcePosition int64  `json:"sourcePosition"`
+	// FollowUp makes an added entry a follow-up, and moves the window of one on revise.
+	FollowUp *MemoryFollowUp `json:"followUp,omitempty"`
 	// Malformed marks an element of the list that could not be read as an operation; it is refused on its own, in order.
 	Malformed bool `json:"-"`
 }
@@ -114,6 +181,9 @@ const (
 	MemoryRefusedNotFound       = "entry_not_found"
 	MemoryRefusedTooMany        = "too_many_entries"
 	MemoryRefusedTooLarge       = "memory_too_large"
+	MemoryRefusedFollowUps      = "too_many_follow_ups"
+	MemoryRefusedFollowUpTime   = "follow_up_time"
+	MemoryRefusedFollowUpMoved  = "follow_up_moved"
 )
 
 // MemoryChange is the outcome of one operation: applied, or refused with a reason.
@@ -159,12 +229,18 @@ func PlanMemory(active []MemoryEntry, ops []MemoryOp, ownerMessage func(position
 	var plan MemoryPlan
 	byID := make(map[string]int, len(active)) // index into live
 	live := make([]MemoryEntry, 0, len(active)+len(ops))
-	total, count := 0, 0
+	total, count, follows := 0, 0, 0
 	for _, e := range active {
+		if e.Expired(now) {
+			continue
+		}
 		byID[e.ID] = len(live)
 		live = append(live, e)
 		total += len(e.Text)
 		count++
+		if e.Kind == MemoryKindFollowUp {
+			follows++
+		}
 	}
 	touched := map[string]bool{}
 	for i, op := range ops {
@@ -187,6 +263,24 @@ func PlanMemory(active []MemoryEntry, ops []MemoryOp, ownerMessage func(position
 		}
 		switch op.Op {
 		case MemoryOpAdd, MemoryOpRevise:
+			at, held := byID[op.ID]
+			// A move of a follow-up changes its window only: it keeps the text and the source it does not name.
+			move := op.Op == MemoryOpRevise && op.FollowUp != nil && held && live[at].State == MemoryActive && live[at].Kind == MemoryKindFollowUp
+			if op.FollowUp != nil && op.Op == MemoryOpRevise && !move {
+				refuse(MemoryRefusedNotFound)
+				continue
+			}
+			var from, to time.Time
+			if op.FollowUp != nil {
+				var ok bool
+				if from, to, ok = op.FollowUp.window(now); !ok {
+					refuse(MemoryRefusedFollowUpTime)
+					continue
+				}
+			}
+			if move && op.Text == "" {
+				op.Text = live[at].Text
+			}
 			text, reason := CleanMemoryText(op.Text)
 			if reason != "" {
 				refuse(reason)
@@ -194,16 +288,22 @@ func PlanMemory(active []MemoryEntry, ops []MemoryOp, ownerMessage func(position
 			}
 			// A changed entry rests on a message of the owner just like a new one, and keeps that message as its source.
 			source, ok := ownerMessage(op.SourcePosition)
+			if move && op.SourcePosition == 0 {
+				source, ok = live[at].SourceMessageID, true
+			}
 			if !ok || source == "" {
 				refuse(MemoryRefusedSource)
 				continue
 			}
 			if op.Op == MemoryOpAdd {
-				// An add of what an active entry of the pair already holds — the same text resting on the same message — is that
-				// entry, not a second one (review F25(б)): a record_memory call repeated after a lost answer may reach the origin under
+				// An add of what an active entry of the pair already holds — the same text resting on the same message, and the
+				// same window when either is a follow-up — is that entry, not a second one (review F25(б)): a record_memory call repeated after a lost answer may reach the origin under
 				// a new call name, and its add must not write twice. The change names the existing entry.
 				if same := slices.IndexFunc(live, func(e MemoryEntry) bool {
-					return e.State == MemoryActive && e.Text == text && e.SourceMessageID == source
+					if e.State != MemoryActive || e.Text != text || e.SourceMessageID != source || (e.Kind == MemoryKindFollowUp) != (op.FollowUp != nil) {
+						return false
+					}
+					return op.FollowUp == nil || e.FollowUp != nil && e.FollowUp.NotBefore.Equal(from) && e.FollowUp.NotAfter.Equal(to)
 				}); same >= 0 {
 					change.EntryID, change.Text, change.Applied = live[same].ID, text, true
 					plan.Changes = append(plan.Changes, change)
@@ -217,12 +317,21 @@ func PlanMemory(active []MemoryEntry, ops []MemoryOp, ownerMessage func(position
 					refuse(MemoryRefusedTooLarge)
 					continue
 				}
+				if op.FollowUp != nil && follows >= MaxFollowUps {
+					refuse(MemoryRefusedFollowUps)
+					continue
+				}
 				id, err := newID()
 				if err != nil {
 					return MemoryPlan{}, err
 				}
 				byID[id] = len(live)
-				live = append(live, MemoryEntry{ID: id, ConversationID: conversationID, AgentID: agentID, Text: text, SourceMessageID: source, State: MemoryActive, CreatedAt: now, UpdatedAt: now})
+				entry := MemoryEntry{ID: id, ConversationID: conversationID, AgentID: agentID, Text: text, SourceMessageID: source, State: MemoryActive, CreatedAt: now, UpdatedAt: now}
+				if op.FollowUp != nil {
+					entry.Kind, entry.FollowUp = MemoryKindFollowUp, &FollowUp{NotBefore: from, NotAfter: to}
+					follows++
+				}
+				live = append(live, entry)
 				touched[id] = true
 				total += len(text)
 				count++
@@ -231,9 +340,12 @@ func PlanMemory(active []MemoryEntry, ops []MemoryOp, ownerMessage func(position
 				plan.Changes = append(plan.Changes, change)
 				continue
 			}
-			at, ok := byID[op.ID]
-			if !ok || live[at].State != MemoryActive {
+			if !held || live[at].State != MemoryActive {
 				refuse(MemoryRefusedNotFound)
+				continue
+			}
+			if move && (live[at].FollowUp == nil || live[at].FollowUp.Moves >= MaxFollowUpMoves) {
+				refuse(MemoryRefusedFollowUpMoved)
 				continue
 			}
 			if total-len(live[at].Text)+len(text) > MaxMemoryBytes {
@@ -242,6 +354,11 @@ func PlanMemory(active []MemoryEntry, ops []MemoryOp, ownerMessage func(position
 			}
 			total += len(text) - len(live[at].Text)
 			live[at].Text, live[at].SourceMessageID, live[at].UpdatedAt = text, source, now
+			if move {
+				next := *live[at].FollowUp
+				next.NotBefore, next.NotAfter, next.Moves = from, to, next.Moves+1
+				live[at].FollowUp = &next
+			}
 			touched[op.ID] = true
 			change.Text = text
 			change.Applied = true
@@ -255,6 +372,9 @@ func PlanMemory(active []MemoryEntry, ops []MemoryOp, ownerMessage func(position
 			change.Text = live[at].Text
 			total -= len(live[at].Text)
 			count--
+			if live[at].Kind == MemoryKindFollowUp {
+				follows--
+			}
 			live[at].Text, live[at].State, live[at].DeletedBy, live[at].UpdatedAt = "", MemoryDeleted, MemoryDeletedByAgent, now
 			touched[op.ID] = true
 			change.Applied = true

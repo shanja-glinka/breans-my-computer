@@ -52,27 +52,6 @@ const (
 	Codex  = "codex"
 )
 
-// ClaudeFrom is the first supported Claude Code version (D-172 п. 1). personal-feed.sh reads the Claude and Codex range
-// constants by name (one const per line) to key its manifest cache.
-const ClaudeFrom = "2.1.337"
-
-// ClaudeTo is the last supported Claude Code version; empty, the major version of ClaudeFrom has no upper bound.
-const ClaudeTo = ""
-
-// CodexFrom is the first supported Codex version (D-172 п. 1).
-const CodexFrom = "0.174.0"
-
-// CodexTo is the last supported Codex version; empty, the major version of CodexFrom has no upper bound.
-const CodexTo = ""
-
-// ClaudeChecked is the newest Claude Code version the adapter, journals and profiles were checked on (D-152 п. 3).
-// It is not a pin: a release build installs the newest version of the range.
-const ClaudeChecked = "2.1.353"
-
-// CodexChecked is the newest Codex version the adapter, journals and profiles were checked on (D-152 п. 3).
-// It is not a pin: a release build installs the newest version of the range.
-const CodexChecked = "0.179.0"
-
 // Range is the supported range of one CLI (D-172 п. 1): every stable x.y.z version from From up to To. An empty To
 // leaves the range open inside the major version of From; a version of another major version needs a To that names it.
 type Range struct {
@@ -154,9 +133,9 @@ func entryOf(executor string) entry {
 	case Claude:
 		return entry{
 			rng:       Range{From: ClaudeFrom, To: ClaudeTo},
-			checked:   []string{"2.1.325", "2.1.326", "2.1.331", "2.1.335", "2.1.337", ClaudeChecked},
-			journals:  []string{"2.1.285", "2.1.289", "2.1.293", "2.1.325", "2.1.326", "2.1.331", "2.1.335", "2.1.337", ClaudeChecked},
-			runtime:   []string{"2.1.293", "2.1.325", "2.1.326", "2.1.331", "2.1.335", "2.1.337", ClaudeChecked},
+			checked:   claudeVersions(),
+			journals:  append([]string{"2.1.285", "2.1.289", "2.1.293"}, claudeVersions()...),
+			runtime:   append([]string{"2.1.293"}, claudeVersions()...),
 			modelOnly: []string{"2.1.285", "2.1.289"},
 			// The deny profile was checked on 2.1.293 (IMPL-059 B13); the versions of D-152 are not checked yet.
 			crossPerson: []string{"2.1.293"},
@@ -172,10 +151,10 @@ func entryOf(executor string) entry {
 	case Codex:
 		return entry{
 			rng:             Range{From: CodexFrom, To: CodexTo},
-			checked:         []string{"0.168.0", "0.169.0", "0.172.0", "0.173.0", "0.174.0", CodexChecked},
-			journals:        []string{"0.159.2", "0.161.0", "0.168.0", "0.169.0", "0.172.0", "0.173.0", "0.174.0", CodexChecked},
+			checked:         codexVersions(),
+			journals:        append([]string{"0.159.2", "0.161.0"}, codexVersions()...),
 			journalPrefixes: []string{"0.160."},
-			runtime:         []string{"0.161.0", "0.168.0", "0.169.0", "0.172.0", "0.173.0", "0.174.0", CodexChecked},
+			runtime:         append([]string{"0.161.0"}, codexVersions()...),
 			// The deny profile was checked on 0.161.0 (IMPL-059 B13); the versions of D-152 are not checked yet.
 			crossPerson: []string{"0.161.0"},
 			// Verified 18 Nov 2026: the interactive `codex resume <id> … -m` of 0.168.0 and 0.169.0 continued a thread of a retired

@@ -450,7 +450,8 @@ func (w *Worker) probeExecutors(ctx context.Context, only string, withWork bool)
 			if w.cfg.AssistantWriteFence != nil && w.cfg.AssistantWriteFence(name) {
 				// The protected transport here keeps the strict input order of IMPL-083 Ф5 P (a durable inbox receipt): every protected input
 				// carries that order from its handout (IMPL-084 Ф4-ORD), so the write fence announces it too.
-				caps.Features = append(caps.Features, loopv1.CapabilityWriteFence, loopv1.CapabilityTools, loopv1.CapabilityAssignment)
+				caps.Features = append(caps.Features, loopv1.CapabilityWriteFence, loopv1.CapabilityTools, loopv1.CapabilityAssignment,
+					loopv1.CapabilityInitiativeReturn)
 			}
 		}
 		// The check of the look of a message (D-183 item 5) is served only when the tool server factory can start its listener; the Orchestrator

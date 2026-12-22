@@ -25,6 +25,13 @@ type SkillRoleRunner interface {
 	RunSkillPersonalRole(ctx context.Context, folder, turnDir string, tool orchv1.PersonalRoleTool, values map[string]string) (ports.PersonalRoleToolResult, error)
 }
 
+// SkillCallBinder is implemented beside [SkillRoleRunner]: it binds a command of a skill to what the server froze for its
+// helper before the command runs and returns the context of the run, or a refusal that keeps the command from running. Without it
+// nothing is bound, and a command that needs such a basis refuses by itself.
+type SkillCallBinder interface {
+	BindSkillCall(ctx context.Context, command string, parent *orchv1.LoopParent) (context.Context, string)
+}
+
 // helperPlace is the working folder of a helper and the session area of its tools.
 type helperPlace struct{ Folder, TurnDir string }
 

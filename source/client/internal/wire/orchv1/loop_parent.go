@@ -1,6 +1,10 @@
 package orchv1
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/meetingv1"
+)
 
 // LoopParent is the frozen provenance of a Chat helper created from an assistant tool call.
 type LoopParent struct {
@@ -26,6 +30,19 @@ type LoopParent struct {
 	// refusal (IMPL-085 review F06). Zero means the helper bounds of loopv1.
 	FilesMax     int `json:"filesMax,omitempty"`
 	FileMaxBytes int `json:"fileMaxBytes,omitempty"`
+	// MeetingScope is the scope of the meetings of this conversation and agent, "personal:<conversation>:<agent>", set only for a
+	// helper that holds the commands of meetings (IMPL-117); MeetingLinks are the links to meetings the owner wrote in the
+	// conversation with their messages (meetingv1.EncodeLinks). A computer runs no meeting command of a helper without the scope.
+	MeetingScope string `json:"meetingScope,omitempty"`
+	MeetingLinks string `json:"meetingLinks,omitempty"`
+}
+
+// validMeeting accepts no meeting basis, or a personal scope with bounded links on a helper with a working folder.
+func (p LoopParent) validMeeting() bool {
+	if p.MeetingScope == "" {
+		return p.MeetingLinks == ""
+	}
+	return p.Workspace && meetingv1.ValidPersonalScope(p.MeetingScope) && len(p.MeetingLinks) <= meetingv1.MaxLinksBytes
 }
 
 // SkillKeyList returns the entries of SkillKeys, each "<key>:<hex digest>".
@@ -36,7 +53,7 @@ func (p LoopParent) Valid() bool {
 	thread, rest, ok := strings.Cut(p.ActionKey, ":")
 	turn, call, complete := strings.Cut(rest, ":")
 	return p.TaskID != "" && p.CallID != "" && ok && complete && thread != "" && turn != "" && call == p.CallID && p.validSkillKeys() &&
-		p.FilesMax >= 0 && p.FileMaxBytes >= 0
+		p.FilesMax >= 0 && p.FileMaxBytes >= 0 && p.validMeeting()
 }
 
 // MaxLoopParentSkillKeys bounds the skills of the owner's computer one helper runs by.

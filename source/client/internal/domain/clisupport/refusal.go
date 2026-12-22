@@ -14,20 +14,27 @@ const (
 	RefusalLimited RefusalKind = "limited"
 )
 
-// RefusalEvidence reports whether a journal of executor written by version records a refused turn in the shape the host reads: only the
-// versions with a recorded sample. The reader still requires the exact record (an API error entry of Claude, the error of a Codex
-// task_complete); outside these versions no refusal is read and the journal is followed as before.
-//
-// The versions are those whose journal records of a refused turn were recorded and verified: samples S3, S4, S6 of Claude 2.1.337 and S8 of
-// Codex 0.175.0. Any other version has no proven shape, and its journal never marks a login.
+// The first versions whose journal records of a refused turn were recorded and verified: samples S3, S4, S6 of Claude and S8 of Codex.
+const (
+	claudeRefusalFrom = "2.1.337"
+	codexRefusalFrom  = "0.175.0"
+)
+
+// RefusalEvidence reports whether a journal of executor written by version records a refused turn in the shape the host reads: the first
+// version with a recorded sample and every later one of its major version (D-218 item 4), so that raising the supported minimum does not
+// blind the host. The reader still requires the exact record (an API error entry of Claude, the error of a Codex task_complete): a later
+// version with another shape marks no login and its journal is followed as before. The shape was recorded again on Claude 2.1.355 and
+// Codex 0.179.0 (projects/ops/cli-versions, the refused-status argument).
 func RefusalEvidence(executor, version string) bool {
+	first := ""
 	switch executor {
 	case Claude:
-		return version == "2.1.337"
+		first = claudeRefusalFrom
 	case Codex:
-		return version == "0.175.0"
+		first = codexRefusalFrom
 	}
-	return false
+	at := compare(version, first)
+	return at == same || at == newer
 }
 
 // ClaudeErrorKind maps the error word of an assistant entry of Claude Code to the refusal it names. The words of a lost login and of the

@@ -19,6 +19,7 @@ var (
 	errLocalNotFound  = errors.New("local Work attempt not found")
 	errLocalCapacity  = errors.New("local Work capacity is exhausted")
 	errLocalUncertain = errors.New("local Work write is unresolved")
+	errLocalDraining  = errors.New("local Work turn is finishing before its route closes")
 )
 
 // LocalWorkJournal atomically persists the protected broker's state.

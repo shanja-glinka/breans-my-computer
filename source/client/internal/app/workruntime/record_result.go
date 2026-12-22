@@ -238,7 +238,7 @@ func (uc *RecordResult) confirmProjectDelivery(ctx context.Context, st work.Stat
 		return
 	}
 	ref := workskillv1.AttemptRef{WorkID: st.Work.ID, ExecutionRequestID: execution}
-	observation := uc.deliveryChecks.recheckProjectDelivery(ctx, ref, commit)
+	observation := uc.deliveryChecks.RecheckProjectDelivery(ctx, ref, commit)
 	if observation == nil {
 		return
 	}

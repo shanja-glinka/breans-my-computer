@@ -23,7 +23,8 @@ func AssistantSessionCheck(ctx context.Context) error {
 // AssistantSessionArgs prepares the execution profile of a live assistant session of Claude Code (IMPL-083 Ф1b) in root, an
 // absolute private directory of the host, and returns it as argv for every process of the session: the owner's user, project
 // and local settings are not loaded (--setting-sources ""), and the profile file loaded with --settings disables every hook, as
-// the personal deny profile of a chat turn does (D-92 п. 8). A host whose managed settings may declare hooks is refused before
+// the personal deny profile of a chat turn does (D-92 п. 8). The memory Claude Code keeps for the folder is off: the assistant
+// remembers through Breans, where the owner sees and deletes it (D-157). A host whose managed settings may declare hooks is refused before
 // anything is written. The release removes the file.
 func AssistantSessionArgs(ctx context.Context, root string) (args []string, release func() error, err error) {
 	if !filepath.IsAbs(root) {
@@ -43,7 +44,7 @@ func AssistantSessionArgs(ctx context.Context, root string) (args []string, rele
 	if err := f.Close(); err != nil {
 		return nil, nil, errors.Join(err, os.Remove(path))
 	}
-	raw, err := json.Marshal(map[string]any{"disableAllHooks": true})
+	raw, err := json.Marshal(map[string]any{"disableAllHooks": true, "autoMemoryEnabled": false})
 	if err != nil {
 		return nil, nil, errors.Join(err, os.Remove(path))
 	}

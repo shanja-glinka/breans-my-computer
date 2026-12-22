@@ -483,8 +483,13 @@ func (t *thread) handleLine(s *server, p *process, raw string) {
 		if line.State == "started" {
 			t.inputStarted(s, p, line.CommandUUID)
 		}
+	case "rate_limit_event":
+		t.noteRefusal(line)
 	case "assistant":
-		t.assistant(s, line.Message)
+		// The CLI words a refusal of the provider as an answer of the model: it is the reason of the turn, not a text for the person.
+		if !t.noteRefusal(line) {
+			t.assistant(s, line.Message)
+		}
 	case "user":
 		t.toolResults(s, line.Message)
 	case "result":
@@ -591,18 +596,30 @@ func (t *thread) result(s *server, line outLine) {
 	}
 	total := t.usage
 	s.emit(ports.AgentEvent{Kind: ports.AgentTokenUsage, ThreadID: t.id, TurnID: t.activeTurn, Usage: &total})
-	if t.activeTurn == "" || len(t.pending) > 0 {
+	if t.activeTurn == "" {
+		return
+	}
+	failed := line.Subtype != "success" || line.IsError
+	if len(t.pending) > 0 {
+		// The next input goes on under the same turn: an answer to it must not pass a refusal of this one for success.
+		if failed && !t.interrupted {
+			t.failedInput = resultError(line.Subtype)
+		}
 		return
 	}
 	ev := ports.AgentEvent{Kind: ports.AgentTurnCompleted, ThreadID: t.id, TurnID: t.activeTurn}
 	switch {
-	case line.Subtype == "success" && !line.IsError:
-		ev.Status = "completed"
-	case t.interrupted:
+	case t.interrupted && failed:
 		ev.Status = "interrupted"
-	default:
+	case failed || t.failedInput != "":
 		ev.Status = "failed"
-		ev.Error = resultError(line.Subtype)
+		ev.Error = t.failedInput
+		if failed {
+			ev.Error = resultError(line.Subtype)
+		}
+		ev.ErrorKind, ev.LimitUntil = t.refusal, t.limitUntil
+	default:
+		ev.Status = "completed"
 	}
 	s.emit(ev)
 	t.clearTurn()
