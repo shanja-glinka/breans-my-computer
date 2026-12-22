@@ -2060,12 +2060,12 @@
     "component": {
       "name": "Breans My Computer source",
       "type": "application",
-      "version": "dev-source-3a9d682dbeba"
+      "version": "dev-source-e21275aa0afa"
     },
     "properties": [
       {
         "name": "breans:go_version",
-        "value": "go1.27.4"
+        "value": "go1.27.2"
       },
       {
         "name": "breans:source_kind",
