@@ -129,6 +129,9 @@ type Confirmer struct {
 	Hook Hook
 	// Refs lists the versions that live work sessions run; nil keeps every version.
 	Refs References
+	// InUse returns the texts that name a file of the program in use: the command lines of the processes of this computer and the
+	// configured commands. Nil keeps every copy of a CLI.
+	InUse func(ctx context.Context) ([]string, error)
 	// Now returns the current time; nil uses the system clock.
 	Now func() time.Time
 	// Started is the version directory name (<label>-<serial>) that the confirming process runs from. The confirmation applies
@@ -184,7 +187,11 @@ func (c Confirmer) Execute(ctx context.Context) error {
 			return err
 		}
 	}
-	return cleanup(ctx, c.Layout, c.Refs)
+	if err := cleanup(ctx, c.Layout, c.Refs); err != nil {
+		return err
+	}
+	cleanupCLI(ctx, c.Layout, c.Refs, c.InUse)
+	return nil
 }
 
 // cleanup removes versions that no launcher, switch, retry or live session needs.

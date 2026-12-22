@@ -1416,6 +1416,7 @@
           "GoFiles": [
             "activate.go",
             "cli.go",
+            "cli_cleanup.go",
             "cli_extract.go",
             "cli_manifest.go",
             "cli_tree.go",
@@ -5404,6 +5405,7 @@
           "GoFiles": [
             "activate.go",
             "cli.go",
+            "cli_cleanup.go",
             "cli_extract.go",
             "cli_manifest.go",
             "cli_tree.go",
@@ -9388,6 +9390,7 @@
           "GoFiles": [
             "activate.go",
             "cli.go",
+            "cli_cleanup.go",
             "cli_extract.go",
             "cli_manifest.go",
             "cli_tree.go",
@@ -13388,6 +13391,7 @@
           "GoFiles": [
             "activate.go",
             "cli.go",
+            "cli_cleanup.go",
             "cli_extract.go",
             "cli_manifest.go",
             "cli_tree.go",

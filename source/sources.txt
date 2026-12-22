@@ -607,6 +607,7 @@ internal/app/meetings/store.go
 internal/app/meetings/supervisor.go
 internal/app/personalupdate/activate.go
 internal/app/personalupdate/cli.go
+internal/app/personalupdate/cli_cleanup.go
 internal/app/personalupdate/cli_extract.go
 internal/app/personalupdate/cli_manifest.go
 internal/app/personalupdate/cli_tree.go

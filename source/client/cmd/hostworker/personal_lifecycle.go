@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/app/hostworker"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/app/personalupdate"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/config"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 )
 
@@ -70,6 +72,27 @@ func runningVersion() (string, error) {
 func liveVersions(ws *hostworker.WorkSessions) personalupdate.References {
 	return func(ctx context.Context) ([]string, bool, error) {
 		return ws.LiveVersions(ctx)
+	}
+}
+
+// commandsInUse returns what the cleanup of the CLI copies must not remove: the command line of every process of this computer, a work
+// session that outlived a restart in tmux among them, and the CLIs this worker is configured with, as written and with their links resolved.
+func commandsInUse(cfg config.HostWorkerConfig) func(context.Context) ([]string, error) {
+	return func(ctx context.Context) ([]string, error) {
+		out, err := exec.CommandContext(ctx, "ps", "-axww", "-o", "command=").Output()
+		if err != nil {
+			return nil, fmt.Errorf("list the processes: %w", err)
+		}
+		used := strings.Split(string(out), "\n")
+		for _, bin := range []string{cfg.ClaudeBin, cfg.CodexBin} {
+			used = append(used, bin)
+			if path, err := exec.LookPath(bin); err == nil {
+				if target, err := filepath.EvalSymlinks(path); err == nil {
+					used = append(used, target)
+				}
+			}
+		}
+		return used, nil
 	}
 }
 

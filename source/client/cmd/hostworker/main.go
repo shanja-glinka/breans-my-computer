@@ -853,7 +853,7 @@ func run() error {
 			return err
 		}
 		// The release of this start is confirmed only after the worker is ready and the listener is bound (IMPL-059 B2).
-		confirmer := personalupdate.Confirmer{Layout: *layout, Refs: liveVersions(workSessions), Started: started}
+		confirmer := personalupdate.Confirmer{Layout: *layout, Refs: liveVersions(workSessions), InUse: commandsInUse(cfg), Started: started}
 		loops.Go(func(ctx context.Context) {
 			err := hostworker.ConfirmWhenReady(ctx, worker.Ready(), listening, confirmer.Execute)
 			if err != nil && ctx.Err() == nil {
