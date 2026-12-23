@@ -1,80 +1,22 @@
-# Исходники клиента «Breans — Мой компьютер»
+# Breans — My Computer client sources
 
-Этот снимок позволяет проверить и собрать `hostpair`, `hostworker` и `workcore` в отдельном каталоге. Он содержит входы сборки, справочник WorkCore, исходники установки и выпуска и сведения для проверки происхождения. Программы предназначены для macOS и Linux на arm64 и amd64. Возможность сборки для целевой ОС сама по себе не подтверждает работу функций на ней.
+This snapshot lets you inspect and build `hostpair`, `hostworker` and `workcore` in a separate directory. It contains the build inputs, the WorkCore guide, the installation and release sources and provenance records. The programs target macOS and Linux on arm64 and amd64. Being able to build for a target OS does not by itself confirm that every function works there.
 
-## Сборка из полученного снимка
+## Quick start
 
-Понадобятся Python 3.9 или новее и точная версия Go из `SOURCE.json`. Положите каталог исходников вне других проектов и запустите в нём следующие команды. Результат появится в новом соседнем каталоге.
+Use Python 3.9 or later and the exact Go version in `SOURCE.json`. Place the source directory outside other projects and run this command in it. The result appears in a new sibling directory.
 
 ```sh
 python3 build.py ../breans-bin --target darwin/arm64
 ```
 
-Выберите цель darwin/arm64, darwin/amd64, linux/arm64 или linux/amd64. Без `--target` сборка создаст все 12 исполняемых файлов. Go получает модули из публичного Go Module Proxy и проверяет их по `client/go.sum` из снимка. С `--offline` он использует заполненный кэш. Для сборки не нужны Git, монорепозиторий, служебный аккаунт, `.env`, доступ к серверу Breans или переменные приложения Telegram. <!-- no-check -->
+Choose darwin/arm64, darwin/amd64, linux/arm64 or linux/amd64. Omit `--target` to build all 12 executables. Go downloads modules from the public Go Module Proxy and checks them against `client/go.sum`. Use `--offline` with a populated module cache. The build needs no Git, monorepo, service account, `.env`, access to a Breans server or Telegram application variables.
 
-`SOURCE.json` содержит вид снимка, полные идентификаторы дерева Git и коммита при его наличии, версию Go и список целей. `DEPENDENCIES.json` показывает пакеты и входы Go на каждой цели, включая встраиваемые ресурсы, и версии с контрольными суммами сторонних модулей. `SHA256SUMS` покрывает содержимое снимка. Сборщик сверяет этот список перед запуском Go и отклоняет изменения, символические ссылки и файлы сверх списка. Для отдельной сверки используйте `shasum -a 256 -c SHA256SUMS` или `sha256sum -c SHA256SUMS`. Контрольные суммы выявляют изменение файлов. Источник списка нужно подтвердить отдельно.
+`SOURCE.json` records the snapshot kind, the Git tree and commit when available, the Go version and the targets. `DEPENDENCIES.json` lists the Go packages and inputs of each target, embedded resources and third-party module versions with checksums. `SHA256SUMS` covers the snapshot contents. The builder checks it before running Go and rejects changes, symbolic links and unlisted files. For a separate check use `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS`. Checksums reveal changed files. Confirm the origin of the list separately.
 
-В каталоге результата `BUILD.json` связывает размеры и SHA-256 файлов с контрольными суммами списка исходников и инвентаря выпуска, версией Go и целевыми платформами. `WORKCORE.md` генерируется с помощью входов из каталога `guide` в снимке и описывает документированные интерфейсы. Сведения о проверке и установке официального пакета в нём относятся к официальному выпуску.
+In the output directory `BUILD.json` links file sizes and SHA-256 digests with the source and release inventories, the Go version and the targets. `WORKCORE.md` is generated from the `guide` inputs. Its notes on verifying and installing the official package apply to the official release. Local builds are labeled `dev-source-…` or `dev-tree-…`. The official package adds trust keys, CLI and tool metadata, Telegram application parameters and its own label.
 
-## Исходники установки и выпуска
-
-В каталоге `release` сохранены исходные байты официальных компонентов. `RELEASE-SOURCE.json` связывает каждый файл с путём в монорепозитории, полным идентификатором дерева, режимом и Git-объектом файла, ролью и SHA-256. `SHA256SUMS` покрывает все перечисленные файлы. Сравнение `git ls-tree` и `git cat-file blob` с инвентарём позволяет проверить экспорт из исходного дерева. `coverage: preview` означает наличие утверждённого набора файлов для просмотра. Исторический `--dev`-снимок, в дереве которого архиватора ещё нет, указывает его в `missing` и получает `historical-without-archive-tool`.
-
-| Файл | Назначение |
-| --- | --- |
-| `install.sh` | Официальная первая установка из ленты или заранее проверенного локального архива. |
-| `shim.sh` | Постоянная команда запуска, которая переключает версии и запускает текущий клиент. |
-| `breans.sh` | Управление подключением, фоновым запуском, обновлением и удалением. |
-| `pack-release.py` | Упаковка одной платформы из уже подписанной ленты. Проверяет имена, размеры и хеши выбранных файлов по манифесту. Подлинность подписи проверяет отдельно доверенное средство. |
-| `build.sh` | Точная служебная сборочная схема для чтения и сверки. Команда для самостоятельной сборки снимка — `build.py`. |
-
-Исходник `personalclis` и нужные ему Go-пакеты также входят в снимок. Он проверяет JSON-описания CLI и инструментов и может получить их из внешних источников по отдельному запуску. `build.py` выполняет сборку трёх программ и генерацию руководства. Официальный `build.sh` использует структуру монорепозитория, служебные входы выпуска, зарегистрированный манифест и отдельные тесты обновления. Публичный снимок содержит проверенный поднабор операций для руководства. Подпись, ключевые файлы, служебная выкладка и проверка официального пакета на чистых системах относятся к следующему этапу. Для проверки архива требуется уже подготовленная подписанная лента и независимо подтверждённое доверие издателю. Сборку из этого снимка используйте для аудита исходников.
-
-Для контроля процессов требуется `ps` с поддержкой поля `lstart` (в Linux пакет procps или procps-ng). В установленной программе синхронизация запуска опирается на системный `lockf` в macOS или `flock` в Linux. Системы фонового запуска — launchd и пользовательский systemd. Эти условия проверяются отдельно при испытании установки.
-
-## Сторонние компоненты
-
-`SBOM.cdx.json` — инвентарь CycloneDX 1.6 для исходной сборки. Он содержит выбранные модули Go, их версии, цели и суммы Go `h1:`, встроенный WASM рендерера, шрифты и исходники выпуска с SHA-256. Инвентарь помечен как неполный. В публичном проекте рядом со снимком каталог `wasm` содержит исходники обёртки, Cargo.lock, перечень зависимостей и тексты уведомлений. Тот перечень относится к графу Cargo. Он не включает инструментарий Rust и системные компоненты WASI. Библиотеки платформы и отдельно загружаемые программы проверяются отдельно.
-
-`UPSTREAM-NOTICES.json` указывает оригиналы уведомлений с контрольными суммами. Экспортёр извлекает обычные корневые файлы `LICENSE`, `COPYING`, `NOTICE` и аналогичные тексты из локального кэша после сверки архива с суммой выбранной версии Go-модуля. Отсутствие архива и отсутствие узнаваемого файла в доступном архиве отмечены отдельно. Уведомления отражают найденные файлы авторов. Определение условий распространения и лицензионных обязательств требует отдельной проверки. Для WASM и шрифтов записаны существующие уведомления из дерева проекта; CLI провайдеров, агент рабочего стола, ffmpeg, средства синтеза и голоса поставляются отдельно и не загружаются сборщиком. <!-- no-check -->
-
-## Данные и права
-
-| Поверхность | Что хранится или передаётся | Как выдаётся и отзывается доступ |
-| --- | --- | --- |
-| Подключение компьютера | Breans получает данные регистрации, допуски, поручения и результаты. Ключ компьютера хранится локально. | Владелец подтверждает код из терминала в браузере. Остановка, отключение запуска при входе и отзыв регистрации на странице Breans — отдельные действия. |
-| Провайдеры и внешние сервисы | Выбранный провайдер получает данные хода, нужные для выполнения. Подключение GitHub обслуживает Breans. Клиент Telegram связывается с Telegram по MTProto, сессия хранится на компьютере. | Владелец выбирает провайдера и подтверждает его вход. Действия ограничивают допуски конкретного хода. Внешние подключения отзываются через управление ими или настройки соответствующего аккаунта. |
-| Работа и файлы | WorkCore хранит команды, состояние, журнал и результаты в локальной SQLite. Допущенные ходы могут читать и изменять файлы в выбранной владельцем папке по роли. Выполнение через Breans и провайдера передаёт данные нужным участникам маршрута. | Локальный сокет доверяет UID пользователя ОС. Подключайте только доверенные местные клиенты. Для работы через платформу действуют её допуски на проект, роль и компьютер. Данные WorkCore и проекты сохраняются при штатном удалении клиента. |
-| Экран и ввод | Кадры встроенного просмотра проходят через BFF и Orchestrator в памяти. Кадры не записываются в журнал сессии и историю беседы. | Просмотр и ввод запрашиваются отдельно. Владелец может закрыть просмотр или отпустить управление. У отдельного сеанса TailRemote собственное завершение. |
-
-Снимок собирает аудитные файлы с меткой `dev-source-…` или `dev-tree-…`. Официальный выпуск дополняет их ключами доверия, сведениями о CLI и дополнительных инструментах, параметрами приложения Telegram и собственной меткой. Проверка допусков сервера, обновлений, Telegram и доверия издателю выполняется на официальном пакете.
-
-## Подготовка снимка в монорепозитории
-
-Из корня монорепозитория выполните `python3 projects/ops/personal/public/export.py .artifacts/client-source`. Требуется чистый checkout. Для локальной проверки до коммита передайте `--dev`. Для обычной пробы Go-код, руководство и манифест операций берутся из `HEAD`, а инструмент сборки и списки допуска из рабочего дерева. `SOURCE.json` обозначит её `developer-trial`. Для пробы со свежими изменениями передайте вместе `--dev --tree` и полный идентификатор уже созданного локального дерева Git. Принимается также запись `tree:` с полным идентификатором после двоеточия. Экспортёр берёт продуктовые входы из этого дерева, оставляет `monorepoCommit` вне метаданных и записывает `developer-tree-trial`. Незакоммиченный файл войдёт только если он присутствует в переданном дереве и проходит границу экспорта. При отсутствии модуля в кэше используйте обычный экспорт с публичным прокси, либо заранее заполните кэш и используйте `--offline`.
-
-Граница определяется списками `packages.txt`, `sources.txt` и `embeds.txt`, точными путями вспомогательных файлов и графом Go для всех четырёх целей. Экспорт берёт обычные файлы из дерева Git. При добавлении пакета, исходного файла или ресурса под `go:embed` проверьте право на раскрытие, затем пересмотрите список допуска. В чистый снимок входят только выбранные `go list` производственные файлы, без тестовых фикстур и инструментария монорепозитория. Сокращённый `go.mod` и `go.sum` проверяются повторным разрешением графа. Для файлов, оставленных за границей общих пакетов, экспортёр сверяет идентификаторы Git в закрытом списке исключений. Добавление или изменение такого файла требует проверки инициализации и поведения клиента. Сторонние модули учтены в инвентаре исходников. Отдельная проверка версий генераторов, тестовых данных и интеграции с закрытым сервером остаётся частью подготовки выпуска.
-
-Для файла `guide/operations.json` в снимке экспортёр использует список `OPERATIONS` проверяемого генератора, извлекает тела и идентификаторы из зарегистрированного манифеста того же коммита, проверяет их наличие, уникальность и SHA-256. Суперграф и остальные записи манифеста в снимок не входят. При изменении списка или операций снимок нужно обновить и сверить со сборкой совместимой версии сервера. <!-- no-check -->
-
-Списки допуска формируются для клиента. В общих пакетах конфигурации, работы и доступа к заданиям экспорт разрешён для отдельных файлов. Исходники серверных загрузчиков, обработчиков оркестрации и публикации, а также каталоги серверных сборок команд не входят в этот снимок. Вспомогательные типы и протоколы, которые нужны локальному ядру, входят. Перед расширением списков проверьте содержимое каждого нового файла и его роль во всех целевых графах. Публичный репозиторий не наследует историю монорепозитория.
-
-### Перенос в отдельный репозиторий после приёмки правообладателем
-
-1. Создайте снимок без `--dev` из чистого коммита с утверждёнными списками допуска. Сверьте его `SHA256SUMS`, инвентарь файлов и зависимостей, сторонние уведомления и соответствие операций версии сервера. Сохраните исходный SHA и контрольную сумму списка снимка в журнале подготовки.
-2. Переносите только содержимое проверенного снимка в отдельный каталог `source` чистого публичного дерева, без истории и служебных папок исходного репозитория. Добавьте утверждённую лицензию, правила поддержки и файлы CI рядом с этим каталогом. Сборщик сверяет все файлы внутри `source`, поэтому файл, добавленный в этот каталог, требует нового согласованного снимка.
-3. Привяжите CI к утверждённому тегу. До сборки потребуйте чистое публичное дерево и запишите полный публичный SHA из Git. Из каталога `source` запустите `python3 build.py ../../breans-bin`. Свяжите полученный `BUILD.json` с публичным тегом и SHA во внешнем свидетельстве сборки. `monorepoCommit` в снимке и публичный SHA обозначают разные коммиты.
-4. Сравните результаты независимых сборок до подписи. Для официального выпуска отдельно зафиксируйте проверенную конфигурацию сборки, минимальную серверную версию, серию и доверие издателя. Проверьте уже установленный подписанный выпуск на поддерживаемых ОС.
-
-### Изменения и поддержка
-
-В изменении укажите затронутую команду, платформу и границу допусков. Для нового пакета или ресурса объясните его необходимость и проверьте происхождение. Приложите результаты целевой сборки и затронутых тестов. При изменении протокола приложите проверку с совместимым сервером. Исключайте из примеров токены, ключи, содержимое переписок, личные файлы и снимки экрана.
-
-В отчёте о сбое укажите ОС и архитектуру, метку установленного выпуска или идентификатор снимка, ожидаемое и фактическое поведение и короткие шаги воспроизведения. Перед отправкой удалите секреты и личные данные из вывода. Условия поддержки бета-версии и каналы для сообщений указаны на главной странице репозитория.
-
-## Quick start
-
-Use Python 3.9 or later and the exact Go version in `SOURCE.json`. From the extracted source directory, run `python3 build.py ../breans-bin --target linux/amd64`. Use `--offline` with a populated Go module cache. Omit `--target` to build for macOS and Linux on arm64 and amd64. The output contains three programs per target, the generated WorkCore guide and `BUILD.json` with file sizes and checksums. These files are local source builds. The official package adds release trust and configuration, and the project's publication and licensing decisions apply separately.
+Process control needs `ps` with the `lstart` field (procps or procps-ng on Linux). The installed program synchronizes startup with `lockf` on macOS or `flock` on Linux. Background startup uses launchd or user systemd.
 
 ### Data and permissions
 
@@ -85,3 +27,5 @@ The owner confirms the computer's enrollment code in Breans. The computer keeps 
 The `release` directory contains the exact installer, launcher, lifecycle script, signed-feed archive tool and the official build recipe from the selected tree. `RELEASE-SOURCE.json` records their roles, original paths, Git blob IDs and SHA-256 digests, including the shipped source of the CLI metadata tool. Use `build.py` for standalone source builds. The official recipe requires the monorepo and release inputs. The archive tool takes an already signed feed, checks selected payloads against its manifest and writes an archive. Signature trust and installation are checked separately on an approved package.
 
 The snapshot contains a CycloneDX inventory of selected Go dependencies, embedded third-party video assets and release sources, an upstream notice inventory and file checksums. Review the notices and the complete distribution terms before shipping a package. For changes, document the affected platform and permission boundary and attach focused build or test results. For support, provide the OS, architecture, build label or snapshot identity and short reproduction steps. Remove credentials and personal content from logs. See the repository home page for beta support and reporting channels.
+
+The CycloneDX 1.6 inventory is marked incomplete. The `wasm` directory next to the snapshot has its own Cargo dependency list and notices; that list does not cover the Rust toolchain or WASI system components. Provider CLIs, the desktop agent, ffmpeg, speech tools and voices are supplied separately and are not downloaded by the builder.

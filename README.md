@@ -1,86 +1,80 @@
-# Breans — Мой компьютер
+# Breans — My Computer
 
-Клиент подключает ваш Mac или компьютер с Linux к Breans. С его помощью ассистент выполняет поручения в выбранной папке, а локальное ядро «Работы» хранит состояние и результаты на компьютере.
+The client connects your Mac or Linux computer to Breans. The assistant uses it to carry out tasks in a folder you choose, while the local Work core keeps state and results on the computer.
 
-[Скачать последнюю сборку](https://github.com/shanja-glinka/breans-my-computer/releases/latest) · [Исходники](source/README.md) · [Проверки CI](https://github.com/shanja-glinka/breans-my-computer/actions/workflows/client.yml) · [Сообщить о проблеме](https://github.com/shanja-glinka/breans-my-computer/issues)
+[Download the latest build](https://github.com/shanja-glinka/breans-my-computer/releases/latest) · [Sources](source/README.md) · [CI checks](https://github.com/shanja-glinka/breans-my-computer/actions/workflows/client.yml) · [Report a problem](https://github.com/shanja-glinka/breans-my-computer/issues)
 
-## До подключения
+## Before you connect
 
-Программа работает с правами вашего пользователя. Для первого знакомства выберите отдельную папку с копией проекта. Команды могут изменять файлы. Подключение подтверждаете вы в Breans. После подключения клиент работает в фоне, пытается настроить запуск при входе и получает подписанные обновления с выбранного сайта.
+The program runs with your user's permissions. For a first try, choose a separate folder with a copy of a project. Commands can change files. You confirm the connection in Breans. Once connected, the client runs in the background, tries to set up start on login and receives signed updates from the site you chose.
 
-- Breans получает сведения о подключении, разрешениях, поручениях и результатах. Выбранный провайдер модели получает материалы, необходимые для ответа.
-- Ключ компьютера, сеанс Telegram и локальная база «Работы» хранятся на компьютере. Локальный сокет доверяет программам того же пользователя ОС.
-- На встречу по вашей ссылке бот заходит гостем с этого компьютера, участники его видят. Речь распознаётся на компьютере. Провайдер модели получает текст расшифровки, который читает ассистент. Звук удаляется после распознавания, расшифровка хранится 30 дней. Нужно включённое ядро `breans work on`, при первой встрече загрузятся около 780 МБ инструментов.
-- Просмотр экрана и управление вводом требуют отдельных разрешений. Кадры проходят через Breans в памяти. Подробности о правах и данных есть в [описании клиента](source/README.md).
+- Breans receives connection details, permissions, tasks and results. The selected model provider receives the material it needs to answer.
+- The computer key, the Telegram session and the local Work database stay on the computer. The local socket trusts programs of the same OS user.
+- When you give it a meeting link, the bot joins as a guest from this computer and participants can see it. Speech is recognized on the computer. The model provider receives the transcript text that the assistant reads. Audio is deleted after recognition and the transcript is kept for 30 days. This needs the Work core enabled with `breans work on`; the first meeting downloads about 780 MB of tools.
+- Screen viewing and input control need separate permissions. Frames pass through Breans in memory. See the [client description](source/README.md) for details on permissions and data.
 
-## Скачать и проверить
+## Download and verify
 
-В [последнем выпуске](https://github.com/shanja-glinka/breans-my-computer/releases/latest) выберите один архив. Архитектуру процессора можно узнать командой `uname -m`. На Mac с Apple Silicon выбирайте arm64 даже в терминале Rosetta. Команда `sysctl -n hw.optional.arm64` на таком Mac вернёт `1`.
+Choose one archive in the [latest release](https://github.com/shanja-glinka/breans-my-computer/releases/latest). Run `uname -m` to find the processor architecture. On a Mac with Apple Silicon choose arm64 even in a Rosetta terminal; `sysctl -n hw.optional.arm64` prints `1` on such a Mac.
 
-| Компьютер | Окончание имени архива |
+| Computer | Archive name ends with |
 | --- | --- |
-| Mac с Apple Silicon | `darwin-arm64.tar.gz` |
-| Mac с Intel | `darwin-amd64.tar.gz` |
-| Linux на x86-64 | `linux-amd64.tar.gz` |
-| Linux на ARM64 | `linux-arm64.tar.gz` |
+| Mac with Apple Silicon | `darwin-arm64.tar.gz` |
+| Mac with Intel | `darwin-amd64.tar.gz` |
+| Linux on x86-64 | `linux-amd64.tar.gz` |
+| Linux on ARM64 | `linux-arm64.tar.gz` |
 
-На странице выпуска есть номер серии, метка сборки и команда проверки для этой версии. Скачайте также исходники **того же тега** и откройте терминал в распакованном каталоге исходников. Для проверки нужны Python 3.9+ и Go 1.27.2. При первом запуске Go загрузит зависимости через публичный прокси. С готовым кешем работает `--offline`.
+The release page shows the serial, the build label and the verification command for that version. Also download the sources of the **same tag** and open a terminal in the extracted source directory. Verification needs Python 3.9+ and Go 1.27.2. On the first run Go downloads dependencies through the public proxy. Use `--offline` with a populated cache.
 
 ```sh
-python3 -B verify.py АРХИВ --release МЕТКА --serial СЕРИЯ --extract verified
+python3 -B verify.py ARCHIVE --release LABEL --serial SERIAL --extract verified
 ```
 
-Команда собирает программу проверки из исходников, сверяет подпись манифеста, метку, серию и каждый файл для вашей системы. Только после успеха она создаёт новый каталог `verified`. Если команда завершилась ошибкой, остановитесь. Для проверки другого компьютера укажите, например, `--target linux-arm64`.
+The command builds the verifier from source and checks the manifest signature, the label, the serial and every file for your system. It creates the new `verified` directory only on success. If it fails, stop. To check an archive for another computer, add for example `--target linux-arm64`.
 
-**Откуда берётся доверие.** Сверьте номер серии и метку с интерфейсом Breans или подписанным [манифестом стенда](https://threads.staging.biba-boba.com/personal/release.json). По умолчанию программа использует [публичные ключи](trust/release-keys.json) из этого репозитория. Для независимой проверки передайте через `--trust` уже доверенный список, полученный отдельно. Получение архива и проверяющей программы из единственного источника оставляет доверие к этому источнику. `SHA256SUMS` помогает обнаружить повреждение при загрузке. Подпись Breans покрывает содержимое пакета. Она не свидетельствует о подписи Apple или нотариальной проверке macOS.
+**Where trust comes from.** Compare the serial and label with the Breans interface. By default the program uses the [public keys](trust/release-keys.json) from this repository. For an independent check, pass an already trusted list obtained separately with `--trust`. If the archive and the verifier come from a single source, you are trusting that source. `SHA256SUMS` helps detect a damaged download. The Breans signature covers the package contents. It does not indicate an Apple signature or macOS notarization.
 
-После проверки установите клиент для бета-стенда без `sudo`.
+After verification, install the client without `sudo`. Replace `BREANS_URL` with the address of the Breans site where you connect the computer.
 
 ```sh
-sh verified/install.sh --local-feed "$PWD/verified" https://threads.staging.biba-boba.com
+sh verified/install.sh --local-feed "$PWD/verified" "BREANS_URL"
 ```
 
-В Breans откройте «Мой компьютер», выберите ручное подключение и следуйте подсказкам терминала. Адрес сайта останется источником обновлений. Перед подтверждением сверьте компьютер и разрешения. Коды подключения никому не пересылайте.
+In Breans open My Computer, choose manual connection and follow the terminal prompts. The site address remains the source of updates. Check the computer and permissions before you confirm. Never send connection codes to anyone.
 
-## Управлять доступом
+## Manage access
 
-В таблице `breans` обозначает путь к команде, который установщик напечатает в терминале. При стандартной установке это `$HOME/.local/share/breans-my-computer/bin/breans`.
+In the table, `breans` stands for the command path that the installer prints in the terminal. In a standard installation it is `$HOME/.local/share/breans-my-computer/bin/breans`.
 
-| Действие | Команда |
+| Action | Command |
 | --- | --- |
-| Посмотреть версию, подключение и состояние | `breans status` |
-| Предпросмотр отчёта для поддержки | `breans diagnostics` |
-| Остановить до следующего запуска | `breans stop` |
-| Остановить и убрать запуск при входе | `breans autostart off` |
-| Проверить обновления | `breans update` |
-| Удалить программу с подтверждением | `breans uninstall` |
+| Show version, connection and state | `breans status` |
+| Preview a support report | `breans diagnostics` |
+| Stop until the next start | `breans stop` |
+| Stop and disable start on login | `breans autostart off` |
+| Check for updates | `breans update` |
+| Uninstall the program, with confirmation | `breans uninstall` |
 
-Для полного отключения отзовите регистрацию компьютера в Breans и отдельно отзовите ненужные разрешения у внешних сервисов. Обычное удаление сохраняет проекты и локальные данные «Работы».
+To disconnect completely, revoke the computer in Breans and separately revoke permissions you no longer need in external services. A standard uninstall keeps projects and local Work data.
 
-## Проверка исходников
+## Check the sources
 
-В `source` находится отобранный снимок кода трёх программ. `hostpair` отвечает за подключение, `hostworker` выполняет поручения, `workcore` хранит состояние и журнал. Сборка для чтения и испытаний не подключает компьютер и не включает дистрибутивную конфигурацию Breans.
+`source` contains a selected snapshot of the code of three programs. `hostpair` handles the connection, `hostworker` carries out tasks, and `workcore` stores state and the journal. A build for reading and testing does not connect the computer or include the Breans distribution configuration.
 
 ```sh
 python3 -B source/build.py ../breans-bin --target linux/amd64
 python3 -B -m unittest discover -s ci -p 'test_*.py'
 ```
 
-Уберите `--target`, чтобы собрать все четыре варианта. В CI на каждой архитектуре запускается локальный проект с выключенным исполнителем. Проверяем, что повторы одной команды создают одно поручение, текст сохраняется, а остановка действует после перезапуска.
+Omit `--target` to build all four variants. On each architecture CI runs a local project with the executor turned off. It checks that repeating one command creates one task, that text is preserved and that a stop still holds after a restart.
 
-Официальные файлы собираются в отдельном контуре Breans с настройками выпуска и подписью. Перед публикацией CI проверяет официальный подписанный манифест, сценарии установки и руководство, запускает проверенную версию WorkCore на каждой системе и повторно сверяет содержимое четырёх архивов. Локальная сборка получает другую метку, поэтому побайтовое совпадение бинарных файлов не заявляется. `provenance.json` связывает коммит исходников, публичный тег, развёрнутую версию и хеши пакетов. Он описывает выпуск. Подписанный документ — `release.json`.
+Official files are built in a separate Breans pipeline with release settings and signing. Before publishing, CI checks the official signed manifest, the installation scripts and the guide, runs the verified WorkCore on each system and checks the contents of the four archives again. A local build gets a different label, so byte-for-byte identical binaries are not claimed. `provenance.json` links the source commit, the public tag, the deployed version and the package hashes. It describes the release. The signed document is `release.json`.
 
-- [Состав исходников и входы сборки](source/SOURCE.json) · [Сценарии выпуска](source/RELEASE-SOURCE.json) · [Контрольные суммы](source/SHA256SUMS)
-- [Компоненты Go и ресурсы](source/SBOM.cdx.json) · [Уведомления авторов](source/UPSTREAM-NOTICES.json) · [Исходники и уведомления Rust/WASM](wasm/README.md)
+- [Source contents and build inputs](source/SOURCE.json) · [Release scripts](source/RELEASE-SOURCE.json) · [Checksums](source/SHA256SUMS)
+- [Go components and resources](source/SBOM.cdx.json) · [Upstream notices](source/UPSTREAM-NOTICES.json) · [Rust/WASM sources and notices](wasm/README.md)
 
-Код опубликован для проверки. Публикация не добавляет отдельной открытой лицензии на собственный код Breans. Для сторонних компонентов действуют условия их авторов.
+The code is published for review. Publication does not add a separate open-source license to Breans' own code. Third-party components are covered by their authors' terms.
 
-## Обратная связь
+## Feedback
 
-В бете ориентируйтесь на последний опубликованный выпуск. В [Issues](https://github.com/shanja-glinka/breans-my-computer/issues) укажите систему, архитектуру, версию и шаги воспроизведения. Удалите личные данные, коды и ключи. Для конфиденциальных сообщений используйте [закрытый канал](https://github.com/shanja-glinka/breans-my-computer/security/advisories/new).
-
-## English
-
-[Download the latest beta](https://github.com/shanja-glinka/breans-my-computer/releases/latest) for macOS or Linux on arm64 or amd64. Download the matching source tag and run the verification command from the release notes before installing. The verifier checks the signed manifest and every platform file against the expected release and serial. Supply a separately trusted public key list with `--trust` when available. Run only the verified installer as your own user. It can start at login and receive updates from the Breans site you choose.
-
-See [source build instructions, data and permissions](source/README.md). Use `breans autostart off` to stop the service and disable startup. Revoke the computer in Breans and withdraw external provider access separately. Standard uninstall keeps your projects and Work data. [Report security issues privately](https://github.com/shanja-glinka/breans-my-computer/security/advisories/new).
+During the beta, use the latest published release. In [Issues](https://github.com/shanja-glinka/breans-my-computer/issues) include the system, architecture, version and steps to reproduce. Remove personal data, codes and keys. For confidential reports use the [private channel](https://github.com/shanja-glinka/breans-my-computer/security/advisories/new).

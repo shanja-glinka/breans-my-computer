@@ -54,6 +54,7 @@ jobs:
           TARGET: ${{ matrix.target }}
           STAGE: ${{ inputs.stage_commit }}
           SERIAL: ${{ inputs.serial }}
+          BREANS_ORIGIN: ${{ secrets.BREANS_ORIGIN }}
         run: python3 -B ci/signed.py --target "$TARGET" --stage "$STAGE" --serial "$SERIAL"
 
   publish:
@@ -77,6 +78,8 @@ jobs:
           go-version: '1.27.2'
           cache: false
       - name: Verify the official feed and every packaged file
+        env:
+          BREANS_ORIGIN: ${{ secrets.BREANS_ORIGIN }}
         run: |
           [[ "$STAGE" =~ ^[0-9a-f]{40}$ && "$SERIAL" =~ ^[1-9][0-9]*$ ]] || exit 1
           python3 -B ci/publish.py "$RUNNER_TEMP/downloads" --stage "$STAGE" --serial "$SERIAL"
@@ -89,5 +92,5 @@ jobs:
           label="${STAGE:0:12}"
           dir="$RUNNER_TEMP/downloads"
           gh release create "v$SERIAL-$label" --target "$GITHUB_SHA" --latest \
-            --title "Breans — Мой компьютер · $SERIAL · $label" \
+            --title "Breans — My Computer · $SERIAL · $label" \
             --notes-file "$dir/README.md" "$dir/"*

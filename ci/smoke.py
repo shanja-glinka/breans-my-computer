@@ -31,7 +31,7 @@ def exercise(binary, root):
     }
     source = root / "fixture.json"
     source.write_text(json.dumps(fixture), encoding="utf-8")
-    message = "Проверь таблицу и верни итог. Не отправляй её другим."
+    message = "Check the table and return the total – “naïve” café. Don’t share it."
 
     @contextmanager
     def server():
