@@ -21,7 +21,7 @@ const (
 	MaxMemoryTombstones = 40
 	// MaxMemoryOps bounds the operations one result may carry; the rest are refused.
 	MaxMemoryOps = 8
-	// MaxFollowUps bounds the active follow-ups inside the entries of a conversation (D-219 п. 1).
+	// MaxFollowUps bounds the active follow-ups inside the entries of a conversation (D-219 item 1).
 	MaxFollowUps = 10
 	// MaxFollowUpAhead bounds how far a follow-up window reaches.
 	MaxFollowUpAhead = 60 * 24 * time.Hour
@@ -64,7 +64,7 @@ const (
 	MemoryDeletedByOwner = "owner"
 )
 
-// MemoryKind says what an entry rests on (D-158 п. 4): an owner's decision rests on a message of the owner; a run checkpoint is the
+// MemoryKind says what an entry rests on (D-158 item 4): an owner's decision rests on a message of the owner; a run checkpoint is the
 // read boundary a scheduled run recorded and rests on that run's own system row, never on a message of a person.
 type MemoryKind string
 
@@ -176,7 +176,7 @@ const (
 	MemoryRefusedTextInvalid = "text_invalid"
 	MemoryRefusedSource      = "source_not_owner_message"
 	// MemoryRefusedCheckpointOnly refuses what a scheduled run may not do: it records its read boundary as a checkpoint of its own
-	// row and changes or deletes nothing else (D-158 п. 4).
+	// row and changes or deletes nothing else (D-158 item 4).
 	MemoryRefusedCheckpointOnly = "checkpoint_only"
 	MemoryRefusedNotFound       = "entry_not_found"
 	MemoryRefusedTooMany        = "too_many_entries"
@@ -193,7 +193,7 @@ type MemoryChange struct {
 	Text    string `json:"text,omitempty"`
 	Applied bool   `json:"applied"`
 	Reason  string `json:"reason,omitempty"`
-	// CallID names the record_memory call of a main session that made the change (D-163 п. 1), so a repeated call is answered
+	// CallID names the record_memory call of a main session that made the change (D-163 item 1), so a repeated call is answered
 	// with it instead of applying again; empty for a change of a chat result.
 	CallID string `json:"callId,omitempty"`
 }
@@ -297,7 +297,7 @@ func PlanMemory(active []MemoryEntry, ops []MemoryOp, ownerMessage func(position
 			}
 			if op.Op == MemoryOpAdd {
 				// An add of what an active entry of the pair already holds — the same text resting on the same message, and the
-				// same window when either is a follow-up — is that entry, not a second one (review F25(б)): a record_memory call repeated after a lost answer may reach the origin under
+				// same window when either is a follow-up — is that entry, not a second one (review F25(b)): a record_memory call repeated after a lost answer may reach the origin under
 				// a new call name, and its add must not write twice. The change names the existing entry.
 				if same := slices.IndexFunc(live, func(e MemoryEntry) bool {
 					if e.State != MemoryActive || e.Text != text || e.SourceMessageID != source || (e.Kind == MemoryKindFollowUp) != (op.FollowUp != nil) {

@@ -170,7 +170,7 @@ func (r VisibleReceipt) Validate() error {
 	return nil
 }
 
-// WorkVisibleAck confirms that Workcore applied a visible publication to its assistant journal (IMPL-083 Ф4 P3).
+// WorkVisibleAck confirms that Workcore applied a visible publication to its assistant journal (IMPL-083 phase 4 P3).
 type WorkVisibleAck struct {
 	wire.Header
 	PublicationScope

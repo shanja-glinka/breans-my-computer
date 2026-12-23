@@ -27,7 +27,7 @@ const (
 	LocalWork = "local_work_v1"
 	// MaxIDBytes equals the existing Work Bridge identifier bound.
 	MaxIDBytes = 128
-	// MaxWireBytes bounds one Ф4 message before decoding.
+	// MaxWireBytes bounds one phase 4 message before decoding.
 	MaxWireBytes = 1 << 20
 	// MaxBatch bounds one control, settlement or cursor batch.
 	MaxBatch = 64

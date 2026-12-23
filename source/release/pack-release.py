@@ -166,40 +166,40 @@ def download_notes(release, serial, archives):
     }
     rows = "\n".join(f"| {platforms[a['target']]} | [{a['file']}]({a['file']}) | {a['size']:,} | `{a['sha256']}` |"
                      for a in archives)
-    return f"""# Breans — Мой компьютер
+    return f"""# Breans — My Computer
 
-Сборка `{release}`, серия {serial}. Выберите систему компьютера, на котором будут выполняться поручения.
+Build `{release}`, serial {serial}. Choose the system of the computer that will carry out the tasks.
 
-| Система | Архив | Байт | SHA-256 |
+| System | Archive | Bytes | SHA-256 |
 | --- | --- | ---: | --- |
 {rows}
 
-## Перед установкой
+## Before installing
 
-Сверьте номер выпуска и SHA-256 с отдельным доверенным источником Breans. Сумма рядом с файлом помогает заметить повреждение при загрузке. Сама по себе она не подтверждает издателя. Подпись Breans относится к манифесту `release.json` и перечисленным в нём файлам. Она не подтверждает наличие подписи Apple или нотариальной проверки macOS.
+Compare the release number and SHA-256 with a separate trusted Breans source. A checksum next to the file helps detect a damaged download. It does not confirm the publisher by itself. The Breans signature covers the `release.json` manifest and the files it lists. It does not confirm an Apple signature or macOS notarization.
 
-На компьютере нужны терминал, `sh`, `tar` и средство проверки SHA-256. Для управления программой нужны `ps` с полем `lstart` и `flock` либо `lockf`. В Linux проверьте наличие пакетов `procps` или `procps-ng` и `util-linux`. Сначала сделайте личную копию архива в пустом каталоге. В командах ниже замените `АРХИВ` на имя скачанного файла.
+The computer needs a terminal, `sh`, `tar` and a SHA-256 tool. Managing the program needs `ps` with the `lstart` field and `flock` or `lockf`. On Linux check that `procps` or `procps-ng` and `util-linux` are installed. First make your own copy of the archive in an empty directory. In the commands below replace `ARCHIVE` with the name of the downloaded file.
 
 ```sh
-folder=$(mktemp -d) && cp "АРХИВ" "$folder/bundle.tar.gz"
+folder=$(mktemp -d) && cp "ARCHIVE" "$folder/bundle.tar.gz"
 ```
 
-В этом же терминале на macOS выполните `shasum -a 256 "$folder/bundle.tar.gz"`, на Linux выполните `sha256sum "$folder/bundle.tar.gz"`. Если произошла ошибка, сумма отличается или её не с чем сверить, остановитесь до распаковки.
+In the same terminal run `shasum -a 256 "$folder/bundle.tar.gz"` on macOS or `sha256sum "$folder/bundle.tar.gz"` on Linux. If there is an error, the checksum differs or you have nothing to compare it with, stop before unpacking.
 
-После совпадения замените `АДРЕС` на проверенный адрес сайта Breans, где вы будете подключать компьютер. Этот адрес останется источником обновлений.
+Once it matches, replace `BREANS_URL` with the verified address of the Breans site where you will connect the computer. This address remains the source of updates.
 
 ```sh
 tar -xzf "$folder/bundle.tar.gz" -C "$folder" &&
-  sh "$folder/install.sh" --local-feed "$folder" "АДРЕС"
+  sh "$folder/install.sh" --local-feed "$folder" "BREANS_URL"
 ```
 
-В Breans откройте «Мой компьютер», выберите ручное подключение и вставьте строку из терминала. Повторно скачивать установщик не нужно.
+In Breans open My Computer, choose manual connection and paste the line from the terminal. There is no need to download the installer again.
 
-## Права и отключение
+## Permissions and disconnecting
 
-Программа работает с правами вашего пользователя. После подключения она пытается включить запуск при входе и проверяет обновления. Команды могут менять файлы в режиме «Работа». Данные поручений и результаты проходят через Breans, нужные для модели данные получает выбранный провайдер. Учитывайте расходы по выбранному ресурсу. Дополнительные инструменты загружаются отдельно. Для просмотра экрана на Linux нужна графическая сессия.
+The program runs with your user's permissions. Once connected, it tries to enable start on login and checks for updates. Commands can change files in Work mode. Task data and results pass through Breans, and the selected provider receives the data the model needs. Mind the costs of the selected resource. Additional tools are downloaded separately. Screen viewing on Linux needs a graphical session.
 
-В стандартной установке выполните `~/.local/share/breans-my-computer/bin/breans status`. Команда покажет состояние и путь к журналу. Вместо `status` используйте `stop` для остановки, `autostart off` для отключения автозапуска или `uninstall` для удаления программы с подтверждением. Ключи, настройки и проекты останутся. Для окончательного отзыва доступа выберите «Отозвать» у компьютера в Breans.
+In a standard installation run `~/.local/share/breans-my-computer/bin/breans status` to see the state and the log path. Replace `status` with `stop` to stop, `autostart off` to disable start on login or `uninstall` to remove the program with confirmation. Keys, settings and projects are kept. To withdraw access for good, revoke the computer in Breans.
 """
 
 

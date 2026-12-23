@@ -124,7 +124,7 @@ func (l *AssistantLoops) toolCall(ctx context.Context, call ports.ToolCall) port
 		s.mu.Unlock()
 		return ports.ToolResult{Text: "This tool is unavailable in this turn."}
 	}
-	// Any input of a run of a Telegram dialog bounds the whole turn: its words are another person's (D-194 п. 2).
+	// Any input of a run of a Telegram dialog bounds the whole turn: its words are another person's (D-194 item 2).
 	var run telegramRunScope
 	for _, id := range inputs {
 		if in := s.st.Inputs[id]; in != nil && in.Args.Input.TelegramScope != "" {

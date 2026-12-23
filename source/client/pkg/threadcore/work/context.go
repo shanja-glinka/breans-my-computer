@@ -283,7 +283,7 @@ func (s State) assembleLayerWith(ii int, events []ObservedEvent, docs []RepoDoc,
 	c.section(participants, []string{s.participantsEntry(it.AssigneeID)}, contextParticipantsCap+contextReserve)
 	// The journal of the decisions of the work (IMPL-071, D-147) is read by every participant before its tasks.
 	c.decisionsSection(s, it.AssigneeID)
-	// The note of the previous work (IMPL-071 З7) is shown to the representative and the cooperator only, as framed data.
+	// The note of the previous work (IMPL-071 Z7) is shown to the representative and the cooperator only, as framed data.
 	c.continuationSection(s, it.AssigneeID)
 	// The handoff of the task, of the task it fixes or of the cooperator's last coordination turn (IMPL-072 A4, D-148): the next turn goes on from it.
 	c.handoffSection(s, ii)

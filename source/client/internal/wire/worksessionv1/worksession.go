@@ -112,13 +112,13 @@ const (
 	CommandInput = "work_session_input"
 	// CommandInputCancel invalidates one exact product input, never another turn.
 	CommandInputCancel = "work_session_input_cancel"
-	// CommandStartShell starts the read-only terminal of a work ([ShellStartArgs], IMPL-071 З5). It is a command of its own: a host
+	// CommandStartShell starts the read-only terminal of a work ([ShellStartArgs], IMPL-071 Z5). It is a command of its own: a host
 	// that does not know it cannot start it as an ordinary session, and [StartArgs] carries no work.
 	CommandStartShell = "work_shell_start"
 )
 
 // Session kinds. A shell session has no agent, no principal and no CLI: it is an interactive bash inside the sandbox of a
-// work folder, read only (IMPL-071 З5).
+// work folder, read only (IMPL-071 Z5).
 const (
 	KindAgent = "agent"
 	KindShell = "shell"

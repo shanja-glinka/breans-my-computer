@@ -39,7 +39,7 @@ func desktopSelectionAttempt(state work.State, attempt work.Attempt) bool {
 }
 
 func ownerAskedWorkTask(state work.State, attempt work.Attempt) bool {
-	// A part handed out under the owner's assignment serves that assignment: its root carries the owner's message (D-187 п. 2).
+	// A part handed out under the owner's assignment serves that assignment: its root carries the owner's message (D-187 item 2).
 	item, found := ownerRootItem(state, attempt.ItemID)
 	if !found {
 		return false

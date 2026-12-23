@@ -30,10 +30,10 @@ type WorkCreation struct {
 	LoginKnown        bool
 	RequiredProviders []string
 	LoggedInProviders []string
-	// NoCooperation is true when Core froze the switch "Cooperation" of the attempt off (IMPL-067 10G-S, В3): the host
+	// NoCooperation is true when Core froze the switch "Cooperation" of the attempt off (IMPL-067 10G-S, V3): the host
 	// builds the work with no service participants. False is also what a Core that predates the field gives.
 	NoCooperation bool
-	// ContinueFromWorkID is the work whose note the new work continues (IMPL-071 З7); empty when it continues none.
+	// ContinueFromWorkID is the work whose note the new work continues (IMPL-071 Z7); empty when it continues none.
 	ContinueFromWorkID string
 }
 

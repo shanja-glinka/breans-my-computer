@@ -18,7 +18,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 )
 
-// WorkNetwork is the network setting of the tools of a Work turn, pinned explicitly (D-113 п. 1, "as the CLI's default"):
+// WorkNetwork is the network setting of the tools of a Work turn, pinned explicitly (D-113 item 1, "as the CLI's default"):
 // the sandbox of Claude Code lets a command reach only the domains its settings allow, and the default allows none, so the
 // value is an empty allowed-domain list with no Unix sockets and no local binding. The model's own requests are made by the
 // CLI process outside the sandbox.
@@ -91,7 +91,7 @@ func systemReadRoots() []string {
 //
 // Reads are closed as a list of what is allowed: denyRead is the root and allowRead names the folder, the session area, the
 // run's temporary base, the toolchain roots and the system minimum. A list of what is forbidden left /srv and any unlisted
-// directory readable (D-113 п. 1, 3).
+// directory readable (D-113 item 1, 3).
 func workSettings(ws orch.WorkspaceProfile, deny []string, cliTmp string) map[string]any {
 	if ws.Mode == workbridgev1.WorkspaceNone {
 		// No folder and no shell: no hooks, and the granted MCP tools only.
@@ -240,7 +240,7 @@ func workSkillFiles(dir string, ws orch.WorkspaceProfile, deny []string, cliTmp 
 		}
 	}
 	if turn.TelegramMCPAddress != "" {
-		// The Telegram tools of a personal Work turn: their own loopback server and exactly the tools the host offered (IMPL-084 Ф3).
+		// The Telegram tools of a personal Work turn: their own loopback server and exactly the tools the host offered (IMPL-084 phase 3).
 		permissions := settingsValue["permissions"].(map[string]any)
 		permissions["allow"] = append(permissions["allow"].([]string), telegramAllowedTools(turn)...)
 		configValue["mcpServers"].(map[string]any)[ports.TelegramMCPName] = telegramMCPServer(turn)

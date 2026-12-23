@@ -93,7 +93,7 @@ type Output struct {
 	Issues []Issue `json:"issues"`
 	// Usage is what the message spends of its bounds.
 	Usage Usage `json:"usage"`
-	// NotificationText is how a notification reads the message: the words of its preview (a table as «Таблица N×M»), every spoiler as six
+	// NotificationText is how a notification reads the message: the words of its preview (a table as «Table N×M»), every spoiler as six
 	// braille dots, cut as a notification cuts it.
 	NotificationText string `json:"notificationText"`
 	// PreviewText is how a row of a list reads the message: the same projection cut to the length of a list row.

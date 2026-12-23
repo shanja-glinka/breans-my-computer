@@ -52,8 +52,8 @@ func (w *Worker) refusal(env ports.Envelope) string {
 	return ""
 }
 
-// loopHandoutOfEnvelope reports whether the handout belongs to the envelope that carries it (IMPL-083 Ф5 F19): its fence names this host,
-// the attempt, dispatch fence, host registration generation, principal and credential version of the envelope (IMPL-083 Ф5 FIN-ORCH-04: a
+// loopHandoutOfEnvelope reports whether the handout belongs to the envelope that carries it (IMPL-083 phase 5 F19): its fence names this host,
+// the attempt, dispatch fence, host registration generation, principal and credential version of the envelope (IMPL-083 phase 5 FIN-ORCH-04: a
 // nested fence of another generation than the envelope is refused before the CLI starts), its execution is the attempt of that fence, and the
 // scope of its binding is the scope of the route it executes. A handout of another attempt or scope is refused before the CLI starts.
 func (w *Worker) loopHandoutOfEnvelope(env ports.Envelope) bool {
@@ -78,7 +78,7 @@ func (w *Worker) finishDiscussion(ctx context.Context, a *attempt, result ports.
 		_ = a.send(ctx, orch.ReceiptError, failure{Code: grantExpired})
 		return
 	}
-	// The run itself succeeded; what it produced decides the result of the attempt (IMPL-083 Ф5 D05/F07). A body that cannot be a
+	// The run itself succeeded; what it produced decides the result of the attempt (IMPL-083 phase 5 D05/F07). A body that cannot be a
 	// candidate (empty or not an object) and a candidate that conflicts with the one already held both end the run with a present
 	// result, so the Orchestrator seals a present empty or conflicting Result and Core takes its correction branch; only a refusal of
 	// the attempt itself fails it.

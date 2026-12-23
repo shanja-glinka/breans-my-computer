@@ -27,7 +27,7 @@ import (
 	ws1 "github.com/shanja-glinka/agent-threads/services/main/internal/wire/worksessionv1"
 )
 
-// The chat route into a main session (owner decision, 5 Oct 2026; концепт
+// The chat route into a main session (owner decision, 5 Oct 2026; concept
 // 09 §18): a chat message of the personal conversation is typed into the
 // running agent CLI only between turns — the CLI's journal shows no open
 // turn, its screen shows the prompt and the person has not typed into the
@@ -97,7 +97,7 @@ type keyState struct {
 	// Principal names the principal whose login folder the session runs in.
 	Principal string `json:"principal,omitempty"`
 	// Lease is the credential lease home of a session that an earlier version of this
-	// worker started on a copy of the login (before D-92 п. 9). It is read only: a
+	// worker started on a copy of the login (before D-92 item 9). It is read only: a
 	// session with a lease is stopped at the next start, never adopted (retireLegacy).
 	Lease string `json:"lease,omitempty"`
 	// Profile is the worker profile snapshot the session started with, when it installed external routes (IMPL-059 B8d3).
@@ -590,7 +590,7 @@ func (m *WorkSessions) codexLogin(ctx context.Context, principalID string, p por
 	if p.AuthMode != "cli_login" {
 		return "", "credential_home_unavailable"
 	}
-	// A principal whose last CLI was not proven stopped takes no new session (D-92 п. 9).
+	// A principal whose last CLI was not proven stopped takes no new session (D-92 item 9).
 	if gate, ok := m.cfg.Credentials.(RecoveryGate); ok && gate.Gate(ctx, principalID) != nil {
 		return "", "credential_recovery_hold"
 	}
@@ -1078,7 +1078,7 @@ func (m *WorkSessions) typeInput(ctx context.Context, in *hostInput, pending map
 			offset = info.Size()
 		}
 	}
-	// The message counts on the login of its pane from now until it ends (D-192 п. 13, «работает на …»).
+	// The message counts on the login of its pane from now until it ends (D-192 item 13, «works on …»).
 	m.beginLoginTurn(in, state)
 	err = m.cfg.Runtime.Type(ctx, key, []byte(typeable(in.Args.Text)))
 	switch {

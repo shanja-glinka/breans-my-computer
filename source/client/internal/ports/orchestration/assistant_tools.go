@@ -10,7 +10,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 )
 
-// AssistantMCPName is the reserved, app-owned MCP server name of the local assistant tools (IMPL-083 Ф4 L6).
+// AssistantMCPName is the reserved, app-owned MCP server name of the local assistant tools (IMPL-083 phase 4 L6).
 const AssistantMCPName = "breans_assistant"
 
 // The representative actions a local assistant turn may offer from its frozen manifest.

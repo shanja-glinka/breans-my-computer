@@ -7,7 +7,7 @@ import (
 )
 
 // AssistantStartsOfLease counts the attempts reserved under a lease: the next local execution takes the counter after them
-// (IMPL-083 Ф4 §4.4). A concurrent reservation of the same counter loses in ReserveAssistantStart, which refuses a second
+// (IMPL-083 phase 4 §4.4). A concurrent reservation of the same counter loses in ReserveAssistantStart, which refuses a second
 // body under one execution id.
 func (s *Store) AssistantStartsOfLease(ctx context.Context, leaseID string) (int64, error) {
 	if !workleasev1.ValidIDs(leaseID) {

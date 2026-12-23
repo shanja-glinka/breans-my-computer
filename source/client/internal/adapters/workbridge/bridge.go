@@ -47,12 +47,12 @@ type Bridge struct {
 	limits    ServiceLimitsSink
 	attempts  CreationAttempts
 	holdLimit time.Duration
-	// commandWaitOff and runsWaitOff latch the held waits off once Core refused them (IMPL-083 Ф2, design D4): the poll and the
+	// commandWaitOff and runsWaitOff latch the held waits off once Core refused them (IMPL-083 phase 2, design D4): the poll and the
 	// wait go on without holding until the process restarts.
 	commandWaitOff atomic.Bool
 	runsWaitOff    atomic.Bool
 	// typedWork asks the command poll for typed Work deliveries and checks each answer; WithTypedWork sets it when the local
-	// assistant lane takes typed commands, and only at construction (IMPL-083 Ф4).
+	// assistant lane takes typed commands, and only at construction (IMPL-083 phase 4).
 	typedWork bool
 }
 
@@ -145,7 +145,7 @@ func (b *Bridge) Register(ctx context.Context, w work.Work) error {
 }
 
 // BridgeGrant registers w again negotiating route grants and returns the Bridge grant Core answered for the Work's current route
-// (IMPL-083 Ф4 L1). found is false when Core holds no route of the Work and declined the grant; the registration itself stands as a
+// (IMPL-083 phase 4 L1). found is false when Core holds no route of the Work and declined the grant; the registration itself stands as a
 // plain one. The grant is checked for its shape and Work here; Core checks its signature and route when a run presents it.
 func (b *Bridge) BridgeGrant(ctx context.Context, w work.Work) (workleasev1.RouteGrant, bool, error) {
 	resp, err := b.register(ctx, w, false, workleasev1.RouteGrantVersion)
@@ -305,7 +305,7 @@ func (b *Bridge) Start(ctx context.Context, req work.Outgoing) (workstate.Execut
 		}
 	}
 	if workleasev1.RoutedExecutionID(req.ExecutionRequestID) {
-		// A run key of a routed Work presents the Bridge grant that holds it (IMPL-083 Ф4 L1); without one the run waits, it is never
+		// A run key of a routed Work presents the Bridge grant that holds it (IMPL-083 phase 4 L1); without one the run waits, it is never
 		// sent as an unrouted run.
 		routes, ok := b.states.(workstate.BridgeRoutes)
 		if !ok {

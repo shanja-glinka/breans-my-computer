@@ -21,10 +21,10 @@ type WorkCoreState struct {
 	// answering is not live; the announcement is taken back by the next registration.
 	Live bool
 	// Files is set while the core that is live names work_files_v1 among its features: it takes the files of a message and keeps their
-	// state in its journal. The host announces workfilesv1.CapabilityWorkFilesV1 only with it (IMPL-071 П7, stage 4).
+	// state in its journal. The host announces workfilesv1.CapabilityWorkFilesV1 only with it (IMPL-071 P7, stage 4).
 	Files bool
 	// Reply is set while the core that is live names work_reply_v1 among its features: it takes the reply block of a message. The host
-	// announces workbridgev1.CapabilityWorkReplyV1 only with it (IMPL-071 П8).
+	// announces workbridgev1.CapabilityWorkReplyV1 only with it (IMPL-071 P8).
 	Reply bool
 	// DueDuty is set while the verified live core reports support for scheduled duties.
 	DueDuty bool
@@ -98,11 +98,11 @@ func (w *Worker) withWorkCore(features []string) []string {
 		// The stages of the pool (IMPL-071, D-138): the live work core takes a task over and reads the stage marks and afterItems, so
 		// the marker goes exactly while the core is live, as the tools of the roles do.
 		out = append(out, workbridgev1.CapabilityWorkStagesV2)
-		// The box (IMPL-071 step П4): the live work core serves a choose request that asks for one with the git program of this
+		// The box (IMPL-071 step P4): the live work core serves a choose request that asks for one with the git program of this
 		// computer, so the marker goes exactly while the core is live, as the folder exchange does. A computer without git still
 		// announces it and refuses the request as box_failed.
 		out = append(out, workbridgev1.CapabilityWorkBoxV1)
-		// The note of a work (IMPL-071 З7): the live work core writes it into the folder of the work, lists the notes of a folder and continues
+		// The note of a work (IMPL-071 Z7): the live work core writes it into the folder of the work, lists the notes of a folder and continues
 		// one, so the marker goes exactly while the core is live, as the folder exchange does.
 		out = append(out, workbridgev1.CapabilityWorkNoteV1)
 		// The resource of a work (IMPL-071, D-143): the live core takes the copy away, makes it again, gates the folder and reserves it for a
@@ -143,7 +143,7 @@ func (w *Worker) withWorkCore(features []string) []string {
 		if st.SourceSheet {
 			out = append(out, workbridgev1.CapabilityWorkSourceSheetV1)
 		}
-		// The files of a Work (IMPL-071 П7): this computer keeps their bytes in its own store and moves them to Core over the
+		// The files of a Work (IMPL-071 P7): this computer keeps their bytes in its own store and moves them to Core over the
 		// stream routes, and the live core takes the files of a message into its journal, so the marker goes only while the core is live,
 		// names the feature and the store is open.
 		if w.cfg.WorkFiles != nil && st.Files {
@@ -153,13 +153,13 @@ func (w *Worker) withWorkCore(features []string) []string {
 				out = append(out, workbridgev1.CapabilityWorkImageGenerationV1)
 			}
 		}
-		// The reply block of a message (IMPL-071 П8, D-145): the live core takes it with the message and shows it to the agent, so the
+		// The reply block of a message (IMPL-071 P8, D-145): the live core takes it with the message and shows it to the agent, so the
 		// marker goes only while the core is live and names the feature.
 		if st.Reply {
 			out = append(out, workbridgev1.CapabilityWorkReplyV1)
 		}
 	}
-	// The terminal of a work (IMPL-071 З5) is the owner's own shell: it needs tmux and the probe, no CLI, so the marker is the computer's
+	// The terminal of a work (IMPL-071 Z5) is the owner's own shell: it needs tmux and the probe, no CLI, so the marker is the computer's
 	// own and goes with every executor it announces, while the last probe passed.
 	if w.shellEarned() {
 		out = append(out, workbridgev1.CapabilityWorkShellV1)

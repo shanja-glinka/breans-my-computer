@@ -25,7 +25,7 @@ func (b *LocalWorkLedger) leaseOf(request workleasev1.StartRequest) (workleasev1
 	return l.Lease, err
 }
 
-// Authority completes the envelope of a local start with the authority its verified lease proves (IMPL-083 Ф4 §4.1: the
+// Authority completes the envelope of a local start with the authority its verified lease proves (IMPL-083 phase 4 §4.1: the
 // signed lease stands for the per-attempt MSA-A01 of the Bridge path). Every field comes from the lease, the offer the
 // ledger accepted against it, or the host's own login; a start whose lease no longer admits it, or whose login is not the
 // lease's, is refused. The route is the owner's own computer through the provider login the lease names.

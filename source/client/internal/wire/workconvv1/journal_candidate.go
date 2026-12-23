@@ -11,7 +11,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
 )
 
-// JournalCandidateKind is the kind of the Workcore journal event that carries one assistant candidate to Core (IMPL-083 Ф4 P1). Core
+// JournalCandidateKind is the kind of the Workcore journal event that carries one assistant candidate to Core (IMPL-083 phase 4 P1). Core
 // stages the candidate in the transaction that stores the event, and answers its receipt in the push.
 const JournalCandidateKind = "assistant_publication"
 

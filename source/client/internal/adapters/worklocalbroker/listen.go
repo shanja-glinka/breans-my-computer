@@ -21,7 +21,7 @@ const (
 	probeTimeout       = time.Second
 )
 
-// Listen opens the local socket in dir for the Host (IMPL-083 Ф4 §4.2). A missing dir is created with mode 0700;
+// Listen opens the local socket in dir for the Host (IMPL-083 phase 4 §4.2). A missing dir is created with mode 0700;
 // an existing one must be a directory of this uid with mode exactly 0700. A stale socket of a process that is gone
 // is removed. A live socket is refused with ErrSocketInUse, and a path that holds a file that is not a socket is
 // refused with ErrNotSocket and kept. The socket is restricted to 0600. Listen returns the listener and the socket

@@ -219,7 +219,7 @@ func PreviewKind(mimeType, fileName string) string {
 }
 
 // Reaction is the aggregate of one emoji on one message for a viewer. Agents names the agents of the conversation among its holders
-// (D-188 п. 6); people stay a count.
+// (D-188 item 6); people stay a count.
 type Reaction struct {
 	Emoji  string
 	Count  int

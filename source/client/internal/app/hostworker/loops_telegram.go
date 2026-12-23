@@ -421,7 +421,7 @@ func (l *AssistantLoops) telegramCall(ctx context.Context, req loopv1.ActRequest
 	return ports.ToolResult{Success: true, Text: telegramSentAnswer(call.Tool, call.Arguments, text, run.peer)}
 }
 
-// telegramRunScope is what bounds the Telegram calls of a run of a Telegram dialog (D-194 п. 2); the zero value bounds nothing.
+// telegramRunScope is what bounds the Telegram calls of a run of a Telegram dialog (D-194 item 2); the zero value bounds nothing.
 type telegramRunScope struct {
 	peer       string
 	account    int64

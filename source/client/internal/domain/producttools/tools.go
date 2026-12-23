@@ -26,13 +26,13 @@ const (
 	MaxCalls               = 64
 	MaxResultBytes   int64 = 8 << 20
 	// MaxMemoryCallBytes bounds the raw operation list of one [OpRecordMemory] call: eight operations of at most 400 bytes of
-	// text each with their framing (D-157 п. 1), after the JSON encoding of every hop, which may spell a character of the text as a
+	// text each with their framing (D-157 item 1), after the JSON encoding of every hop, which may spell a character of the text as a
 	// six-byte escape (\u003c), so every list the memory accepts passes.
 	MaxMemoryCallBytes = 24 << 10
 )
 
 // OpRecordMemory is the one writing operation of the catalog: the main session of a personal conversation records, changes or
-// deletes entries of the conversation memory (D-163 п. 1). The origin applies it with the same owner and the same checks as the
+// deletes entries of the conversation memory (D-163 item 1). The origin applies it with the same owner and the same checks as the
 // memory of a chat result (D-157), once per CallID; every other operation only reads. A funded chat turn's read path refuses it.
 const OpRecordMemory = "record_memory"
 

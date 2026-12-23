@@ -141,7 +141,7 @@ type TaskGate interface {
 	CheckTask(ctx context.Context, taskID string) (allowed bool, reason string, err error)
 }
 
-// TaskStartMarker tells Messenger that the host really started a task's turn (D-166 п. 3): the first receipt of the CLI's own
+// TaskStartMarker tells Messenger that the host really started a task's turn (D-166 item 3): the first receipt of the CLI's own
 // work for the current attempt. The mark goes through the outbox ([TopicMessengerTaskStarted]), so a failure is retried and
 // never blocks the turn. It is optional on a [TaskResultSink]; idempotent on Messenger's side.
 type TaskStartMarker interface {

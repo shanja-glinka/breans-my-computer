@@ -6,6 +6,9 @@ cmd/hostworker/claude_launcher.go
 cmd/hostworker/cli.go
 cmd/hostworker/cli_fallback.go
 cmd/hostworker/desktop.go
+cmd/hostworker/digest_cache.go
+cmd/hostworker/digest_cache_linux.go
+cmd/hostworker/digest_cache_other.go
 cmd/hostworker/groups.go
 cmd/hostworker/instrumental.go
 cmd/hostworker/isolation.go

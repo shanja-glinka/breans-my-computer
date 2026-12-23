@@ -19,7 +19,7 @@ type WorkFileCore interface {
 	SettleFile(ctx context.Context, workID, commandID, fileID string, delivered bool, reason string) error
 }
 
-// WorkFileInbox brings the files of the messages of the works of this computer into its file store (IMPL-071 П7, stage 4). The state of
+// WorkFileInbox brings the files of the messages of the works of this computer into its file store (IMPL-071 P7, stage 4). The state of
 // a file lives in the journal of the work core and the bytes in the store of this process, which only this process may open, so the
 // process that holds the store is the one that drives the transfer: it asks the work core which files are pending, fetches each over
 // the host route of Core, tells Core and then the work core. Nothing is kept in memory between passes: a pass that was cut (a restart,

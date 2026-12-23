@@ -100,7 +100,7 @@ type ProgramStatus struct {
 	// Desktop carries the managed tool and actual capability checks independently of CLI readiness.
 	Desktop *personalv1.DesktopState `json:"desktop,omitempty"`
 	CLI     []wire.CLICopyStatus     `json:"cli,omitempty"`
-	// Providers are the reasons the host gives for executors it does not announce (IMPL-077 Г11); an Orchestrator that
+	// Providers are the reasons the host gives for executors it does not announce (IMPL-077 G11); an Orchestrator that
 	// predates the field ignores it.
 	// It is raw on purpose: a receiver decodes it apart ([wire.DecodeProviderIssues]) and drops it alone when its form is
 	// wrong, so a bad value never costs the registration or the poll the rest of its report.
@@ -118,16 +118,16 @@ type ProgramStatus struct {
 type PollRequest struct {
 	wire.Header
 	Program *ProgramStatus `json:"program,omitempty"`
-	// TurnUnits is the listing of the live turn units of the root launcher (IMPL-060, IMPL-084 Ф4-O6). A host sends it only after it has the
+	// TurnUnits is the listing of the live turn units of the root launcher (IMPL-060, IMPL-084 phase 4-O6). A host sends it only after it has the
 	// listEpoch of a poll answer; it is omitted when the listing failed or the turns do not run through the launcher.
 	TurnUnits *TurnListing `json:"turnUnits,omitempty"`
-	// HostGeneration is the registration generation the sending process holds (IMPL-083 Ф5 FIN-ORCH-05). A host that runs Discussion
+	// HostGeneration is the registration generation the sending process holds (IMPL-083 phase 5 FIN-ORCH-05). A host that runs Discussion
 	// turns sends it with every poll, so that the Orchestrator hands a Discussion turn and settles attempts only for the process the row
 	// of the host names now, not for an older process of the same host. Omitted by a host that predates the field.
 	HostGeneration int64 `json:"hostGeneration,omitempty"`
 }
 
-// TurnListing is the listing of the live turn units that a poll carries (IMPL-084 Ф4-O6). Epoch is the listEpoch of the poll answer that the
+// TurnListing is the listing of the live turn units that a poll carries (IMPL-084 phase 4-O6). Epoch is the listEpoch of the poll answer that the
 // listing started after; Live counts the turn units the launcher still runs, and Units names them as threads-turn-<turn>. An Orchestrator that
 // predates the field ignores it.
 type TurnListing struct {
@@ -165,7 +165,7 @@ func CommandUpdatePath(id string) string { return fmt.Sprintf(CommandUpdatePathF
 
 // Command is one control command delivered to a host.
 type Command struct {
-	// Trace is the W3C traceparent of the request the command serves (IMPL-083 Ф0); empty when none. The host carries it into
+	// Trace is the W3C traceparent of the request the command serves (IMPL-083 phase 0); empty when none. The host carries it into
 	// its own context; the server never takes a host's echo of it as a parent.
 	Trace       string          `json:"trace,omitempty"`
 	RequestedBy string          `json:"requestedBy"`
@@ -180,7 +180,7 @@ type Command struct {
 // CommandsResponse lists the commands claimed by one poll.
 type CommandsResponse struct {
 	wire.Header
-	// ListEpoch is the database time at which the Orchestrator built this answer (IMPL-084 Ф4-O6); the host lists its turn units after it.
+	// ListEpoch is the database time at which the Orchestrator built this answer (IMPL-084 phase 4-O6); the host lists its turn units after it.
 	ListEpoch *time.Time `json:"listEpoch,omitempty"`
 	Commands  []Command  `json:"commands"`
 }
@@ -258,11 +258,11 @@ type Limits struct {
 // spawn the host verifies the fence, the permit digest and the pinned CLI
 // binary digest; otherwise it sends a no_send receipt.
 type DispatchEnvelope struct {
-	// ListEpoch is the database time at which the Orchestrator built this answer (IMPL-084 Ф4-O6); the host lists its turn units after it.
+	// ListEpoch is the database time at which the Orchestrator built this answer (IMPL-084 phase 4-O6); the host lists its turn units after it.
 	ListEpoch *time.Time `json:"listEpoch,omitempty"`
 	// WorkTurnRef identifies a Work turn for telemetry. Older jobs can omit it.
 	WorkTurnRef *workbridgev1.TurnRef `json:"workTurnRef,omitempty"`
-	// Trace is the W3C traceparent of the turn (IMPL-083 Ф0); empty when none.
+	// Trace is the W3C traceparent of the turn (IMPL-083 phase 0); empty when none.
 	Trace string `json:"trace,omitempty"`
 	wire.Header
 	Authority     *wire.ProviderAuthority `json:"providerAuthority,omitempty"`
@@ -308,7 +308,7 @@ type DispatchEnvelope struct {
 	// ContinueRequested is set when the origin asked to continue a native
 	// session; with Mode start the host reports continuation "reconstructed".
 	ContinueRequested bool `json:"continueRequested,omitempty"`
-	// Discussion is the fenced handout of a Discussion attempt on the shared loop (IMPL-083 Ф5); absent for every other attempt, so a host
+	// Discussion is the fenced handout of a Discussion attempt on the shared loop (IMPL-083 phase 5); absent for every other attempt, so a host
 	// that predates it ignores the member.
 	Discussion *DiscussionHandout `json:"discussion,omitempty"`
 }
@@ -334,7 +334,7 @@ type CandidateGrant struct {
 type FenceRequest struct {
 	wire.Header
 	Fence int64 `json:"fence"`
-	// Trace is the W3C traceparent of the call (IMPL-084 Ф4-F20); the Orchestrator continues the request span from it. Absent when none is known.
+	// Trace is the W3C traceparent of the call (IMPL-084 phase 4-F20); the Orchestrator continues the request span from it. Absent when none is known.
 	Trace string `json:"trace,omitempty"`
 }
 

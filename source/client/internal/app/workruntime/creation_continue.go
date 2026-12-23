@@ -20,7 +20,7 @@ type continuationNote struct {
 	sourceID, title, text, ref, commit string
 }
 
-// WithContinuations lets the scenario build a work that continues the note of an earlier one (IMPL-071 З7): book reads the note in the folder
+// WithContinuations lets the scenario build a work that continues the note of an earlier one (IMPL-071 Z7): book reads the note in the folder
 // the owner chose for the new work, folders names that folder and clock stamps the attaching. Without it an attempt that carries a continuation
 // is failed as continuation_note_unavailable; a computer without the capability is never handed one. It returns the receiver.
 func (uc *ProcessCreation) WithContinuations(book workstate.NoteBook, folders FolderReader, clock ports.Clock) *ProcessCreation {

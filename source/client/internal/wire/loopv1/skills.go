@@ -8,7 +8,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/skillcatalogv1"
 )
 
-// The skill tools of the owner's personal assistant (IMPL-085, D-195 п. 9). They cross [ReadPath] like the text reads, with their
+// The skill tools of the owner's personal assistant (IMPL-085, D-195 item 9). They cross [ReadPath] like the text reads, with their
 // selection in [ReadRequest.Skill]; the agent calls them only when it decides a skill is needed.
 const (
 	// ToolSkillsSearch finds the best skills for a task in the catalog: the Breans library, the owner's own skills, the community
@@ -47,7 +47,7 @@ const SkillDataMIME = "text/x-breans-skill+json"
 func IsSkillTool(name string) bool { return name == ToolSkillsSearch || name == ToolSkillRead }
 
 // SkillToolProfile reports whether a catalogue may carry the skill tools: the personal profiles of the owner's conversation with one
-// of their agents, with or without a role, in an ordinary turn and in an assignment run. A group turn never has them (D-195 п. 14).
+// of their agents, with or without a role, in an ordinary turn and in an assignment run. A group turn never has them (D-195 item 14).
 func SkillToolProfile(profile string) bool {
 	switch profile {
 	case ToolProfileText, ToolProfileComputer, ToolProfileAssignmentText, ToolProfileAssignmentComputer:

@@ -30,11 +30,11 @@ const (
 	CapabilityWorkFolderUIV1 = "work_folder_ui_v1"
 	// CapabilityWorkFolderDialogV1 is announced by a computer that can also open the system folder dialog of its desktop.
 	CapabilityWorkFolderDialogV1 = "work_folder_dialog_v1"
-	// CapabilityWorkBoxV1 is announced by a computer that can work in a box (IMPL-071 step П4): on a choose request with Box it makes a
+	// CapabilityWorkBoxV1 is announced by a computer that can work in a box (IMPL-071 step P4): on a choose request with Box it makes a
 	// git worktree of the chosen repository on a new branch and binds the work to it. A computer without it gets no such request.
 	CapabilityWorkBoxV1 = "work_box_v1"
 	// CapabilityWorkNoteV1 is announced by a computer whose work core keeps the note of every work in its folder and can continue a note
-	// (IMPL-071 step З7): it lists the notes of a folder in the answer to a listing, starts a box from the branch of a note and builds a work that
+	// (IMPL-071 step Z7): it lists the notes of a folder in the answer to a listing, starts a box from the branch of a note and builds a work that
 	// carries a note. A computer without it gets no field "continue from" and the interface does not offer it.
 	CapabilityWorkNoteV1 = "work_note_v1"
 
@@ -78,7 +78,7 @@ const (
 	// off only by the answer of Core to work:exchange-audience (ExchangeAudiencePath), which reads the members of its conversation now (D-148 item 9).
 	CapabilityWorkExchangeCoreV1 = "work_exchange_v1"
 	// CapabilityWorkShellV1 is announced by a computer whose probe of the read-only terminal of a work passed on the binary of its
-	// Codex CLI (IMPL-071 step З5): tmux, `codex sandbox` and an interactive bash refused every write, the network and the secrets
+	// Codex CLI (IMPL-071 step Z5): tmux, `codex sandbox` and an interactive bash refused every write, the network and the secrets
 	// of the program, and kept job control. A computer without it gets no work_shell_start command.
 	CapabilityWorkShellV1 = "work_shell_v1"
 )
@@ -166,7 +166,7 @@ const (
 // FolderRequest is one question of the owner's site to the computer of a work. Which fields a kind uses is in the
 // constants of the kinds; the other fields are empty. Mode is read or write and may be empty for choose and dialog, which
 // then take write. Box asks, with the kind choose only, for a work in a box: a git worktree of the chosen repository on its own
-// branch instead of the folder itself (IMPL-071 step П4).
+// branch instead of the folder itself (IMPL-071 step P4).
 type FolderRequest struct {
 	ID     string `json:"id"`
 	WorkID string `json:"workId"`

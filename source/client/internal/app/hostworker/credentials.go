@@ -23,7 +23,7 @@ type PrincipalHome struct {
 	OwnLogin bool
 }
 
-// Credentials is the host-side credential manager (SM-A11/A12, D-92 п. 9):
+// Credentials is the host-side credential manager (SM-A11/A12, D-92 item 9):
 // the version of each principal's active login, the candidate logins with their
 // sessions, and the atomic activation of a candidate into the principal's login
 // folder. It never returns credential material.

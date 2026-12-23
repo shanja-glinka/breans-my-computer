@@ -16,7 +16,7 @@ var (
 )
 
 // checkPeer refuses a connection whose peer uid is not own. The peer read is injected, so the decision is tested
-// without a socket (IMPL-083 Ф4 §4.2: peer UID).
+// without a socket (IMPL-083 phase 4 §4.2: peer UID).
 func checkPeer(own uint32, peer func() (uint32, error)) error {
 	uid, err := peer()
 	if err != nil {

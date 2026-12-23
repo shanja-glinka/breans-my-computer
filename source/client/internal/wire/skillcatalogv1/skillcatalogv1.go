@@ -1,4 +1,4 @@
-// Package skillcatalogv1 is the machine contract of the catalog an assistant searches for skills (IMPL-085, D-195 п. 8–13): Messenger
+// Package skillcatalogv1 is the machine contract of the catalog an assistant searches for skills (IMPL-085, D-195 item 8–13): Messenger
 // asks Core to search and read for a turn and for the sections a session starts with; a computer reports the index of its own skills
 // to Orchestrator, which relays it to Core for the computer's owner. No route carries the text or the path of a skill of a computer.
 package skillcatalogv1
@@ -142,7 +142,7 @@ type Entry struct {
 	Verified    bool   `json:"verified,omitempty"`
 }
 
-// Command is one structured command of a skill of Breans, with its exact command line (D-137 п. 4).
+// Command is one structured command of a skill of Breans, with its exact command line (D-137 item 4).
 type Command struct {
 	Name         string   `json:"name"`
 	Purpose      string   `json:"purpose,omitempty"`

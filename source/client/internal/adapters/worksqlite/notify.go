@@ -11,7 +11,7 @@ const (
 	deliveryChange
 )
 
-// Changes returns a channel that receives a value after a commit that wrote the journal or the outbox of a work (IMPL-083 Ф2,
+// Changes returns a channel that receives a value after a commit that wrote the journal or the outbox of a work (IMPL-083 phase 2,
 // design D9). The push, the delivery and the scheduling wait on it beside their tickers, so a command applied locally reaches
 // the executor at once. Each call returns a new channel with room for one value: a consumer calls it once, and a burst of
 // commits wakes it once.

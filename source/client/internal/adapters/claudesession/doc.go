@@ -1,4 +1,4 @@
-// Package claudesession is the host's client of a live Claude Code session (IMPL-083, Ф1b). One "claude -p" process with
+// Package claudesession is the host's client of a live Claude Code session (IMPL-083, phase 1b). One "claude -p" process with
 // stream-json input and output serves one thread, so the launcher starts no process itself: [Launcher.Launch] opens the
 // server, which holds the threads and a loopback MCP listener for their dynamic tools, and every StartThread or ResumeThread
 // starts the process of its thread. The package implements [ports.AgentServerLauncher] and [ports.AgentServer] on top of

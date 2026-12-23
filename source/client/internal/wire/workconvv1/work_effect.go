@@ -98,7 +98,7 @@ func (r EffectBinding) Validate() error {
 	return nil
 }
 
-// EffectProvenance carries Work's proof into the existing Ф1c effect ledger.
+// EffectProvenance carries Work's proof into the existing phase 1c effect ledger.
 type EffectProvenance struct {
 	WorkEffectBasisID string `json:"workEffectBasisId"`
 	HelperID          string `json:"helperId"`

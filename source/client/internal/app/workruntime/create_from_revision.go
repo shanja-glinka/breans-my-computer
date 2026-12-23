@@ -39,7 +39,7 @@ type CreationPlan struct {
 	Workspace             string
 	WorkspaceMode         string
 	RequiredWorkspaceMode string
-	// NoService is true when the creation froze the switch "Cooperation" off (IMPL-067 10G-S, В3): the work is built with the
+	// NoService is true when the creation froze the switch "Cooperation" off (IMPL-067 10G-S, V3): the work is built with the
 	// team alone, whatever service participants the assembly answer lists.
 	NoService bool
 }

@@ -11,7 +11,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
 )
 
-// AssistantRoute takes an accepted owner message of a managed Work to the local representative turn (IMPL-083 Ф4). The
+// AssistantRoute takes an accepted owner message of a managed Work to the local representative turn (IMPL-083 phase 4). The
 // same input comes back on a redelivery of its command, so the route must answer the same input the same way.
 type AssistantRoute interface {
 	// EnsureScope records the local grant of a scope the journal does not know yet, before the intake takes its first input.

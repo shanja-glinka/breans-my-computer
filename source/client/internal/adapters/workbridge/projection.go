@@ -55,7 +55,7 @@ func (b *Bridge) PushEvents(ctx context.Context, workID string, events []worksta
 // PollCommands leases up to limit site commands of the works bound to this host. The limit must be between 1 and
 // workbridgev1.MaxCommandsPerPoll.
 //
-// While the command wait is on (IMPL-083 Ф2), Core holds the request until a command is ready or workbridgev1.MaxWaitMS passes. A
+// While the command wait is on (IMPL-083 phase 2), Core holds the request until a command is ready or workbridgev1.MaxWaitMS passes. A
 // refusal of such a request by a Core that does not know the wait turns the wait off until the process restarts, and the same
 // poll is asked again at once without it (design D4).
 func (b *Bridge) PollCommands(ctx context.Context, limit int) ([]workstate.SiteCommand, error) {

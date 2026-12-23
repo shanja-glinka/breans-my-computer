@@ -21,7 +21,7 @@ var loginInFlight = make(chan struct{}, 1) //nolint:gochecknoglobals // the one 
 // loginCheckTimeout bounds the file read of one sign-in check; a slower folder is unchecked, not «no sign-in».
 const loginCheckTimeout = time.Second
 
-// LoginState implements [ports.LoginChecker] without starting the CLI or calling a model (IMPL-077 Г11, D-165 п. 2): a
+// LoginState implements [ports.LoginChecker] without starting the CLI or calling a model (IMPL-077 G11, D-165 item 2): a
 // token in the environment is a sign-in; otherwise the credentials file in CLAUDE_CONFIG_DIR (or ~/.claude). On macOS the
 // CLI keeps its sign-in in the Keychain, which is never read: a missing file is unchecked there, not «no sign-in». An
 // unreadable folder or a read that does not finish in time is unchecked too. A platform host checks nothing.

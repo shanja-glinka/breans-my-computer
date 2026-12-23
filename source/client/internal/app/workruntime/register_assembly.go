@@ -45,7 +45,7 @@ type RegisterAssemblyRequest struct {
 	MaxParallel         int
 	MaxAttempts         int
 	// NoService leaves the service participants of the assembly answer out of the composition of a FIRST registration (IMPL-067
-	// 10G-S, В3): the creation of the work froze the switch "Cooperation" off. A work that is registered already keeps the
+	// 10G-S, V3): the creation of the work froze the switch "Cooperation" off. A work that is registered already keeps the
 	// service participants it holds, whatever this says.
 	NoService bool
 }

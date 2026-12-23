@@ -26,7 +26,7 @@ const (
 	ReadPath = wire.MachinePathPrefix + "work:messages:read"
 	// JournalLane identifies publication intents from the captured Work journal.
 	JournalLane = "journal"
-	// CandidateLane identifies original Ф4 candidate sequence positions.
+	// CandidateLane identifies original phase 4 candidate sequence positions.
 	CandidateLane = "candidate"
 	// JournalEpoch is the only journal epoch a Work publication has: the capture issues positions of epoch 1 and nothing rotates the
 	// epoch (IMPL-083 cleanup 7.12). A batch of another epoch is refused by the wire before any write, so it can never move Messenger's
@@ -41,7 +41,7 @@ const (
 
 // WorkScope is the permanent identity of a Work publication: the owner, the Work, its container and its conversation (IMPL-083 cleanup
 // 7.12). It carries no route: rotating or rebinding the Work route never changes it, so a batch, an acknowledgement and a read stay
-// valid across a route change. The route belongs to the original Ф4 candidate alone (its own PublicationScope) and to the batch header
+// valid across a route change. The route belongs to the original phase 4 candidate alone (its own PublicationScope) and to the batch header
 // of the candidate lane (ApplyBody.RouteEpoch and Binding).
 type WorkScope struct {
 	OwnerID        string `json:"ownerId"`
@@ -61,7 +61,7 @@ func (s WorkScope) covers(p PublicationScope) bool {
 	return p.WorkID == s.WorkID && p.ContainerID == s.ContainerID && p.ConversationID == s.ConversationID
 }
 
-// ApplyEntry preserves the stable identity of one Work text or one original Ф4 candidate.
+// ApplyEntry preserves the stable identity of one Work text or one original phase 4 candidate.
 type ApplyEntry struct {
 	Seq       int64                   `json:"seq"`
 	Source    workbridgev1.JournalRef `json:"source"`
@@ -74,7 +74,7 @@ type ApplyEntry struct {
 	Reply *Reply `json:"reply,omitempty"`
 }
 
-// Notice supplements the original Ф4 candidate with the exact notice CAS basis.
+// Notice supplements the original phase 4 candidate with the exact notice CAS basis.
 type Notice struct {
 	NoticeID            string `json:"noticeId"`
 	AssignmentID        string `json:"assignmentId"`
@@ -105,7 +105,7 @@ type ApplyBody struct {
 	// Binding is the grant of the current local route, absent on a Bridge route or without a local one. It is set for the candidate lane
 	// only and, when present, is of the batch's Work and of RouteEpoch.
 	Binding *PublicationGrant `json:"binding,omitempty"`
-	// LeaseUntil is the end of the Core lease the batch is sent under, on Core's clock (IMPL-083 Ф5 R2-CORE-01). Messenger refuses a batch
+	// LeaseUntil is the end of the Core lease the batch is sent under, on Core's clock (IMPL-083 phase 5 R2-CORE-01). Messenger refuses a batch
 	// whose end is not after its own clock, and a batch that names none. A send stamps it on a copy of the sealed batch: the digest does not
 	// cover it, so a batch sealed under an earlier lease is sent again as it was sealed, and its receipt still answers an exact repeat.
 	LeaseUntil *time.Time `json:"leaseUntil,omitempty"`
@@ -355,7 +355,7 @@ type ApplyAck struct {
 	Status       string         `json:"status"`
 	WantFrom     int64          `json:"wantFrom,omitempty"`
 	Outcomes     []ApplyOutcome `json:"outcomes,omitempty"`
-	// Proof is Messenger's receipt proof over [ApplyAck.SigningBytes] with the Core↔Messenger pair key (IMPL-083 Ф5 §4, W06):
+	// Proof is Messenger's receipt proof over [ApplyAck.SigningBytes] with the Core↔Messenger pair key (IMPL-083 phase 5 §4, W06):
 	// Core accepts no acknowledgement whose proof does not verify.
 	Proof string `json:"proof,omitempty"`
 }
@@ -431,7 +431,7 @@ func (o ApplyOutcome) validFor(s WorkScope, lane string) bool {
 }
 
 // Matches reports whether a recorded ACK covers the exact batch and immutable outcomes. A staged candidate of a candidate batch must name
-// this batch's range and the digest of its candidates (IMPL-083 Ф5 M19): a StageAck of another range or digest is not this batch's receipt.
+// this batch's range and the digest of its candidates (IMPL-083 phase 5 M19): a StageAck of another range or digest is not this batch's receipt.
 func (a ApplyAck) Matches(r Apply) bool {
 	if a.Validate() != nil || r.Validate() != nil || a.Status != Recorded ||
 		a.Scope != r.Scope || a.Lane != r.Lane || a.JournalEpoch != r.JournalEpoch ||

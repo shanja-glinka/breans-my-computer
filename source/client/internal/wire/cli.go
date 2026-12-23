@@ -27,7 +27,7 @@ func DecodeProviderIssues(raw json.RawMessage) (issues []ProviderIssue, ok bool)
 	return issues, true
 }
 
-// ProviderIssue is why a personal host does not announce one executor of its set (IMPL-077 Г11): a word of the closed list
+// ProviderIssue is why a personal host does not announce one executor of its set (IMPL-077 G11): a word of the closed list
 // of clisupport, never a path or a command output. Semantic validation belongs to the receiving use case.
 type ProviderIssue struct {
 	// Executor identifies the provider CLI.

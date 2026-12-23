@@ -55,7 +55,7 @@ func newCreationLoop(client workbridge.Poster, cfg config.WorkCoreConfig, interv
 		return nil, err
 	}
 	create := workruntime.NewCreateFromRevision(asm, assemblies, store, check)
-	// The note an earlier work left in the folder (IMPL-071 З7) is read with the git program of this computer, and attached to the new work.
+	// The note an earlier work left in the folder (IMPL-071 Z7) is read with the git program of this computer, and attached to the new work.
 	hostClock := clock.NewSystem()
 	book := worknote.New(gitbox.New(config.GitEnvironment()), hostClock.Now)
 	proc := workruntime.NewProcessCreation(store, store, store, create, reg, host).WithContinuations(book, store, hostClock)

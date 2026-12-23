@@ -48,7 +48,7 @@ type TelegramWriteRequest struct {
 }
 
 // AuthorizeTelegramWrite admits one Telegram write of an agent only when it serves the owner's own assignment in the owner's private
-// Work (D-187 п. 2): the root of the item is an owner's task whose source is the owner's message or a scheduled owner duty, and the
+// Work (D-187 item 2): the root of the item is an owner's task whose source is the owner's message or a scheduled owner duty, and the
 // work is open to the owner's personal conversation alone. The tool must be one of the Telegram write tools, the request identifier
 // and the recipient are required for every write, and the text for the tools that send or change words. The agent alone decides the
 // recipient, the words and the time; the core keeps this boundary. It returns the journal key of the request, so a repeated request
@@ -271,7 +271,7 @@ func (uc *RoleToolCalls) TelegramAuthorize(ctx context.Context, binding workskil
 // telegramReadScope admits the Telegram tools of an attempt that serves the owner's own assignment in the owner's private Work. It records no
 // grant: the answer carries a fixed id and a random id only because the host's link requires both.
 //
-// The check reads the attempt without recording a call (IMPL-084 Ф7 R2-06): the probe runs before every Work attempt of a personal computer, and
+// The check reads the attempt without recording a call (IMPL-084 phase 7 R2-06): the probe runs before every Work attempt of a personal computer, and
 // a call of the allowance it took would leave an attempt one native call short whether or not it uses Telegram.
 func (uc *RoleToolCalls) telegramReadScope(ctx context.Context, skills workstate.SkillStore, binding workskillv1.Binding) (TelegramGrant, error) {
 	reader, ok := skills.(workstate.SkillSessionReader)

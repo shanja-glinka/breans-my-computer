@@ -1,5 +1,5 @@
 // Package workfilesv1 defines the two streaming routes that move the bytes of the files of a Work between the owner's
-// computer and Core (IMPL-071 П7, stage 3): GET reads the bytes of an inbound file the computer has to fetch and of an
+// computer and Core (IMPL-071 P7, stage 3): GET reads the bytes of an inbound file the computer has to fetch and of an
 // outbound file Core already stores, PUT uploads the bytes of an announced outbound file. The computer calls them as its own
 // host over the Orchestrator host route; the Orchestrator verifies the host, adds the authority it built from the verified
 // personal worker (owner, host, generation) and calls the Core route. The authority is carried in the query of the Core
@@ -58,7 +58,7 @@ const (
 	// QueryGeneration is the generation of the personal worker at that time.
 	QueryGeneration = "gen"
 	// QueryHostGeneration is the registration generation the sending process of the computer holds, on the computer's file call to the
-	// Orchestrator. The signature covers it; a call without it, or with an older one, is refused with the stale fence (IMPL-084 Ф4-O4 C3).
+	// Orchestrator. The signature covers it; a call without it, or with an older one, is refused with the stale fence (IMPL-084 phase 4-O4 C3).
 	QueryHostGeneration = "hostGeneration"
 )
 
@@ -140,7 +140,7 @@ const (
 	QueryReason = "reason"
 	// QueryDirection says which file the confirmation is about: absent, an inbound file the computer received; DirectionOut, an
 	// outbound file the computer cannot upload for good (only the outcome failed is possible, with its reason). A Core that does not know
-	// the parameter answers a refusal of state, which the computer reads as "not supported" (IMPL-071 П7).
+	// the parameter answers a refusal of state, which the computer reads as "not supported" (IMPL-071 P7).
 	QueryDirection = "direction"
 	// DirectionOut is the value of QueryDirection for an outbound file.
 	DirectionOut = "out"

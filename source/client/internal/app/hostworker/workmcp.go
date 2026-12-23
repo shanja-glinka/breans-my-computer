@@ -33,7 +33,7 @@ var (
 	mcpEnvPattern  = regexp.MustCompile(`^[A-Z_][A-Z0-9_]{0,63}$`)
 )
 
-// mcpFile is the host's own definition file of the MCP servers a Work role may be granted (D-113 п. 4). It lives in a directory
+// mcpFile is the host's own definition file of the MCP servers a Work role may be granted (D-113 item 4). It lives in a directory
 // the CLI cannot read; the owner writes it, a role never does.
 type mcpFile struct {
 	Servers []struct {

@@ -73,7 +73,7 @@ var (
 	// inventory digest (SM-A10 step 4).
 	ErrStaleGeneration      = errors.New("stale_registration_generation")
 	ErrRegistrationConflict = errors.New("registration_conflict")
-	// ErrHostUpdateRequired refuses to disclose work to a host whose release label is not accepted (MIN_HOST_VERSION, D-191 п. 2): the
+	// ErrHostUpdateRequired refuses to disclose work to a host whose release label is not accepted (MIN_HOST_VERSION, D-191 item 2): the
 	// host gets no turn and no command until it runs a release the Orchestrator accepts, and the refusal names this reason.
 	ErrHostUpdateRequired = errors.New("host_update_required")
 	// ErrEffortNotAllowed reports a job asking for a reasoning effort above
@@ -102,7 +102,7 @@ type Submission struct {
 	Model             string
 	Effort            string
 	SessionBindingKey string
-	// SessionEpoch is the opaque epoch of the agent session (D-92 п. 3); a
+	// SessionEpoch is the opaque epoch of the agent session (D-92 item 3); a
 	// different non-empty epoch unpins the session. Empty keeps the pin.
 	SessionEpoch          string
 	ProductReservationKey string
@@ -235,7 +235,7 @@ type Attempt struct {
 const MaxAttempts = 3
 
 // CodeLoginSwitched is the code of a proven no-send by which a personal computer hands a turn the provider refused before anything
-// happened to its next provider login (D-192 п. 13). It does not use an ordinary attempt of the job.
+// happened to its next provider login (D-192 item 13). It does not use an ordinary attempt of the job.
 const CodeLoginSwitched = "provider_login_switched"
 
 // MaxLoginSwitches bounds the login switches of one job. It equals the most provider logins one executor may hold on a computer

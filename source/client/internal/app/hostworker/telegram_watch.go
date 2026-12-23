@@ -13,7 +13,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/orchv1"
 )
 
-// TelegramWatchSink syncs the Telegram dialogs of assignments this computer watches with Orchestrator (D-194 п. 2).
+// TelegramWatchSink syncs the Telegram dialogs of assignments this computer watches with Orchestrator (D-194 item 2).
 type TelegramWatchSink interface {
 	SyncTelegramWatches(ctx context.Context, reports []orchv1.TelegramWatchReport) (orchv1.TelegramWatchList, error)
 }
@@ -33,7 +33,7 @@ const (
 )
 
 // TelegramWatcher reads the chats of the Telegram dialogs of the owner's assignments and reports the newest incoming and outgoing message
-// ids to the server, which wakes the agent for an unanswered incoming message (D-194 п. 2). It starts with the computer, so after the
+// ids to the server, which wakes the agent for an unanswered incoming message (D-194 item 2). It starts with the computer, so after the
 // computer was off the first read catches up at once. It sends no word of the chats; a chat of another account is not read.
 type TelegramWatcher struct {
 	client   ports.TelegramClient
@@ -147,7 +147,7 @@ func (w *TelegramWatcher) listStale() bool {
 }
 
 // Holds reports whether the latest fresh list of dialogs still holds the assignment with the same chat and binding, and its time limit has not
-// passed. A run of a Telegram dialog reads its chat only while it does (D-194 п. 2): a rebinding, an ended dialog or a shortened limit closes
+// passed. A run of a Telegram dialog reads its chat only while it does (D-194 item 2): a rebinding, an ended dialog or a shortened limit closes
 // the chat to a run prepared before it within one sync.
 func (w *TelegramWatcher) Holds(assignmentID, peer string, generation int64) bool {
 	_, ok := w.Window(assignmentID, peer, generation)

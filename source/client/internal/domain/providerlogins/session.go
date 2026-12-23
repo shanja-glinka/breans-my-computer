@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Interactive sessions of the computer (IMPL-087 sessions v1, D-192 п. 13): a session chooses its login once, when its pane starts,
+// Interactive sessions of the computer (IMPL-087 sessions v1, D-192 item 13): a session chooses its login once, when its pane starts,
 // and keeps it until the pane stops. The functions here are the registry side of that choice: a trial reserved for its owner, released
 // only by that owner, and the mark of a login whose profile did not match what its probe named.
 

@@ -1,4 +1,4 @@
--- The reply context of a message of a person (IMPL-071 П8, D-145). Only two columns are added with an empty default, and a local migration is
+-- The reply context of a message of a person (IMPL-071 P8, D-145). Only two columns are added with an empty default, and a local migration is
 -- never undone: a build that predates this step refuses a database at version 26, so the host copies the database file before it
 -- applies the step (migrate.go). A message written before it has none and loads the same state.
 

@@ -39,7 +39,7 @@ var (
 	// exists; use cases turn it into a replay or a conflict.
 	ErrDuplicate = errors.New("duplicate")
 	// ErrRecipientRestricted reports an action Core's blacklist forbids
-	// (D-108 п. 6): a message or a new personal conversation to a person who
+	// (D-108 item 6): a message or a new personal conversation to a person who
 	// blocked the sender, an invitation to such a person, an agent its group
 	// owner blocked. The text names no blocker.
 	ErrRecipientRestricted = errors.New("the recipient restricted this action")

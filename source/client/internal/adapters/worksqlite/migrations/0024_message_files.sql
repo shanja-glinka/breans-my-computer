@@ -1,4 +1,4 @@
--- The files of the messages of a work (IMPL-071 П7, stage 4). Only a table is added, and a local migration is never undone: a build
+-- The files of the messages of a work (IMPL-071 P7, stage 4). Only a table is added, and a local migration is never undone: a build
 -- that predates this step refuses a database at version 24, so the host copies the database file before it applies the step
 -- (migrate.go). A work written before this step has no row here and loads the same state.
 

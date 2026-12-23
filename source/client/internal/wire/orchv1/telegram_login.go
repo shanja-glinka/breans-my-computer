@@ -6,7 +6,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 )
 
-// TelegramLoginRoute is the host route pattern that takes the QR login pushes of one computer (IMPL-084 Ф3 D6); the host route class
+// TelegramLoginRoute is the host route pattern that takes the QR login pushes of one computer (IMPL-084 phase 3 D6); the host route class
 // is the one of the host's signed channel.
 const TelegramLoginRoute = wire.MachinePathPrefix + "hosts/{host}/telegram:login"
 
@@ -22,7 +22,7 @@ func TelegramLoginHostPath(hostID string) string {
 const TelegramLoginPath = wire.MachinePathPrefix + "telegram:login"
 
 // TelegramLoginStartPath is Orchestrator's route on which Messenger asks to start the QR login of a window again on a computer of the owner
-// («Получить новый код», IMPL-084 9.12); the route class is RouteClass and only Messenger may call it.
+// («Get a new code», IMPL-084 9.12); the route class is RouteClass and only Messenger may call it.
 const TelegramLoginStartPath = wire.MachinePathPrefix + "telegram:login:start"
 
 // The refusals of a start: no computer of the owner is on the line, or the owner has no computer.

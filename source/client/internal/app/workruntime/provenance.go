@@ -9,11 +9,11 @@ import (
 )
 
 // checkProvenance compares the events of one push with the provenance stored for their positions, before the push sends
-// them (IMPL-083 Ф5 replay). A position with a stored record must carry the execution request and the source that the event
+// them (IMPL-083 phase 5 replay). A position with a stored record must carry the execution request and the source that the event
 // carries now; a difference is a local error and nothing is sent. The trace parent is stored but not compared, because the
 // push transport carries no trace header. A position with no record at or below the floor of the work was written before the
 // records existed and is pushed as before; a position above the floor without a record is a local error, and nothing is sent
-// (IMPL-083 Ф5 S01). A journal that keeps no records (a test double) has nothing to compare, so the push is not checked against it.
+// (IMPL-083 phase 5 S01). A journal that keeps no records (a test double) has nothing to compare, so the push is not checked against it.
 func (uc *PushEvents) checkProvenance(ctx context.Context, workID string, batch []workstate.JournalEvent) error {
 	records, ok := uc.journal.(workstate.ProvenanceJournal)
 	if !ok || len(batch) == 0 {

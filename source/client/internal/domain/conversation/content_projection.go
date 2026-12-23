@@ -109,7 +109,7 @@ func (p *projection) plain() string {
 // PlainText is the readable projection of the tree for lists, search,
 // notifications and «copy text» (09 §15): blocks on their own lines, list
 // items with a mark, table cells separated by " | ", code verbatim, no tags
-// and no link targets. A spoiler is [SpoilerMask] and a chart «График «title»»
+// and no link targets. A spoiler is [SpoilerMask] and a chart «Chart «title»»
 // (D-183 item 3, 09 §3.6): this text never carries what a reader has not revealed.
 func (c Content) PlainText() string {
 	p := &projection{}
@@ -119,7 +119,7 @@ func (c Content) PlainText() string {
 }
 
 // PreviewSegments is the structured preview of a list row: the text of [Content.PlainText] as runs, a spoiler as a hidden
-// run of [SpoilerMask] (never its words), a table as «Таблица N×M», a chart as «График «title»» and a callout as its words.
+// run of [SpoilerMask] (never its words), a table as «Table N×M», a chart as «Chart «title»» and a callout as its words.
 // Only the first maxRunes runes are kept (the whole text when maxRunes is not positive), ending in "…" when the rest is cut;
 // a spoiler spends the fixed six runes of its mask and is never cut in part, so a cut cannot tell how long the hidden words were.
 func (c Content) PreviewSegments(maxRunes int) []PreviewSegment {
@@ -134,7 +134,7 @@ func (c Content) PreviewSegments(maxRunes int) []PreviewSegment {
 }
 
 // PreviewPlainText is the words of [Content.PreviewSegments] without the runs: the projection a notification or a toast shows — a
-// table as «Таблица N×M», a chart as «График «title»», a spoiler as [SpoilerMask] — so a place that cannot show runs reads what
+// table as «Table N×M», a chart as «Chart «title»», a spoiler as [SpoilerMask] — so a place that cannot show runs reads what
 // the row of a list reads (09 §3.6, review IMPL-078 F19).
 func (c Content) PreviewPlainText() string {
 	p := &projection{}
@@ -288,7 +288,7 @@ func writeInline(p *projection, nodes []Node, mode projectionMode) {
 	}
 }
 
-// ChartLabel is the words that stand for a chart where it cannot be drawn: «График «title»», or «График» for a chart
+// ChartLabel is the words that stand for a chart where it cannot be drawn: «Chart «title»», or «Chart» for a chart
 // without a title. source is the JSON of the chart that the parser has checked.
 func ChartLabel(source string) string {
 	if title := ChartTitle(source); title != "" {

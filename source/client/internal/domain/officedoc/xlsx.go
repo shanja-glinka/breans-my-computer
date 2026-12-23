@@ -25,7 +25,7 @@ type Cell struct {
 	Ref string
 	// Row and Col are the place of the cell, from one.
 	Row, Col int
-	// Value is the value as the file records it: the text of a string, a number as written, ИСТИНА or ЛОЖЬ for a
+	// Value is the value as the file records it: the text of a string, a number as written, the Russian words for TRUE or FALSE for a
 	// logical value, the code of an error (#DIV/0!).
 	Value string
 	// Formula is the formula of the cell without "=", empty when it has none; a cell of a shared formula gets the text of

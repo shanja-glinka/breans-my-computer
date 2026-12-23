@@ -1,7 +1,7 @@
 package workbridgev1
 
 // WorkTextKind selects the published representation and visibility rules. The publication receipts of the Work bridge carry it, so
-// the type lives in this package; workconvv1 keeps aliases (IMPL-083 Ф4 P3).
+// the type lives in this package; workconvv1 keeps aliases (IMPL-083 phase 4 P3).
 type WorkTextKind string
 
 const (

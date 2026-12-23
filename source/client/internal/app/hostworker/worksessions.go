@@ -38,7 +38,7 @@ type WorkSessionsConfig struct {
 	// OwnLogin is set on a personal machine (owner model 4): the CLI runs
 	// with the owner's existing login — HOME and provider config come from
 	// Env unchanged — and no login folder replaces them. Shared hosts run the
-	// CLI in the principal's login folder (D-92 п. 9) and keep their session home.
+	// CLI in the principal's login folder (D-92 item 9) and keep their session home.
 	OwnLogin bool
 	// ComputerHome is the system account home, supplied only in personal mode; on the stand's fake personal host it is a
 	// folder of the host's own state (FakeComputer).
@@ -99,7 +99,7 @@ type WorkSessionsConfig struct {
 	// RouteRecoveryBackoff is the wait before the second installation of the external routes of a restored worker profile
 	// session; each later wait doubles, up to 30s (IMPL-059 B8d3). Zero means 2s.
 	RouteRecoveryBackoff time.Duration
-	// Shells runs the read-only terminal of a work (IMPL-071 З5); nil refuses the command.
+	// Shells runs the read-only terminal of a work (IMPL-071 Z5); nil refuses the command.
 	Shells *ShellSupport
 	// Logins, LoginExecutor, LoginSnapshot and LoginProfiles put the sessions of the owner's computer on its provider logins (IMPL-087
 	// sessions v1); set by [WorkSessions.UseLogins]. Nil Logins keeps every session on the program's CLI, as before.
@@ -109,7 +109,7 @@ type WorkSessionsConfig struct {
 	LoginProfiles ports.LoginProfileProber
 }
 
-// WorkSessions runs the host side of work sessions (концепт 09 §5–7): the
+// WorkSessions runs the host side of work sessions (concept 09 §5–7): the
 // start, interrupt and stop commands of the inbox and the terminal link.
 // Input is written only for an attach of the current writer generation the
 // Orchestrator announced (MT-A02); terminal bytes are never logged.
@@ -185,7 +185,7 @@ type WorkSessions struct {
 	// because their agent exited, so they come back when it runs again (both guarded by mu, IMPL-059 B8d3).
 	recovering map[string]bool
 	agentEnded map[string]bool
-	// shells are the live read-only terminals of works this computer runs, by key (guarded by mu, IMPL-071 З5).
+	// shells are the live read-only terminals of works this computer runs, by key (guarded by mu, IMPL-071 Z5).
 	shells map[string]shellState
 	// loginTurns count the typed messages on the login of their pane, by command; refusals are the recent refusals of a key's login or
 	// start; refusedNatives are the native sessions whose pane stopped for a refused login; watch follows the journals of panes on a login
@@ -257,7 +257,7 @@ func NewWorkSessions(cfg WorkSessionsConfig, log *slog.Logger) (*WorkSessions, e
 	return m, nil
 }
 
-// UseShells turns on the read-only terminal of a work (IMPL-071 З5) before Run; nil leaves it off, and the command is refused.
+// UseShells turns on the read-only terminal of a work (IMPL-071 Z5) before Run; nil leaves it off, and the command is refused.
 func (m *WorkSessions) UseShells(s *ShellSupport) { m.cfg.Shells = s }
 
 // Wake signals that the command inbox has new work (the Orchestrator's
@@ -1158,7 +1158,7 @@ func (m *WorkSessions) stopVanishedLocked(ctx context.Context, key string) {
 }
 
 // holdUnproven puts the principal of key under a recovery hold when the stop of its
-// session is not proven: the CLI may still run in the principal's folder (D-92 п. 9).
+// session is not proven: the CLI may still run in the principal's folder (D-92 item 9).
 func (m *WorkSessions) holdUnproven(ctx context.Context, key string, err error) {
 	m.mu.Lock()
 	principal := m.starts[key].principal
@@ -1186,7 +1186,7 @@ func (m *WorkSessions) holdPrincipal(ctx context.Context, principal string, err 
 func (m *WorkSessions) RetireLegacy(ctx context.Context) []string { return m.retireLegacy(ctx) }
 
 // retireLegacy stops every session that an earlier version of this worker started on a
-// credential lease (D-92 п. 9). Such a session runs on a copy of the login that no longer
+// credential lease (D-92 item 9). Such a session runs on a copy of the login that no longer
 // has an owner: it is not adopted, and the login folder is not shared with it. The stop
 // takes the usual path: the unit's cgroup is killed and the launcher proves it, and an
 // unproven stop holds the principal. The session's journal stays in its session tree, so

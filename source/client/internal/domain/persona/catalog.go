@@ -3,8 +3,8 @@ package persona
 // CatalogVersion names the wording of the catalogue below. Stored traits
 // carry the version they were written against; a new wording of an axis or
 // an anchor is a new version, never a silent edit of the old one
-// (06-COMPILER-AND-CONFLICTS.md §3 «Новые конфликты регистрируются с версией
-// словаря»).
+// (06-COMPILER-AND-CONFLICTS.md §3 «New conflicts are registered with the version
+// of the vocabulary»).
 const CatalogVersion = "1"
 
 // Levels is the number of points on every axis. Level 1 is the left pole,
@@ -35,7 +35,7 @@ const (
 
 // AxisID identifies one axis of the catalogue: P01–P12 for interpersonal
 // behaviour, way of working and reaction to difficulties, S01–S05 for the
-// manner of speech, X01–X05 for the additional personalisation (D-169 п. 3, D-187 п. 6).
+// manner of speech, X01–X05 for the additional personalisation (D-169 item 3, D-187 item 6).
 type AxisID string
 
 // GroupID identifies one of the groups the owner named for the character
@@ -44,16 +44,16 @@ type GroupID string
 
 // Groups of the catalogue in display order.
 const (
-	// GroupRelation is «отношение и общение», P01–P06.
+	// GroupRelation is «attitude and communication», P01–P06.
 	GroupRelation GroupID = "relation"
-	// GroupWork is «способ работы», P07–P10.
+	// GroupWork is «way of working», P07–P10.
 	GroupWork GroupID = "work"
-	// GroupDifficulty is «реакция на затруднения», P11–P12.
+	// GroupDifficulty is «reaction to difficulties», P11–P12.
 	GroupDifficulty GroupID = "difficulty"
-	// GroupSpeech is «речевая манера», S01–S05.
+	// GroupSpeech is «manner of speech», S01–S05.
 	GroupSpeech GroupID = "speech"
-	// GroupExtra is «дополнительно», X01–X05: the stance towards the request itself, how long a grievance lives, self-regard, the way
-	// to a goal and how much the agent does on its own (D-169 п. 3, D-187 п. 6). Its axes take no part in the temperament of D-102.
+	// GroupExtra is «additional», X01–X05: the stance towards the request itself, how long a grievance lives, self-regard, the way
+	// to a goal and how much the agent does on its own (D-169 item 3, D-187 item 6). Its axes take no part in the temperament of D-102.
 	GroupExtra GroupID = "extra"
 )
 
@@ -64,7 +64,7 @@ type Group struct {
 }
 
 // Anchor is the behaviour one level of an axis stands for: Label names the
-// point («Очень дружелюбный») and Behavior is the self-contained observable
+// point («Very friendly») and Behavior is the self-contained observable
 // description that goes into the instructions instead of the number.
 type Anchor struct {
 	Level    int
@@ -74,7 +74,7 @@ type Anchor struct {
 
 // Axis is one bipolar characteristic. LowPole and HighPole name the ends of
 // the scale as the owner listed them; Subject says what the axis is about
-// and what it is not. For P01–P12 it is the «Предмет» of 05-TRAITS.md; the
+// and what it is not. For P01–P12 it is the «Subject» of 05-TRAITS.md; the
 // speech axes S01–S05 have no such paragraph there, so their Subject is one
 // phrase summarising their anchors and 05-TRAITS.md §1 (IMPL-038). Every
 // axis has one: the character editor shows it under the axis title. Subject
@@ -120,7 +120,7 @@ func (c Catalog) Axis(id AxisID) (Axis, bool) {
 }
 
 // NewImitationCatalog returns the part of [NewCatalog] an imitation profile may describe: the axes of every group but
-// [GroupExtra]. The additional axes are set by the owner, not derived from a dialogue (D-169 п. 3), so the extraction prompt, its
+// [GroupExtra]. The additional axes are set by the owner, not derived from a dialogue (D-169 item 3), so the extraction prompt, its
 // schema, the derived traits and the pinned profile of imitation version 4 stay the 17 axes P01–S05 they were before the additional axes
 // existed. It builds a fresh value on every call.
 func NewImitationCatalog() Catalog {

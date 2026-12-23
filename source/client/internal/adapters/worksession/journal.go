@@ -18,7 +18,7 @@ import (
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 )
 
-// Journal formats: the session journal a CLI writes (концепт 09 §18). The
+// Journal formats: the session journal a CLI writes (concept 09 §18). The
 // host reads them to learn when the agent finished a turn and what it
 // answered to a message typed from the chat; it never writes them.
 const (
@@ -44,7 +44,7 @@ const FakeVersion = "fake"
 // IMPL-072-2 moves the list to the registry (clisupport, D-152) and adds
 // Claude Code 2.1.325/2.1.326 and Codex 0.168.0/0.169.0; the Claude journals
 // of these versions also carry api-request* entries that the parser skips.
-// D-172 п. 3: a version inside the supported range of the registry is read
+// D-172 item 3: a version inside the supported range of the registry is read
 // by the same parser too (it takes only the exact entry types it knows and
 // skips the rest); the evidence of a turn's runtime stays tied to the checked
 // versions, so a changed format of a newer version loses evidence, not truth.

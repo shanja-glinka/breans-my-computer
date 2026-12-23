@@ -51,7 +51,7 @@ func readAssistantScope(ctx context.Context, tx *sql.Tx, id string) (assistantSc
 }
 
 // takes reports whether an ordered input of scope belongs to the Work's current scope: the same owner, Work and container, under the
-// current route epoch or an earlier one. Core orders the inputs of a Work across its route epochs (IMPL-083 Ф4 rotation), so an input it
+// current route epoch or an earlier one. Core orders the inputs of a Work across its route epochs (IMPL-083 phase 4 rotation), so an input it
 // queued before a rotation still comes in its place after Workcore moved to the next epoch.
 func (a assistantScope) takes(scope workleasev1.WorkScope) bool {
 	return sameAssistantWork(a.body, scope) && scope.ConversationID != "" &&
@@ -62,7 +62,7 @@ func sameAssistantWork(a, b workleasev1.WorkScope) bool {
 	return a.OwnerID == b.OwnerID && a.WorkID == b.WorkID && a.ContainerID == b.ContainerID
 }
 
-// advanceAssistantScope moves the Work to the scope of a later route epoch Core opened for it (IMPL-083 Ф4 rotation). Only a later epoch
+// advanceAssistantScope moves the Work to the scope of a later route epoch Core opened for it (IMPL-083 phase 4 rotation). Only a later epoch
 // of the same owner, Work and container moves it, and only once no local attempt is open: the observations of an attempt name the scope
 // it started under, and Core opens the next epoch only after the host accounted the leases of the earlier one.
 func advanceAssistantScope(ctx context.Context, tx *sql.Tx, current assistantScope, next workleasev1.WorkScope, body []byte) error {

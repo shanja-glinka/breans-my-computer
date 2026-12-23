@@ -154,7 +154,7 @@ type Host struct {
 }
 
 // ManagedHost reports whether an administrator manages the host in the panel:
-// a main or shared worker, never an owner's personal machine (D-92 п. 7). An
+// a main or shared worker, never an owner's personal machine (D-92 item 7). An
 // unnamed kind is a main host of an older Orchestrator.
 func (h Host) ManagedHost() bool {
 	if h.Personal {

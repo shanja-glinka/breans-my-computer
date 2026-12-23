@@ -64,7 +64,7 @@ type SkillStore interface {
 }
 
 // SkillSessionReader reads the state of a Work and the metadata of one participant attempt without writing anything: a check that must not
-// consume a call of the attempt's allowance (the Telegram read scope of a Work attempt, IMPL-084 Ф7 R2-06) reads through it.
+// consume a call of the attempt's allowance (the Telegram read scope of a Work attempt, IMPL-084 phase 7 R2-06) reads through it.
 type SkillSessionReader interface {
 	ReadSkillSession(ctx context.Context, workID, executionRequestID string) (work.State, SkillSession, error)
 }

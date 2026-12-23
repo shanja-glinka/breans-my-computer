@@ -138,22 +138,22 @@ func AnnouncedCapabilities(features []string) []string {
 			stagesV2 = true
 		case f == workbridgev1.CapabilityWorkBoxV1:
 			// The computer can make a box for a work, a git worktree of the folder the owner chose on a branch of its own (IMPL-071
-			// step П4): a marker of the host, no capability a role or a grant can name.
+			// step P4): a marker of the host, no capability a role or a grant can name.
 			box = true
 		case f == workfilesv1.CapabilityWorkFilesV1:
-			// The computer keeps the files of a Work in its own store and moves them over the stream routes (IMPL-071 П7): a
+			// The computer keeps the files of a Work in its own store and moves them over the stream routes (IMPL-071 P7): a
 			// marker of the host, no capability a role or a grant can name. Core reads it from stage 4 on.
 			files = true
 		case f == workbridgev1.CapabilityWorkShellV1:
-			// The read-only terminal of a work passed its probe on the binary this executor runs (IMPL-071 З5): a marker of the
+			// The read-only terminal of a work passed its probe on the binary this executor runs (IMPL-071 Z5): a marker of the
 			// host, no capability a role or a grant can name.
 			shell = true
 		case f == workbridgev1.CapabilityWorkReplyV1:
-			// The computer shows the reply block of a message to the agent (IMPL-071 П8, D-145): a marker of the host, no capability a
+			// The computer shows the reply block of a message to the agent (IMPL-071 P8, D-145): a marker of the host, no capability a
 			// role or a grant can name.
 			reply = true
 		case f == workbridgev1.CapabilityWorkNoteV1:
-			// The work core keeps the note of every work in its folder and can continue a note (IMPL-071 З7): a marker of the host, no
+			// The work core keeps the note of every work in its folder and can continue a note (IMPL-071 Z7): a marker of the host, no
 			// capability a role or a grant can name.
 			note = true
 		case f == workbridgev1.CapabilityWorkResourcesV1:

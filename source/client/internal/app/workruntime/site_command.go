@@ -49,7 +49,7 @@ type SiteCommands struct {
 	team *RegisterAssembly
 	// resources takes the copy of a project away and makes it again (OpReleaseBox and the others of the resource); nil on a computer that cannot.
 	resources *BoxResources
-	// assistant is the ordered intake of the local assistant (IMPL-083 Ф4); nil leaves the commands with a WorkInput as they were.
+	// assistant is the ordered intake of the local assistant (IMPL-083 phase 4); nil leaves the commands with a WorkInput as they were.
 	assistant *AssistantIntake
 	// route takes each accepted owner message of the local assistant to its representative turn; nil routes nothing.
 	route AssistantRoute
@@ -68,7 +68,7 @@ func (uc *SiteCommands) WithTeam(r *RegisterAssembly) *SiteCommands {
 	return uc
 }
 
-// WithAssistantIntake gives the commands of the site the ordered intake of the local assistant (IMPL-083 Ф4): a command with a
+// WithAssistantIntake gives the commands of the site the ordered intake of the local assistant (IMPL-083 phase 4): a command with a
 // WorkInput and a gap tombstone go through it. Without it they are applied as before. It returns uc.
 func (uc *SiteCommands) WithAssistantIntake(i *AssistantIntake) *SiteCommands {
 	uc.assistant = i

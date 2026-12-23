@@ -44,7 +44,7 @@ type localAttempt struct {
 	unknownAction bool
 }
 
-// beginNativeTurn gives the attempt the identity of its provider turn before the CLI is spawned (IMPL-083 Ф4 L6). The provider names its
+// beginNativeTurn gives the attempt the identity of its provider turn before the CLI is spawned (IMPL-083 phase 4 L6). The provider names its
 // session only in the output the adapters read after the process ends, so the host, the broker of the turn, assigns the identity itself
 // and records it in the protected ledger first: every action of the turn, its final key and its terminal carry it, and a restart reads
 // it back as the turn that may have run. An attempt that already has one keeps it.
@@ -203,7 +203,7 @@ func localPrompts(in *workleasev1.LocalInput, m *workleasev1.ManifestV1) (system
 
 // localTerminal reads the end of a local attempt from the receipts its pipeline wrote, from its context and from its unproven stop.
 // A provider result is Completed only with a final action the work core committed. Without one it is NoFinalAction under the turn
-// identity the host recorded before the spawn (IMPL-083 Ф4 L8), so the work core settles the attempt and frees its slot; it stays
+// identity the host recorded before the spawn (IMPL-083 phase 4 L8), so the work core settles the attempt and frees its slot; it stays
 // OutcomeUnknown while that identity is missing or an action of the turn may have been applied without its answer.
 func localTerminal(execution string, local *localAttempt, cancelled bool, final func() (*workleasev1.ActionKey, string)) workleasev1.LocalTerminalV1 {
 	usage := &workleasev1.Usage{}
@@ -317,7 +317,7 @@ func (w *Worker) localAssistantServer(ctx context.Context, a *attempt, env ports
 
 // callAssistantTool relays one call of a local assistant turn to the work core. The native turn comes from the record of the protected
 // writer, so a call before the provider names its turn is refused and not sent. A say or an ask carries the last preview this attempt applied, which
-// the model never sees. A reaction goes to the work core like the other actions, which names its message and delivers it (IMPL-083 Ф4 R1).
+// the model never sees. A reaction goes to the work core like the other actions, which names its message and delivers it (IMPL-083 phase 4 R1).
 func (w *Worker) callAssistantTool(ctx context.Context, a *attempt, env ports.Envelope, call ports.AssistantToolCall) (ports.AssistantToolResult, error) {
 	native := a.local.nativeTurn()
 	if native == "" {
@@ -336,7 +336,7 @@ func (w *Worker) callAssistantTool(ctx context.Context, a *attempt, env ports.En
 	}
 	receipt, err := w.cfg.LocalAssistant.Act(ctx, a.local.tools, act)
 	if err != nil {
-		// The core may have applied the action before its answer was lost, so the end of this turn stays unknown (IMPL-083 Ф4 L8).
+		// The core may have applied the action before its answer was lost, so the end of this turn stays unknown (IMPL-083 phase 4 L8).
 		if !read {
 			a.local.markUnknownAction()
 		}

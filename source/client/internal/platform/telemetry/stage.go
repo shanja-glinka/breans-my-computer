@@ -12,7 +12,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/logging"
 )
 
-// Stage values of the Work and Discussion publication path (IMPL-083 Ф5 §9). They extend threads_turn_stage_seconds{surface,stage} and the
+// Stage values of the Work and Discussion publication path (IMPL-083 phase 5 §9). They extend threads_turn_stage_seconds{surface,stage} and the
 // turn_stage records; each names the step it closes.
 const (
 	// StageBindingResolved closes the resolution of the binding of a Work or a Discussion attempt.
@@ -37,7 +37,7 @@ const (
 	SurfaceDiscussion = "discussion"
 )
 
-// Budgets of the Work publication steps that the relay of Core measures (IMPL-083 Ф5 §9, F5-17). Core sees the capture of a batch and its
+// Budgets of the Work publication steps that the relay of Core measures (IMPL-083 phase 5 §9, F5-17). Core sees the capture of a batch and its
 // acknowledgment only: the first request follows the capture within FirstRequestBudget (step 4 of the design table), the acknowledgment
 // follows the request within AckBudget (step 5), and the capture to the acknowledgment stays within CaptureToAckBudget, their sum.
 // The end-to-end budget of one Work step (1000 ms) belongs to the cross-process harness, not to Core.

@@ -6,7 +6,7 @@ import (
 )
 
 // AssistantActRouteClass scopes the machine assertion of the representative action relay, which Orchestrator sends to Messenger
-// (IMPL-083 Ф4 L6).
+// (IMPL-083 phase 4 L6).
 const AssistantActRouteClass = "work-assistant-act"
 
 const (
@@ -14,7 +14,7 @@ const (
 	AssistantRelayRender = "render"
 	// AssistantRelayPreview asks for the receipt of a message the work core already holds, for the action that named it.
 	AssistantRelayPreview = "preview"
-	// AssistantRelayExpression applies an expression action, a reaction, in the conversation and returns its receipt (IMPL-083 Ф4 R1).
+	// AssistantRelayExpression applies an expression action, a reaction, in the conversation and returns its receipt (IMPL-083 phase 4 R1).
 	AssistantRelayExpression = "expression"
 )
 

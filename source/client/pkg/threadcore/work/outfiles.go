@@ -12,7 +12,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore"
 )
 
-// The files an agent attaches to a text of its own (IMPL-071 П7, stage 5). A text is the result an attempt hands in or the question
+// The files an agent attaches to a text of its own (IMPL-071 P7, stage 5). A text is the result an attempt hands in or the question
 // an item asks. The bytes are in the file store of the computer, under the id of the file; this state keeps the facts the file was
 // announced with and where the transfer to Core stands, which only moves forward (announced, then stored or failed).
 

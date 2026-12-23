@@ -74,12 +74,12 @@ type Turn struct {
 	TelegramMCPAddress, TelegramMCPToken string
 	TelegramTools                        []string
 	// ComputerUseCommand is the host's lease-aware Codex Computer Use bridge, given to a turn whose role may control
-	// that computer (D-155, D-187 п. 7): the model sees and operates apps through it beside the role's desktop tools. Empty for every other turn.
+	// that computer (D-155, D-187 item 7): the model sees and operates apps through it beside the role's desktop tools. Empty for every other turn.
 	ComputerUseCommand string
 	// ToolDenyPaths identifies the CLI's actual auth homes for its product profile.
 	// It contains paths only; model tools cannot read these directories.
 	ToolDenyPaths []string
-	// ProfileRequired marks a run that must use the personal deny profile of its CLI (D-92 п. 8): a
+	// ProfileRequired marks a run that must use the personal deny profile of its CLI (D-92 item 8): a
 	// cross-person run, or an owner's own run without the catalogue on a personal machine. The adapter
 	// applies the profile to every such turn; a catalogue turn already carries its product profile.
 	ProfileRequired bool
@@ -95,10 +95,10 @@ type Turn struct {
 	OutputSchema  json.RawMessage
 	Model, Effort string
 	Workdir, Home string
-	// CredentialHome is the principal's persistent login folder (D-92 п. 9): the CLI's
+	// CredentialHome is the principal's persistent login folder (D-92 item 9): the CLI's
 	// own home. It is kept apart from the session workspace and is never snapshotted.
 	CredentialHome string
-	// Principal names the principal whose login folder CredentialHome is (D-92 п. 9).
+	// Principal names the principal whose login folder CredentialHome is (D-92 item 9).
 	Principal string
 	// LoginBind names the provider whose login the launcher binds into the run as one file
 	// (IMPL-059 B2b; "codex", or "claude" with a session copy of the login). It replaces
@@ -192,7 +192,7 @@ type Capabilities struct {
 	// matrix was checked against; CLIVersion may be newer on a personal worker.
 	VerifiedVersion string `json:"verifiedVersion,omitempty"`
 	// Login is what the probe of an owner's own computer found about the CLI's sign-in by local files only, never starting
-	// the CLI, calling a model or reading a secret store (IMPL-077 Г11, D-165 п. 2): [LoginPresent], [LoginMissing] or
+	// the CLI, calling a model or reading a secret store (IMPL-077 G11, D-165 item 2): [LoginPresent], [LoginMissing] or
 	// [LoginUnchecked]; empty on a platform host. It never travels on the wire.
 	Login string `json:"-"`
 }
@@ -237,7 +237,7 @@ var ErrCredentialRecovery = errors.New("credential cleanup not proven")
 
 // RecoveryError is [ErrCredentialRecovery] that names the launcher unit whose stop is not
 // proven. The host keeps the name in a durable recovery hold of the principal and asks
-// the launcher for the proof again (D-92 п. 9); until it has it, the principal's folder
+// the launcher for the proof again (D-92 item 9); until it has it, the principal's folder
 // takes no turn, session, activation or probe.
 type RecoveryError struct {
 	// Turn is the launcher turn (unit) id whose completion proof was refused.
@@ -315,7 +315,7 @@ type Process struct {
 	// ToolTokenFile is a private interactive MCP payload, accepted only by the session wrapper.
 	ToolTokenFile string
 	// Principal names the principal whose login folder the run takes as its CLI home; the
-	// launcher refuses a folder that is not that principal's (D-92 п. 9).
+	// launcher refuses a folder that is not that principal's (D-92 item 9).
 	Principal string
 	// LoginBind and Journals are those of the [Turn]: the launcher call carries
 	// --login-bind <provider> and one --journal per kept directory (IMPL-059 B2b).
@@ -370,7 +370,7 @@ type ProgramStatus struct {
 	// Desktop reports the independently checked managed desktop capabilities (D-155).
 	Desktop *clisupport.DesktopState `json:"desktop,omitempty"`
 	CLI     []clisupport.CopyStatus  `json:"cli,omitempty"`
-	// Providers are the reasons the host gave for executors it does not announce (IMPL-077 Г11).
+	// Providers are the reasons the host gave for executors it does not announce (IMPL-077 G11).
 	Providers []clisupport.ProviderIssue `json:"providers,omitempty"`
 	// Logins are the provider logins of the program (IMPL-084 D-192), decoded by the receiving use case.
 	Logins wire.ProviderLogins `json:"logins,omitempty"`

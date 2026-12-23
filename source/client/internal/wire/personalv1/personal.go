@@ -14,7 +14,7 @@ const (
 	ChallengePath = wire.MachinePathPrefix + "personal-workers:challenge"
 	EnrollPath    = wire.MachinePathPrefix + "personal-workers:enroll"
 	StatePath     = wire.MachinePathPrefix + "personal-workers:state"
-	// ConsentPath records the owner's later «use my sign-in» for an own computer (D-165 п. 1), through trusted Core.
+	// ConsentPath records the owner's later «use my sign-in» for an own computer (D-165 item 1), through trusted Core.
 	ConsentPath = wire.MachinePathPrefix + "personal-workers:consent-login"
 	ReadPath    = wire.MachinePathPrefix + "personal-workers:read"
 	// ListPath pages one authenticated owner's machines through trusted Core.
@@ -100,7 +100,7 @@ type EnrollRequest struct {
 	HostID      string `json:"hostId"`
 	PublicKey   []byte `json:"publicKey"`
 	Signature   []byte `json:"signature"`
-	// OwnLoginConsent is the owner's answer in the terminal to «use my sign-in in Claude/Codex» (D-165 п. 1), signed with the
+	// OwnLoginConsent is the owner's answer in the terminal to «use my sign-in in Claude/Codex» (D-165 item 1), signed with the
 	// rest; a program that never asked omits it, which declines.
 	OwnLoginConsent bool `json:"ownLoginConsent,omitempty"`
 }
@@ -111,7 +111,7 @@ type Worker struct {
 	WorkShell bool `json:"workShell,omitempty"`
 	// DisplayName is the host label; Core may override it with the owner's saved computer name.
 	DisplayName string `json:"displayName"`
-	// OwnLoginConsented is the owner's «use my sign-in» for this computer (D-165 п. 1), kept with its enrollment; absent from
+	// OwnLoginConsented is the owner's «use my sign-in» for this computer (D-165 item 1), kept with its enrollment; absent from
 	// an Orchestrator that predates it, which a reader takes as not consented.
 	OwnLoginConsented bool `json:"ownLoginConsented,omitempty"`
 	wire.Header
@@ -159,7 +159,7 @@ type Program struct {
 	Desktop *DesktopState `json:"desktop,omitempty"`
 	// CLI reports the managed copy or a bounded PATH fallback reason for each executor (D-152).
 	CLI []wire.CLICopyStatus `json:"cli,omitempty"`
-	// Providers are the reasons the host gave for executors it does not announce (IMPL-077 Г11); absent from an
+	// Providers are the reasons the host gave for executors it does not announce (IMPL-077 G11); absent from an
 	// Orchestrator or a host that predates them.
 	Providers []wire.ProviderIssue `json:"providers,omitempty"`
 	// Logins are the provider logins of the program (IMPL-084 D-192); absent from an Orchestrator or a host that predates them.
@@ -201,7 +201,7 @@ type StateRequest struct {
 	State   string `json:"state"`
 }
 
-// ConsentRequest records the named owner's «use my sign-in» for one own computer through trusted Core (D-165 п. 1).
+// ConsentRequest records the named owner's «use my sign-in» for one own computer through trusted Core (D-165 item 1).
 type ConsentRequest struct {
 	wire.Header
 	OwnerID string `json:"ownerId"`

@@ -12,7 +12,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workv1"
 )
 
-// OpAssistantAct is the private host callback of one native representative action of a local Work (IMPL-083 Ф4 §5.3). Like the
+// OpAssistantAct is the private host callback of one native representative action of a local Work (IMPL-083 phase 4 §5.3). Like the
 // participant callbacks it is absent from workv1.Request and from the owner command tool.
 const OpAssistantAct = "assistant_act"
 

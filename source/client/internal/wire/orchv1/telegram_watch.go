@@ -8,7 +8,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 )
 
-// TelegramWatchRoute is the route on which a personal computer syncs the Telegram dialogs of assignments it watches (D-194 п. 2): it
+// TelegramWatchRoute is the route on which a personal computer syncs the Telegram dialogs of assignments it watches (D-194 item 2): it
 // reports what it saw in the chats and gets the dialogs to watch.
 const TelegramWatchRoute = wire.MachinePathPrefix + "hosts/{host}/telegram:watch"
 

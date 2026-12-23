@@ -17,7 +17,7 @@ import (
 	ws1 "github.com/shanja-glinka/agent-threads/services/main/internal/wire/worksessionv1"
 )
 
-// Interactive sessions of the computer on its provider logins (IMPL-087 sessions v1, D-192 п. 13). A new pane chooses its login once,
+// Interactive sessions of the computer on its provider logins (IMPL-087 sessions v1, D-192 item 13). A new pane chooses its login once,
 // when it starts, and keeps it until it stops: an input is never moved to another pane or typed twice. A login the provider refuses inside
 // the session is marked, the input ends with the cause, the pane stops when it is safe, and the next message of the conversation opens a
 // new session on the next ready login. A native session resumes only on the login it ran on, while that login may still run.
@@ -51,7 +51,7 @@ func (m *WorkSessions) UseLogins(logins SessionLogins, executorOf func(providerl
 	m.trials.Lock()
 	m.sweepLostTrials()
 	m.trials.Unlock()
-	// The messages typed before a restart count on their login again until they end (D-192 п. 13, «работает на …»).
+	// The messages typed before a restart count on their login again until they end (D-192 item 13, «works on …»).
 	m.inputMu.Lock()
 	defer m.inputMu.Unlock()
 	m.mu.Lock()
@@ -431,7 +431,7 @@ func (m *WorkSessions) retryReleases() {
 	}
 }
 
-// loginTurn is a message typed into a pane on a provider login: counted on the login until it ends (D-192 п. 13, «работает на …»).
+// loginTurn is a message typed into a pane on a provider login: counted on the login until it ends (D-192 item 13, «works on …»).
 type loginTurn struct {
 	route LoginRoute
 	end   func()

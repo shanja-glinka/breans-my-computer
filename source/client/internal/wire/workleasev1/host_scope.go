@@ -6,7 +6,7 @@ import "github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 const HostScopePathFormat = wire.MachinePathPrefix + "hosts/%s/work-lease:scope"
 
 // HostScopeRequest asks the Orchestrator for the exact generations a broker instance of this host must present in sync
-// and settlement for one provider login (IMPL-083 Ф4 §4.1). It grants nothing by itself.
+// and settlement for one provider login (IMPL-083 phase 4 §4.1). It grants nothing by itself.
 type HostScopeRequest struct {
 	wire.Header
 	HostID           string `json:"hostId"`
@@ -29,7 +29,7 @@ type HostScopeResponse struct {
 	Host HostScope `json:"host"`
 }
 
-// HostAnnouncePath names the Orchestrator-to-Core route that reports the scope a host's broker was just given (IMPL-083 Ф4 L2).
+// HostAnnouncePath names the Orchestrator-to-Core route that reports the scope a host's broker was just given (IMPL-083 phase 4 L2).
 const HostAnnouncePath = wire.MachinePathPrefix + "work-lease:host"
 
 // HostAnnouncement is the local producer scope the Orchestrator has just verified for a host and handed to its broker. Core

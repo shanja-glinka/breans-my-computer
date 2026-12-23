@@ -537,7 +537,7 @@ func (s State) nativeVisibleItems(ai int, actor string) []bool {
 	// The tasks the stage of the item follows are shown in its data layer whole or in parts (dependencyResults): the plan a
 	// stage builds on, also for the review of that stage and for a fix after it. A dependency that was released is no longer
 	// in DependsOn, so without this the participant saw the first part of the plan in its layer and could not read the rest
-	// by its sources (IMPL-071, finding Н22: the reviewer and the one who accepts never had the plan).
+	// by its sources (IMPL-071, finding N22: the reviewer and the one who accepts never had the plan).
 	for _, id := range s.stageAfter(s.Items[current]) {
 		add(s.itemIndex(id))
 	}

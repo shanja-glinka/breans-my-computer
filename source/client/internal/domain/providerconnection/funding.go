@@ -149,7 +149,7 @@ const (
 	// larger than the agent's technical input bound; not a quota refusal.
 	ReasonInputTooLarge = "input_too_large"
 	// ReasonWorkerUnavailable: the session's pinned worker cannot run it now
-	// and no other worker is taken (IMPL-059 B3, D-92 п.4).
+	// and no other worker is taken (IMPL-059 B3, D-92 item 4).
 	ReasonWorkerUnavailable = "worker_unavailable"
 	// ReasonWorkerDisabled: the pinned worker is switched off by the platform. It
 	// is the availability code [AvailabilityDisabled] itself: the refusal a user

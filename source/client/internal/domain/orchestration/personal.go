@@ -134,7 +134,7 @@ type PersonalWorker struct {
 	PublicKey  []byte        `json:"-"`
 	Generation int64         `json:"generation"`
 	State      string        `json:"state"`
-	// OwnLoginConsented is the owner's «use my sign-in» for the machine (D-165 п. 1): the answer of its enrollment, or the
+	// OwnLoginConsented is the owner's «use my sign-in» for the machine (D-165 item 1): the answer of its enrollment, or the
 	// owner's later confirmation in «My computer».
 	OwnLoginConsented bool `json:"ownLoginConsented,omitempty"`
 	// CLIVersion is the last registered version of the approved executor's
@@ -172,7 +172,7 @@ type PersonalProgram struct {
 	// Desktop reports the independently checked managed desktop capabilities (D-155).
 	Desktop *clisupport.DesktopState `json:"desktop,omitempty"`
 	CLI     []clisupport.CopyStatus  `json:"cli,omitempty"`
-	// Providers are the reasons the host gave for executors it does not announce (IMPL-077 Г11).
+	// Providers are the reasons the host gave for executors it does not announce (IMPL-077 G11).
 	Providers []clisupport.ProviderIssue `json:"providers,omitempty"`
 	// Logins are the provider logins of the program (IMPL-084 D-192).
 	Logins     wire.ProviderLogins
@@ -258,7 +258,7 @@ type PersonalEnrollment struct {
 	HostID      string `json:"hostId"`
 	PublicKey   []byte `json:"publicKey"`
 	Signature   []byte `json:"signature"`
-	// OwnLoginConsent is the owner's answer in the terminal to «use my sign-in in Claude/Codex» (D-165 п. 1). It is signed
+	// OwnLoginConsent is the owner's answer in the terminal to «use my sign-in in Claude/Codex» (D-165 item 1). It is signed
 	// with the rest; omitted when false, so the signing bytes of a program that never asked are unchanged.
 	OwnLoginConsent bool `json:"ownLoginConsent,omitempty"`
 }

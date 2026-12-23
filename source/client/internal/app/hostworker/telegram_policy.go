@@ -55,7 +55,7 @@ func (l *telegramSendLimiter) fill() {
 // because a forward carries at most telegramForwardMax messages and its signed line.
 func telegramSendCost(n int) float64 { return float64(min(max(n, 1), telegramSendBurst)) }
 
-// telegramForwardMax is how many messages one forward carries: with its signed line it costs the whole bucket at most (IMPL-084 Ф7 A12).
+// telegramForwardMax is how many messages one forward carries: with its signed line it costs the whole bucket at most (IMPL-084 phase 7 A12).
 const telegramForwardMax = telegramSendBurst - 1
 
 // telegramRateWaitMax bounds how long a granted write waits for the bucket; the bucket refills a whole burst in telegramSendBurst refills.
@@ -65,7 +65,7 @@ const telegramRateWaitMax = telegramSendBurst*telegramSendRefill + time.Second
 var errTelegramRateLimited = errors.New("too many Telegram writes in a short time and the call could not wait any longer; nothing was sent, make the call again later")
 
 // telegramLimiters holds the one send bucket of each Telegram client of the process: the live loop and the Work attempts of the host use the same
-// account, so they draw from the same bucket whichever service copy makes the call (IMPL-084 Ф7 A12).
+// account, so they draw from the same bucket whichever service copy makes the call (IMPL-084 phase 7 A12).
 var telegramLimiters sync.Map //nolint:gochecknoglobals // one bucket per Telegram account of the process, shared by every service copy
 
 // telegramLimiterOf returns the bucket of client, made on first use. A nil client has its own bucket, which a service without a client never uses.
@@ -82,7 +82,7 @@ func telegramLimiterOf(client ports.TelegramClient) *telegramSendLimiter {
 const telegramWaitMargin = 5 * time.Second
 
 // ready waits until the bucket holds the cost of n messages, for at most telegramRateWaitMax, and takes nothing: the write asks for its grant
-// only after the wait, so a grant is never held while the bucket refills (IMPL-084 Ф7 R3-03, R5-01). It fails at once when the wait would pass
+// only after the wait, so a grant is never held while the bucket refills (IMPL-084 phase 7 R3-03, R5-01). It fails at once when the wait would pass
 // that bound or leave less than telegramWaitMargin before the deadline of ctx, so the grant that follows is still asked for with a live
 // context (R4-02), and it fails when ctx ends.
 func (l *telegramSendLimiter) ready(ctx context.Context, n int) error {
@@ -128,7 +128,7 @@ func (l *telegramSendLimiter) admit(n int, take bool) (time.Duration, bool) {
 	return time.Duration((need - l.tokens) * float64(telegramSendRefill)), false
 }
 
-// telegramSignatureHeader is the signature line of the agent: "[Агент Breans · <name>]", or without the name when the agent's name is not known.
+// telegramSignatureHeader is the signature line of the agent: "[Breans agent · <name>] in Russian", or without the name when the agent's name is not known.
 // The name is cut and cleaned like the name of a chat in a receipt, and its brackets are replaced so it cannot close the line.
 func telegramSignatureHeader(agent string) string {
 	name := strings.NewReplacer("[", "(", "]", ")").Replace(telegramLabelOf(agent))

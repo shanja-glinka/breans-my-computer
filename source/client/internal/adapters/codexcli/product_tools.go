@@ -45,7 +45,7 @@ func productSettings(t ports.Turn) []string {
 
 // webSearchSetting is the hosted web search of a product-catalogue turn: live under the host's permission, otherwise off.
 // The hosted tool does not go through the sandbox network, so without this setting a Codex turn would keep the CLI's default
-// search whatever the dispatch policy says (IMPL-083 Ф3 final review F11; values checked on Codex 0.174.0).
+// search whatever the dispatch policy says (IMPL-083 phase 3 final review F11; values checked on Codex 0.174.0).
 func webSearchSetting(allowed bool) string {
 	if allowed {
 		return `web_search="live"`
@@ -53,7 +53,7 @@ func webSearchSetting(allowed bool) string {
 	return `web_search="disabled"`
 }
 
-// profileSettings is the personal deny profile of a non-catalogue turn (D-92 п. 8). The turn has no
+// profileSettings is the personal deny profile of a non-catalogue turn (D-92 item 8). The turn has no
 // shell, no unified exec, no local image, no MCP and no product catalogue. Its filesystem permission
 // profile denies the root and the CLI's own folders, and the network is off. It replaces the
 // read-only sandbox of the turn, which otherwise still reads every file of the host user.

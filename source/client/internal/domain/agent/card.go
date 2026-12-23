@@ -69,7 +69,7 @@ func (b Behavior) WithoutCharacterCard() Behavior {
 	return b
 }
 
-// CarryCharacterCard is the one rule by which a new behaviour version built from current keeps the personality card (D-170 п. 3): next
+// CarryCharacterCard is the one rule by which a new behaviour version built from current keeps the personality card (D-170 item 3): next
 // carries the card of current, with revision 6, when current renders it ([Behavior.RendersCharacterCard]: a card of the inputs current
 // holds now) and the inputs of next — the description and the trait lines, [Behavior.CardDigest] — are those the card was written from;
 // otherwise next has no card and is at revision 5. A card that cannot be stored with next (an error of the carried pair) is dropped the

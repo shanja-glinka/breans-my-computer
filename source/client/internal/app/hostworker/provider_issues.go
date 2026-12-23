@@ -15,7 +15,7 @@ import (
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 )
 
-// ProviderIssues keeps why the last probe left each executor out of the announcement (IMPL-077 Г11, D-165 п. 2): the host
+// ProviderIssues keeps why the last probe left each executor out of the announcement (IMPL-077 G11, D-165 item 2): the host
 // says it with the update status of its program instead of dropping the executor silently, so the owner sees «CLI not found»
 // or «version outside the registry» rather than a request to sign in. It holds only words of the closed list.
 type ProviderIssues struct {

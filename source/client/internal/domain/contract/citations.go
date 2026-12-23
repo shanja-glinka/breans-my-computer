@@ -9,7 +9,7 @@ import (
 
 var (
 	// citationGroupRe is a parenthesised run of markdown links a web search
-	// leaves after a sentence: «… лечение. ([nimh.nih.gov](https://…))».
+	// leaves after a sentence: «… treatment. ([nimh.nih.gov](https://…))».
 	citationGroupRe = regexp.MustCompile(`\s*\(\s*\[[^\]\n]+\]\(https?://[^)\s]+\)(?:\s*[,;]\s*\[[^\]\n]+\]\(https?://[^)\s]+\))*\s*\)`)
 	// inlineLinkRe is one markdown link inside a sentence.
 	inlineLinkRe = regexp.MustCompile(`\[([^\]\n]+)\]\((https?://[^)\s]+)\)`)

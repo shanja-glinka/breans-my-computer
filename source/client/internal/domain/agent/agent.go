@@ -35,7 +35,7 @@ func ParseExecutor(raw string) (Executor, error) {
 
 // Visibility separates who may see an agent from [Agent.Enabled], which
 // separately controls whether it may run (block E of IMPL-037, AGENTS.md
-// «Приватные агенты доступны владельцу и администраторам»). A private agent
+// «Private agents are available to the owner and administrators»). A private agent
 // is invisible to anyone but its owner and administrators; a public one is
 // visible, and connectable when enabled, to every approved user, but stays
 // editable only by its owner or an administrator.
@@ -162,8 +162,8 @@ type Behavior struct {
 	// version. It is immutable once the version is stored, like every other
 	// field here.
 	PersonaProfileID string
-	// PersonaPackageText is the profile's package (block F's "Манера,
-	// выведенная из диалога" section), kept apart from SystemPrompt so a
+	// PersonaPackageText is the profile's package (block F's "Manner
+	// derived from the dialogue" section), kept apart from SystemPrompt so a
 	// later acceptance replaces it wholesale instead of appending onto
 	// whatever SystemPrompt already carries (stage review issue 2: the
 	// operator's own base prompt is never mixed with a package here, and

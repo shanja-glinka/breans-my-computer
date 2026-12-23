@@ -128,12 +128,14 @@ func (b systemCLIs) server(executor string, runner ports.ProcessRunner, probe po
 				return zero, nil, err
 			}
 		}
+		// The attempt folder holds what only this process needs (its caches and, for Claude, a seeded login): the thread is in the journal.
+		// It goes with the process, because a session whose idle server closes starts a new attempt each time it comes back (IMPL-118).
+		remove := func() error { return bind.CleanupRoot(context.WithoutCancel(ctx), turn, filepath.Dir(cli)) }
 		if err := bind.PrepareCLIFolder(ctx, principal, executor, cli, []string{home}); err != nil {
-			return zero, nil, fmt.Errorf("assistant %s cli folder: %w", executor, err)
+			return zero, nil, errors.Join(fmt.Errorf("assistant %s cli folder: %w", executor, err), remove())
 		}
-		var release func() error
+		release := remove
 		if executor == clisupport.Claude {
-			remove := func() error { return bind.CleanupRoot(context.WithoutCancel(ctx), turn, filepath.Dir(cli)) }
 			args, cleanup, err := claudecli.AssistantSessionArgs(ctx, spec.Dir)
 			if err != nil {
 				return zero, nil, errors.Join(err, remove())
@@ -148,7 +150,7 @@ func (b systemCLIs) server(executor string, runner ports.ProcessRunner, probe po
 			// the complete tree once the basis is confirmed and the cwd exists.
 		} else if err := isolation.Share(home); err != nil {
 			// Codex starts a process as soon as the server launches.
-			return zero, nil, err
+			return zero, nil, errors.Join(err, remove())
 		}
 		return spec, release, nil
 	}

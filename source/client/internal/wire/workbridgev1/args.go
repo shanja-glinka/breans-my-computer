@@ -22,12 +22,12 @@ type AcceptMessageArgs struct {
 	// author of the text in the work thread; a host that does not announce CapabilityWorkAuthorV1 is not
 	// offered such a command.
 	AuthorID string `json:"authorId,omitempty"`
-	// Files are the files the message carries (IMPL-071 П7, stage 4): the facts Core registered, in the order of the message. The
+	// Files are the files the message carries (IMPL-071 P7, stage 4): the facts Core registered, in the order of the message. The
 	// ids are Core's; the computer fetches the bytes of each by its id. Omitted when empty, so the arguments of a message without
 	// files keep their encoding, and Core hands a command that has them only to a computer announcing work_files_v1 (an older
 	// computer refuses an unknown field for good). A message of files alone has an empty Text.
 	Files []MessageFile `json:"files,omitempty"`
-	// Reply is the block of the message the person replied to (IMPL-071 П8, D-145): the chain Messenger froze when it accepted the
+	// Reply is the block of the message the person replied to (IMPL-071 P8, D-145): the chain Messenger froze when it accepted the
 	// message, with the files of the replied message Core holds as reply resources. Omitted when the message is no reply or Messenger
 	// could not give it, so the arguments of such a message keep their encoding; Core hands a command that has it only to a computer
 	// announcing CapabilityWorkReplyV1.
@@ -231,7 +231,7 @@ const (
 	UnknownWorkDeliveries = 3
 )
 
-// DefaultStaleAfter is the one connection threshold both sides use (design F4, R «Для брифов»): Core shows a computer
+// DefaultStaleAfter is the one connection threshold both sides use (design F4, R «For briefs»): Core shows a computer
 // STALE after this long without contact from its work core, and the work core keeps its push interval at most a third
 // of it, so STALE means at least three missed keep-alives.
 const DefaultStaleAfter = 10 * time.Second

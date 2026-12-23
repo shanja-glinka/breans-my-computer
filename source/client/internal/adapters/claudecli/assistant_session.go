@@ -15,15 +15,15 @@ import (
 const assistantProfilePattern = ".breans-assistant-profile-*.json"
 
 // AssistantSessionCheck refuses a live assistant session of Claude Code while a managed settings source of this host may declare
-// hooks, which the session profile cannot disable (D-92 п. 8). The host calls it before every process start (review F1B-08).
+// hooks, which the session profile cannot disable (D-92 item 8). The host calls it before every process start (review F1B-08).
 func AssistantSessionCheck(ctx context.Context) error {
 	return managedHooksRefusal(ctx, defaultManagedSettings())
 }
 
-// AssistantSessionArgs prepares the execution profile of a live assistant session of Claude Code (IMPL-083 Ф1b) in root, an
+// AssistantSessionArgs prepares the execution profile of a live assistant session of Claude Code (IMPL-083 phase 1b) in root, an
 // absolute private directory of the host, and returns it as argv for every process of the session: the owner's user, project
 // and local settings are not loaded (--setting-sources ""), and the profile file loaded with --settings disables every hook, as
-// the personal deny profile of a chat turn does (D-92 п. 8). The memory Claude Code keeps for the folder is off: the assistant
+// the personal deny profile of a chat turn does (D-92 item 8). The memory Claude Code keeps for the folder is off: the assistant
 // remembers through Breans, where the owner sees and deletes it (D-157). A host whose managed settings may declare hooks is refused before
 // anything is written. The release removes the file.
 func AssistantSessionArgs(ctx context.Context, root string) (args []string, release func() error, err error) {

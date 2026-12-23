@@ -62,7 +62,7 @@ type PersonalRoleTool struct {
 	ChecksResult       bool                       `json:"checksResult,omitempty"`
 	ChecksBatch        bool                       `json:"checksBatch,omitempty"`
 	ImageOutputVersion int                        `json:"imageOutputVersion,omitempty"`
-	// SkillRef names the Breans skill a command of a computer task's helper comes from (IMPL-085, D-195 п. 12); empty for a command
+	// SkillRef names the Breans skill a command of a computer task's helper comes from (IMPL-085, D-195 item 12); empty for a command
 	// of a role. The computer runs such a command as Work runs a role command, in the helper's working folder; it is no part of the
 	// fingerprint the owner allows or refuses.
 	SkillRef string `json:"skillRef,omitempty"`

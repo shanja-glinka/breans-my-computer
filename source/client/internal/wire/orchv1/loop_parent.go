@@ -17,7 +17,7 @@ type LoopParent struct {
 	// AllowWebSearch records the parent's Chat profile's public-search permission.
 	// The host must also verify its local native-tool guard before enabling search.
 	AllowWebSearch bool `json:"allowWebSearch,omitempty"`
-	// Workspace gives the helper a working folder of its own run with write access under the Work folder profile (D-195 п. 12,
+	// Workspace gives the helper a working folder of its own run with write access under the Work folder profile (D-195 item 12,
 	// D-113): its shell works in the folder, the network stays off, and the files it leaves in the out folder go to the owner. An
 	// observe-only helper never has it.
 	Workspace bool `json:"workspace,omitempty"`

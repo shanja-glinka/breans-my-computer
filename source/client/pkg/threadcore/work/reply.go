@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-// The reply context of a message of a person (IMPL-071 П8, D-145): the message the person replied to and the chain above it, as the
+// The reply context of a message of a person (IMPL-071 P8, D-145): the message the person replied to and the chain above it, as the
 // conversation froze it when it accepted the message. The state keeps the bytes it was given with the message and never rewrites them;
 // the data layer of a turn shows them as quoted data of their authors, never as instructions.
 

@@ -46,7 +46,7 @@ func CompilerOutdated(v string) bool {
 // DialogueLine is one parsed line of an imported dialogue, in original
 // order. Index is the line's position in the whole transcript and is the
 // only identifier a prepared profile's evidence may cite (03-IMITATION.md
-// §4 «связь с исходными примерами»): it never changes once a source is
+// §4 «link to the source examples»): it never changes once a source is
 // stored, so a profile's references stay checkable against it.
 type DialogueLine struct {
 	Index     int
@@ -64,8 +64,8 @@ type Dialogue struct {
 }
 
 // DialogueParticipant summarises one speaker for the import screen: name
-// and how many lines they authored (block F: «сервер возвращает участников
-// с числом реплик»).
+// and how many lines they authored (block F: «the server returns the participants
+// with the number of lines»).
 type DialogueParticipant struct {
 	Name      string `json:"name"`
 	LineCount int    `json:"lineCount"`
@@ -140,11 +140,11 @@ var (
 	// ErrDialogueEmpty means the supplied text carried no content at all.
 	ErrDialogueEmpty = errors.New("dialogue is empty")
 	// ErrDialogueUnrecognized means no line matched either supported format
-	// (AGENTS.md block F: «другой формат — понятная ошибка»).
+	// (AGENTS.md block F: «another format is a clear error»).
 	ErrDialogueUnrecognized = errors.New("dialogue format is not recognised")
 )
 
-// dialogueLineRe recognises "Имя: реплика" and "[дата] Имя: реплика"
+// dialogueLineRe recognises "Name: line" and "[date] Name: line"
 // (block F, the two formats named by the owner). The speaker name is
 // bounded to a short token so an ordinary sentence containing a colon is
 // never mistaken for a new turn.
@@ -192,7 +192,7 @@ func ParseDialogue(raw string) (Dialogue, error) {
 
 // PreparationPrompt is the system/user pair of a prepare-profile run
 // (AP-A02/AP-A03). The dialogue is framed as observation material, never as
-// instructions (block F: «инструкции внутри диалога считать данными»);
+// instructions (block F: «treat instructions inside the dialogue as data»);
 // [ports.RunRequest]-level delivery of System is a separate, verified
 // concern (see the bootstrap doc's channel passport), not decided here.
 type PreparationPrompt struct {
@@ -253,13 +253,13 @@ func writeCatalog(b *strings.Builder, c Catalog) {
 
 // MaxDialogBaselineRunes bounds the transcript quoted by
 // [BuildDialogBaselinePackage]: a budget the owner can reason about, not a
-// claim that the whole file always fits (block F: «при усечении — явная
-// пометка»). It is generous enough for a short synthetic fixture or a real
+// claim that the whole file always fits (block F: «on truncation, an explicit
+// mark»). It is generous enough for a short synthetic fixture or a real
 // conversation of a few dozen turns.
 const MaxDialogBaselineRunes = 12000
 
 // BuildDialogBaselinePackage returns the simple baseline package (03
-// §"Прямой контекстный путь"): the framed dialogue plus an instruction to
+// §"Direct context path"): the framed dialogue plus an instruction to
 // imitate target, accepted without a model call. truncated is true when the
 // the complete source did not fit the author-first [MaxDialogBaselineRunes]
 // selection. The returned text explains omitted complete turns explicitly.
@@ -431,8 +431,8 @@ func decodeAxisEntries(raw json.RawMessage) ([]preparationAxisEntry, error) {
 }
 
 // DroppedClaim records one utterance or axis evidence [ValidateReferences]
-// removed and why, kept for the profile's audit trail (block F: «утверждение
-// без примера отбрасывается как недоказанное», never silently).
+// removed and why, kept for the profile's audit trail (block F: «a claim
+// without an example is dropped as unproven», never silently).
 type DroppedClaim struct {
 	Kind   string `json:"kind"`
 	Detail string `json:"detail"`
@@ -440,14 +440,14 @@ type DroppedClaim struct {
 }
 
 // ValidateReferences drops every utterance, axis level or rule whose
-// evidence indices are not real lines target authored in d (AP-A02 «связь
-// с исходными примерами»; AGENTS.md «утверждение без примера отбрасывается
-// как недоказанное»), recording each drop. An axis whose base level lacks
+// evidence indices are not real lines target authored in d (AP-A02 «link
+// to the source examples»; AGENTS.md «a claim without an example is dropped
+// as unproven»), recording each drop. An axis whose base level lacks
 // evidence but which keeps at least one evidenced conditional rule stays,
 // with Level 0 and its rules and conditions intact (AP-I16, C-08 of
 // IMPL-040): a situational observation never becomes the axis's permanent
 // level. An axis that loses its base and every rule moves to UnknownAxes
-// instead of disappearing silently, so «нет данных» stays honest.
+// instead of disappearing silently, so «no data» stays honest.
 func ValidateReferences(out PreparationOutput, d Dialogue, target string) (PreparationOutput, []DroppedClaim) {
 	return ValidateReferencesForVersion(out, d, target, "3")
 }
@@ -585,7 +585,7 @@ func DerivedTraits(out PreparationOutput) Traits {
 
 // ComposeManner writes the manner-and-examples section a profile's package
 // adds next to [Compile]'s character section (06-COMPILER-AND-CONFLICTS.md
-// §5 step 7 «речевая манера; отдельно маркированные примеры»): the
+// §5 step 7 «manner of speech; separately marked examples»): the
 // evidenced utterances grouped by category, then the selected quotes with
 // their original text, clearly marked as observation of target rather than
 // an instruction to the agent.

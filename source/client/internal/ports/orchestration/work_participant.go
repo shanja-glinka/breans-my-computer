@@ -65,7 +65,7 @@ type WorkParticipantResponse struct {
 	NativeImageGranted bool `json:"-"`
 }
 
-// WorkParticipantImage is the bytes of an image given to the model in the answer of a tool (IMPL-071 П7: a late image of a turn that has no folder).
+// WorkParticipantImage is the bytes of an image given to the model in the answer of a tool (IMPL-071 P7: a late image of a turn that has no folder).
 type WorkParticipantImage struct {
 	// MIME is the type of the image, taken from its content.
 	MIME string
@@ -117,13 +117,13 @@ type WorkRoleToolServerFactory interface {
 	StartWithRoleTools(ctx context.Context, call func(context.Context, WorkParticipantCall) (WorkParticipantResponse, error), roleTool func(context.Context, WorkRoleToolCall) (WorkParticipantResponse, error)) (WorkParticipantToolSession, error)
 }
 
-// WorkFilesToolServerFactory starts the fixed native Work tools with work_prepare accepting the files an action attaches (IMPL-071 П7,
+// WorkFilesToolServerFactory starts the fixed native Work tools with work_prepare accepting the files an action attaches (IMPL-071 P7,
 // stage 5); roleTool is nil for the catalog of version 1 and set for version 2. A factory that does not implement it offers no files.
 type WorkFilesToolServerFactory interface {
 	StartWithFiles(ctx context.Context, call func(context.Context, WorkParticipantCall) (WorkParticipantResponse, error), roleTool func(context.Context, WorkRoleToolCall) (WorkParticipantResponse, error)) (WorkParticipantToolSession, error)
 }
 
-// WorkToolOptions says what the work_prepare of a started catalog offers beyond the fixed actions: Files, the files an action attaches (IMPL-071 П7),
+// WorkToolOptions says what the work_prepare of a started catalog offers beyond the fixed actions: Files, the files an action attaches (IMPL-071 P7),
 // and Decisions, the actions of the journal of decisions of the cooperator (IMPL-071, D-147), which only an attempt of the action schema coop3 has.
 type WorkToolOptions struct {
 	Files     bool

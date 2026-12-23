@@ -3,7 +3,7 @@
 // conversation into the session; Orchestrator queues it for the pinned host as a command and relays the input's progress back;
 // the host serves the agent's tool calls by asking Orchestrator, which asks Messenger, to apply them.
 //
-// Idempotency (D-189 п. 3): an input is keyed by its command id (the Messenger task id); an action of the agent by
+// Idempotency (D-189 item 3): an input is keyed by its command id (the Messenger task id); an action of the agent by
 // [ActionKey] (the server's thread, turn and call ids), so a repeated delivery, call or restart applies nothing twice.
 package loopv1
 
@@ -35,10 +35,10 @@ const (
 	// ActPath applies one action of the agent ([ActRequest]).
 	ActPath = wire.MachinePathPrefix + "loops:act"
 	// WritePath decides one write of a session's operation under the conversation lock, and records its completion on the same
-	// call ([WriteRequest]); Orchestrator is its only caller (IMPL-083 Ф1c §2).
+	// call ([WriteRequest]); Orchestrator is its only caller (IMPL-083 phase 1c §2).
 	WritePath = wire.MachinePathPrefix + "loops:write"
 	// ReadPath serves one text read tool call of the agent for the input it was offered for ([ScopedReadRequest]); Orchestrator is its
-	// only caller (IMPL-083 Ф1c §3).
+	// only caller (IMPL-083 phase 1c §3).
 	ReadPath = wire.MachinePathPrefix + "loops:read"
 )
 
@@ -47,9 +47,9 @@ const (
 	// HostActPathFormat takes the host id: the host forwards one tool call of a session it holds.
 	HostActPathFormat = wire.MachinePathPrefix + "hosts/%s/loops:act"
 	// HostWritePathFormat takes the host id: the host asks Orchestrator for permission to write one operation, and repeats the call
-	// with the outcome of that write (IMPL-083 Ф1c §2).
+	// with the outcome of that write (IMPL-083 phase 1c §2).
 	HostWritePathFormat = wire.MachinePathPrefix + "hosts/%s/loops:write"
-	// HostReadPathFormat takes the host id: the host asks Orchestrator for one text read tool call (IMPL-083 Ф1c §3).
+	// HostReadPathFormat takes the host id: the host asks Orchestrator for one text read tool call (IMPL-083 phase 1c §3).
 	HostReadPathFormat = wire.MachinePathPrefix + "hosts/%s/loops:read"
 )
 
@@ -98,9 +98,9 @@ func RequiredCapabilities(kind string) []string {
 const (
 	// KindMessage is a message of the owner.
 	KindMessage = "message"
-	// KindReaction is the final state of people's reactions on the agent's messages after a quiet pause (D-188 п. 7, F17).
+	// KindReaction is the final state of people's reactions on the agent's messages after a quiet pause (D-188 item 7, F17).
 	KindReaction = "reaction"
-	// KindAssignment is a run of the agent's own assignment plan (D-187 п. 4).
+	// KindAssignment is a run of the agent's own assignment plan (D-187 item 4).
 	KindAssignment = "assignment"
 	// KindCommission is a scheduled run of the owner's commission (D-158).
 	KindCommission = "commission"
@@ -141,7 +141,7 @@ type Manifest struct {
 	Generation int64 `json:"generation"`
 	// BindingGeneration is the member's generation even when Role is nil.
 	BindingGeneration int64 `json:"bindingGeneration,omitempty"`
-	// Role is the owner's pinned role of the chat, frozen with the rest of the manifest (IMPL-083 Ф1c §1); nil when the chat has no
+	// Role is the owner's pinned role of the chat, frozen with the rest of the manifest (IMPL-083 phase 1c §1); nil when the chat has no
 	// role. Only a new-format input may carry it (see [CheckInput]).
 	Role *ManifestRole `json:"role,omitempty"`
 	// Tools is the full dynamic tool catalogue, in the order sent to the CLI.
@@ -171,7 +171,7 @@ type Input struct {
 	SourceMessageID string `json:"sourceMessageId,omitempty"`
 	SourceRevision  int64  `json:"sourceRevision,omitempty"`
 	Position        int64  `json:"position,omitempty"`
-	// Basis is the generations the input was admitted at (IMPL-083 Ф1c §1). Every input carries it, zeros included.
+	// Basis is the generations the input was admitted at (IMPL-083 phase 1c §1). Every input carries it, zeros included.
 	Basis *Basis `json:"basis,omitempty"`
 	Text  string `json:"text"`
 	// ImagePrompt is the original source revision's exact request without the leading mention.
@@ -188,23 +188,23 @@ type Input struct {
 	Watch *WatchInput `json:"watch,omitempty"`
 	// Images are attachment ids of the input the host fetches by the existing attachment route.
 	Images []string `json:"images,omitempty"`
-	// SteerTurnID is the provider turn a group reaction froze when it was captured (IMPL-083 Ф5 M03). The host steers that turn only:
+	// SteerTurnID is the provider turn a group reaction froze when it was captured (IMPL-083 phase 5 M03). The host steers that turn only:
 	// when its session works in another turn or in none, the input ends undelivered with UndeliveredTurnEnded and starts no turn. Empty
 	// for every other input, whose bytes stay as before.
 	SteerTurnID string `json:"steerTurnId,omitempty"`
-	// SteerThreadID is the provider thread of that frozen turn, when the reaction saw it (IMPL-083 Ф5 R2-M-06): a turn id alone does not
+	// SteerThreadID is the provider thread of that frozen turn, when the reaction saw it (IMPL-083 phase 5 R2-M-06): a turn id alone does not
 	// prove the same turn in another thread, so the host steers only while its thread still matches. Messenger checks the session itself
 	// before the handout. Empty without SteerTurnID.
 	SteerThreadID string `json:"steerThreadId,omitempty"`
-	// SteerFirstOfTurn is the first input of that frozen turn (IMPL-083 Ф5 R4-M-05): the host steers only while its active turn still began
+	// SteerFirstOfTurn is the first input of that frozen turn (IMPL-083 phase 5 R4-M-05): the host steers only while its active turn still began
 	// with the same input. Empty without SteerTurnID, and for a reaction that froze no first input.
 	SteerFirstOfTurn string `json:"steerFirstOfTurn,omitempty"`
-	// Attachments describe the files of the input's source message (IMPL-083 Ф1b): Messenger fills them from Core's description of
+	// Attachments describe the files of the input's source message (IMPL-083 phase 1b): Messenger fills them from Core's description of
 	// the files for this command (Core's FetchURL bound to the command id); Orchestrator replaces FetchURL with a locator of its own
 	// personal artifact route before the command reaches the host, so no Core bearer leaves it; the host fetches the full images
 	// into the session's folder and gives them to the model with the input. A file without content keeps its status and reason only.
 	Attachments []Attachment `json:"attachments,omitempty"`
-	// TelegramScope is the chat of the Telegram dialog of the assignment a run serves (D-194 п. 2). A turn that begins with such an input
+	// TelegramScope is the chat of the Telegram dialog of the assignment a run serves (D-194 item 2). A turn that begins with such an input
 	// reads and writes only that chat, and the computer tools are closed to it; empty for every other input.
 	TelegramScope string `json:"telegramScope,omitempty"`
 	// TelegramAccount is the Telegram account that watches that chat, 0 before its first report: the computer serves the run's Telegram
@@ -252,14 +252,14 @@ type InputRequest struct {
 	Input          Input    `json:"input"`
 	// Authority, BudgetOwnerID, RequesterID, ProductReservationKey, AuthorityEpoch and DeadlineAt are those of a chat turn's
 	// orchv1.SubmitRequest for the same task: Orchestrator picks the host by the authority's route and asks Core for the permit of
-	// this input exactly as for a chat turn (MSA-A01, D-92 п. 8, D-151).
+	// this input exactly as for a chat turn (MSA-A01, D-92 item 8, D-151).
 	Authority             *wire.ProviderAuthority `json:"providerAuthority,omitempty"`
 	BudgetOwnerID         string                  `json:"budgetOwnerId"`
 	RequesterID           string                  `json:"requesterId,omitempty"`
 	ProductReservationKey string                  `json:"productReservationKey"`
 	AuthorityEpoch        int64                   `json:"authorityEpoch"`
 	DeadlineAt            time.Time               `json:"deadlineAt"`
-	// Trace is the traceparent of the Messenger task (Ф0); the server keeps it with the input and never trusts a host's.
+	// Trace is the traceparent of the Messenger task (phase 0); the server keeps it with the input and never trusts a host's.
 	Trace string `json:"trace,omitempty"`
 }
 
@@ -276,7 +276,7 @@ const (
 	FallbackPermitDenied    = "loop_permit_denied"
 	FallbackBasisChanged    = "message_basis_changed"
 
-	// Named placement refusals (IMPL-084 Ф2-2d): each says why a loop input has no host, and the task ends blocked with it.
+	// Named placement refusals (IMPL-084 phase 2-2d): each says why a loop input has no host, and the task ends blocked with it.
 	FallbackHostUpdateRequired     = "host_update_required"
 	FallbackExecutorUnsupported    = "executor_unsupported"
 	FallbackCommandKindUnsupported = "command_kind_unsupported"
@@ -284,7 +284,7 @@ const (
 	FallbackHostCommandUnsupported = "host_command_unsupported"
 	FallbackHostCapabilityMissing  = "host_capability_missing"
 	// UndeliveredTurnEnded is the reason a group reaction ends undelivered when the provider turn it froze is no longer the session's
-	// active turn (IMPL-083 Ф5 M03): the reaction keeps only its state and wakes no new turn.
+	// active turn (IMPL-083 phase 5 M03): the reaction keeps only its state and wakes no new turn.
 	UndeliveredTurnEnded = "turn_ended"
 	// ReasonReplyRefused is the reason the inputs of a turn end outcome_unknown when the server refused the turn's say (or another visible
 	// action) definitely and nothing else reached the person (IMPL-087 live r3): Messenger ends the task failed with it, and the chat shows the
@@ -327,7 +327,7 @@ const (
 
 // InputArgs are the arguments shared by the input command kinds. SessionKey names the session on the host; ThreadID is the thread the
 // server last recorded (empty before the first). ExpiresAt bounds delivery: an input the host has not yet given to the agent
-// by then is not given (F5). An input carries no bearer token: the rights of a call come from its input and its turn (IMPL-083 Ф1c §3).
+// by then is not given (F5). An input carries no bearer token: the rights of a call come from its input and its turn (IMPL-083 phase 1c §3).
 type InputArgs struct {
 	// OwnKey requests per-attempt key delivery after a protected handout. Never carries a key.
 	OwnKey         bool      `json:"ownKey,omitempty"`
@@ -344,7 +344,7 @@ type InputArgs struct {
 	// Orchestrator at the claim: the host charges the rendered input, document texts and encoded images against it as a Chat turn
 	// does, and a file past it becomes a status line (IMPL-083 review F1B-23). Zero: no files are staged.
 	MaxInputBytes int64 `json:"maxInputBytes,omitempty"`
-	// Basis is the generations of the input, as [Input.Basis] carries them (IMPL-083 Ф1c §1); nil for a legacy input.
+	// Basis is the generations of the input, as [Input.Basis] carries them (IMPL-083 phase 1c §1); nil for a legacy input.
 	Basis *Basis `json:"basis,omitempty"`
 	// HostCommandID is the actual inbox command ID, filled by Orchestrator at
 	// protected claim. Input.CommandID retains the Messenger input ID.
@@ -353,7 +353,7 @@ type InputArgs struct {
 	// at protected claim even when the input has no attachments.
 	Fence int64 `json:"fence,omitempty"`
 	// StrictOrder marks a protected input whose host keeps the order of its session: the host gives it only after PriorCommandID
-	// is settled (IMPL-083 Ф5 R3-03). Orchestrator sets it at every handout of a protected input (IMPL-084 Ф4-ORD); a protected input without it
+	// is settled (IMPL-083 phase 5 R3-03). Orchestrator sets it at every handout of a protected input (IMPL-084 phase 4-ORD); a protected input without it
 	// is refused by the host.
 	StrictOrder bool `json:"strictOrder,omitempty"`
 	// PriorCommandID is the input of the same session the strict input waits for; empty when none is open.
@@ -392,7 +392,7 @@ const (
 	StatusOutcomeUnknown = "outcome_unknown"
 )
 
-// Stages are the host's times of an input in milliseconds since the host took the command (Ф0); zero is not reached.
+// Stages are the host's times of an input in milliseconds since the host took the command (phase 0); zero is not reached.
 type Stages struct {
 	DeliveredMS   int64 `json:"deliveredMs,omitempty"`
 	TurnStartedMS int64 `json:"turnStartedMs,omitempty"`
@@ -422,7 +422,7 @@ type InputResult struct {
 	Stages      Stages  `json:"stages"`
 	Usage       *Usage  `json:"usage,omitempty"`
 	Runtime     *string `json:"runtime,omitempty"`
-	// Inbox is the receipt of a strict input the host holds durably; it is sent only with a queued result (IMPL-083 Ф5 R3-03).
+	// Inbox is the receipt of a strict input the host holds durably; it is sent only with a queued result (IMPL-083 phase 5 R3-03).
 	Inbox *InboxReceipt `json:"inbox,omitempty"`
 }
 
@@ -482,7 +482,7 @@ type ActRequest struct {
 	HelperTextLimitBytes int `json:"helperTextLimitBytes,omitempty"`
 	// TurnExpiresAt is the stored current-turn deadline attached by Orchestrator to a signed computer_task call.
 	TurnExpiresAt *time.Time `json:"turnExpiresAt,omitempty"`
-	// Kind is the kind of the turn's first input: mood and react are refused in assignment and commission turns (D-188 п. 3).
+	// Kind is the kind of the turn's first input: mood and react are refused in assignment and commission turns (D-188 item 3).
 	Kind string `json:"kind"`
 	// HostFinal is set by the host itself, never from the model's arguments, on the one [ToolSay] it sends for the final text of a
 	// turn that made no visible action (IMPL-083 F16), under the action key threadId:turnId:final. Messenger publishes such a text as
@@ -490,7 +490,7 @@ type ActRequest struct {
 	HostFinal bool   `json:"hostFinal,omitempty"`
 	Trace     string `json:"trace,omitempty"`
 	// TelegramAccount is set by the host on a [ToolAssignments] call: the Telegram account the computer is logged into, 0 when none. A
-	// Telegram dialog the call binds is bound to it (D-194 п. 2).
+	// Telegram dialog the call binds is bound to it (D-194 item 2).
 	TelegramAccount int64 `json:"telegramAccount,omitempty"`
 }
 
@@ -503,7 +503,7 @@ const (
 // ActReceipt is the answer to an [ActRequest]. A repeated ordinary action returns the first receipt.
 // For computer_task, after current access and the stored argument digest are verified, a repeat returns
 // the same helper ID with fresh status. Remarks tell the agent what to
-// fix when a message was refused by its check (D-189 п. 4); Text is what the tool returns to the model.
+// fix when a message was refused by its check (D-189 item 4); Text is what the tool returns to the model.
 type ActReceipt struct {
 	wire.Header
 	Status    string   `json:"status"`
@@ -515,7 +515,7 @@ type ActReceipt struct {
 	Replayed  bool     `json:"replayed,omitempty"`
 	// TraceCommandID is the input whose trace parents the publication of an applied say (IMPL-083 D4); empty for other tools.
 	TraceCommandID string `json:"traceCommandId,omitempty"`
-	// HelperTaskID names the helper run a computer_task call started or asked about (IMPL-083 Ф1c §3).
+	// HelperTaskID names the helper run a computer_task call started or asked about (IMPL-083 phase 1c §3).
 	HelperTaskID string `json:"helperTaskId,omitempty"`
 	// HelperStatus is the helper run's status as the receipt last recorded it: [HelperPending], [HelperUnknown], [HelperCompleted]
 	// or [HelperFailed].
@@ -543,8 +543,8 @@ type ActReceipt struct {
 }
 
 // SayArgs are the arguments of [ToolSay]. ReplyTo is the bracket number of the message answered (0: the last input of the
-// turn, F19; in a person–agent conversation 0 is a plain message without a quote). Emotion is a word of affect/v1 and Intensity 0–3 (D-188 п. 8); NotifyOnReaction asks for one turn on people's
-// reaction to this message (D-188 п. 7).
+// turn, F19; in a person–agent conversation 0 is a plain message without a quote). Emotion is a word of affect/v1 and Intensity 0–3 (D-188 item 8); NotifyOnReaction asks for one turn on people's
+// reaction to this message (D-188 item 7).
 type SayArgs struct {
 	Text             string `json:"text"`
 	ReplyTo          int64  `json:"replyTo,omitempty"`
@@ -566,7 +566,7 @@ type ReactArgs struct {
 	Emoji    string `json:"emoji,omitempty"`
 }
 
-// MoodArgs are the arguments of [ToolMood] (D-188 п. 2): Op is set or clear; Position names a person by a message of theirs
+// MoodArgs are the arguments of [ToolMood] (D-188 item 2): Op is set or clear; Position names a person by a message of theirs
 // for a note about that person, 0 for the agent's general mood.
 type MoodArgs struct {
 	Op       string `json:"op"`

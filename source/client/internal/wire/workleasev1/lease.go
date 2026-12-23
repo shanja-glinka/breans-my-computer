@@ -63,7 +63,7 @@ type Lease struct {
 	Proof    string `json:"proof"`
 	Provider string `json:"provider,omitempty"`
 	// Manifests are the frozen manifests of Participants, in the same order, under the same signature: the work core takes the
-	// role, character and tools of a local start from here (IMPL-083 Ф4 §4.1). A lease issued without them admits no start.
+	// role, character and tools of a local start from here (IMPL-083 phase 4 §4.1). A lease issued without them admits no start.
 	Manifests []ManifestV1 `json:"manifests,omitempty"`
 }
 
@@ -219,7 +219,7 @@ type SyncResult struct {
 	// FreshnessProof binds the fenced time window to host, slot and sync operation.
 	FreshnessProof string `json:"freshnessProof,omitempty"`
 	// FreshFrom and FreshUntil are the exact signed window of FreshnessProof, so the host verifies the proof it is
-	// given instead of reconstructing Core's clock from FreshnessMS (IMPL-083 Ф4 host runtime).
+	// given instead of reconstructing Core's clock from FreshnessMS (IMPL-083 phase 4 host runtime).
 	FreshFrom  *time.Time `json:"freshFrom,omitempty"`
 	FreshUntil *time.Time `json:"freshUntil,omitempty"`
 }

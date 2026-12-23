@@ -409,8 +409,8 @@ func glyphText(name string) (string, bool) {
 	return "", false
 }
 
-// afiiCyrillic reads the afii names of the Russian letters: afii10017–afii10049 capital, afii10065–afii10097 small, Ё and ё
-// after Е and е.
+// afiiCyrillic reads the afii names of the Russian letters: afii10017–afii10049 capital, afii10065–afii10097 small, the letter Yo of both cases
+// after the letter Ye.
 func afiiCyrillic(name string) (string, bool) {
 	var n int
 	if !strings.HasPrefix(name, "afii") || len(name) != 9 {

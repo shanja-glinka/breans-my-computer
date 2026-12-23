@@ -287,7 +287,7 @@ type Work struct {
 	Coop bool `json:",omitempty"`
 	// FilesOut reports that Core announced work_files_out_v1 when this work registered: it announces the files of the texts of agents from
 	// the projection and takes their bytes. Without it a text that carries files is refused: a Core that predates the files would confirm
-	// the push and never announce the file, and the announcement would not be repeated after the update (IMPL-071 П7).
+	// the push and never announce the file, and the announcement would not be repeated after the update (IMPL-071 P7).
 	FilesOut bool `json:",omitempty"`
 	// Resources reports that Core announced work_resources_v1 when this work registered: it knows the action schema coop2 (the action release_box
 	// of the cooperator, IMPL-071, D-143). Without it the cooperator keeps schema coop1, so a Core that predates the resource is never sent an action
@@ -776,7 +776,7 @@ type PeerMessage struct {
 
 // Message is one accepted human message of a work, kept with its author, its
 // addressing and its source text apart from any decision a model takes on it
-// (§3 п. 1). AddressedTo is the participant the acceptance resolved, or the unknown
+// (§3 item 1). AddressedTo is the participant the acceptance resolved, or the unknown
 // name the caller gave, and ReplyToQuestionID is the question the caller named for the
 // reply; a clarification never rewrites either field. ItemID is the item the message
 // created or continued; it is empty and NeedsClarification is true while its reply link
@@ -794,7 +794,7 @@ type Message struct {
 	NeedsClarification bool
 	// SourceSheetID is the owner form that produced this answer, when verified by Core.
 	SourceSheetID string `json:",omitempty"`
-	// Reply is the context of the message this one replied to, as it was frozen when the message was accepted (IMPL-071 П8).
+	// Reply is the context of the message this one replied to, as it was frozen when the message was accepted (IMPL-071 P8).
 	Reply *ReplyContext `json:",omitempty"`
 }
 
@@ -868,10 +868,10 @@ type State struct {
 	Attempts  []Attempt
 	Questions []Question
 	Messages  []Message
-	// Files are the files the messages of persons carry, with their state on this computer (IMPL-071 П7); they are kept apart from the
+	// Files are the files the messages of persons carry, with their state on this computer (IMPL-071 P7); they are kept apart from the
 	// messages, so a message keeps the comparable form it always had.
 	Files []MessageFile `json:",omitempty"`
-	// OutFiles are the files the agents attached to their results and questions, with the state of their transfer to Core (IMPL-071 П7,
+	// OutFiles are the files the agents attached to their results and questions, with the state of their transfer to Core (IMPL-071 P7,
 	// stage 5); the bytes are in the file store of the computer.
 	OutFiles     []OutFile     `json:",omitempty"`
 	PeerMessages []PeerMessage `json:",omitempty"`
@@ -882,7 +882,7 @@ type State struct {
 	// Status is the last description of the work the cooperator published (K92); nil until it publishes one, so a work
 	// without a status, and a work without a cooperator, encodes as before.
 	Status *WorkStatus `json:",omitempty"`
-	// Continuation is the note of an earlier work this one continues, attached once at its creation (IMPL-071 З7); nil for a work that
+	// Continuation is the note of an earlier work this one continues, attached once at its creation (IMPL-071 Z7); nil for a work that
 	// continues nothing, so such a work encodes as before.
 	Continuation *Continuation `json:",omitempty"`
 	// Resource is the copy of the project of the work (IMPL-071, D-143); nil for a work without a box.
@@ -1084,7 +1084,7 @@ const (
 	// EventStatusPublished records a new version of the status of the work, which only the cooperator publishes (K92).
 	EventStatusPublished EventKind = "status_published"
 
-	// EventContinuationAttached records the note of an earlier work attached to a new one at its creation (IMPL-071 З7); it is no message of
+	// EventContinuationAttached records the note of an earlier work attached to a new one at its creation (IMPL-071 Z7); it is no message of
 	// a person and creates no task.
 	EventContinuationAttached EventKind = "continuation_attached"
 

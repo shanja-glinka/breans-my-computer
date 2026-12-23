@@ -140,7 +140,7 @@ func (r CandidateResponse) RangeDigest() (string, error) {
 }
 
 // CandidateRangeDigest is the digest a StageAck names for the ordered candidates of its range, with form data normalized in the
-// same representation as each RenderDigest: the Ф4 pull range and the Ф5 Apply batch that stages candidates name it the same way.
+// same representation as each RenderDigest: the phase 4 pull range and the phase 5 Apply batch that stages candidates name it the same way.
 func CandidateRangeDigest(candidates []Candidate) (string, error) {
 	normalized, err := normalizedCandidates(candidates)
 	if err != nil {

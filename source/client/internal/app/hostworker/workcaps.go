@@ -136,7 +136,7 @@ func workProbeFailure(err error) string {
 }
 
 // mcpCapabilities lists the real tools of every MCP server of the host's own definition file and returns mcp:<server>:<tool>
-// for each tool that is both on the server and in the catalogue of tools a role may be granted (D-113 п. 4). A server that cannot
+// for each tool that is both on the server and in the catalogue of tools a role may be granted (D-113 item 4). A server that cannot
 // be listed announces nothing; a tool of the server outside the catalogue, remediation.execute included, is never announced.
 func (w *Worker) mcpCapabilities(ctx context.Context, executor string) []string {
 	host := w.cfg.Work
@@ -219,7 +219,7 @@ func (w *Worker) workTurn(ctx context.Context, env ports.Envelope, turn *ports.T
 	case a.Origin != orch.OriginCoreWork.Scope() || a.PersonalHostID == "" || a.PersonalHostID != w.cfg.HostID:
 		return nil, nil, codeWorkspaceUnavailable
 	case a.CrossPerson() || orch.CrossPersonRun(a, env.SelectedRoute) || a.RequesterID == "" || (host.OwnerID != "" && a.RequesterID != host.OwnerID):
-		// Another person's run never gets the folder or MCP (D-113 п. 2).
+		// Another person's run never gets the folder or MCP (D-113 item 2).
 		return nil, nil, codeWorkspaceUnavailable
 	case env.Tools == producttools.Catalog:
 		return nil, nil, codeWorkspaceUnavailable
@@ -325,7 +325,7 @@ func (w *Worker) workTurn(ctx context.Context, env ports.Envelope, turn *ports.T
 	}
 	// A box is a git worktree: git of its shell needs the repository, which lies outside the folder. The computer gives the
 	// tools a view of it to read (boxgit.go); when the view cannot be made, or does not fit the profile, the turn runs as
-	// before and the roles read git through their tools. The turn never fails because of the view (IMPL-071, Н17).
+	// before and the roles read git through their tools. The turn never fails because of the view (IMPL-071, N17).
 	if view, closed := buildBoxGitView(resolved, filepath.Join(filepath.Dir(turn.Home), "gitview")); closed == "" {
 		ws.GitReads, ws.GitEnv = view.Reads, view.Env
 		if ws.Validate() != nil {

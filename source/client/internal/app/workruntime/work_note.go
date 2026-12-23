@@ -13,7 +13,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
 
-// NoteWriteInterval is the least time between two writings of the note of one work (IMPL-071 З7, r2 А.3); a stop of the core writes at once.
+// NoteWriteInterval is the least time between two writings of the note of one work (IMPL-071 Z7, r2 A.3); a stop of the core writes at once.
 const NoteWriteInterval = 60 * time.Second
 
 // Reasons the writing of a note fails, as the owner sees them in the folder of the work: words of the platform, never a path.
@@ -41,7 +41,7 @@ type WorkNoteStore interface {
 	FolderStore
 }
 
-// WorkNoteWriter writes the note of every work that has a folder (IMPL-071 З7). A work whose journal moved since its last note is dirty; a
+// WorkNoteWriter writes the note of every work that has a folder (IMPL-071 Z7). A work whose journal moved since its last note is dirty; a
 // pass writes the dirty works, none more often than NoteWriteInterval unless it is the pass of the stop. A failure does not stop the work and
 // is recorded in its state for the owner; the next pass tries again.
 type WorkNoteWriter struct {

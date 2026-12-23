@@ -19,7 +19,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
 
-// heldGrace is how much earlier than its full hold an empty answer may come and still count as held (IMPL-083 Ф2, design D4). An
+// heldGrace is how much earlier than its full hold an empty answer may come and still count as held (IMPL-083 phase 2, design D4). An
 // answer that comes sooner is a Core that does not hold the request, and the loop pauses instead of asking in a tight loop.
 const heldGrace = time.Second
 
@@ -27,7 +27,7 @@ const heldGrace = time.Second
 // or unheld answer of Core.
 const runIdlePause = time.Second
 
-// pollCounter wraps the projector of the site commands and keeps how many commands the last poll leased (IMPL-083 Ф2, design D4): the
+// pollCounter wraps the projector of the site commands and keeps how many commands the last poll leased (IMPL-083 phase 2, design D4): the
 // command loop decides its next poll by that count.
 type pollCounter struct {
 	workstate.Projector
@@ -41,7 +41,7 @@ func (p *pollCounter) PollCommands(ctx context.Context, limit int) ([]workstate.
 	return cmds, err
 }
 
-// commandPause returns how long the site command loop waits before its next poll (IMPL-083 Ф2, design D4): none after a non-empty
+// commandPause returns how long the site command loop waits before its next poll (IMPL-083 phase 2, design D4): none after a non-empty
 // answer or a held empty one, and the poll interval after a failure of Core or of a command, and after an empty answer that came
 // sooner than hold minus grace.
 func commandPause(leased int, failed bool, elapsed, hold, grace, poll time.Duration) time.Duration {
@@ -57,7 +57,7 @@ func commandPause(leased int, failed bool, elapsed, hold, grace, poll time.Durat
 	}
 }
 
-// commandLoop applies the site commands until ctx ends (IMPL-083 Ф2, design D4). Each pass asks Core for the commands with a held
+// commandLoop applies the site commands until ctx ends (IMPL-083 phase 2, design D4). Each pass asks Core for the commands with a held
 // wait of hold; it pauses for poll as commandPause says and asks again at once otherwise.
 func commandLoop(ctx context.Context, site *workruntime.SiteCommands, polls *pollCounter, poll, hold time.Duration, clk ports.Clock, logger *slog.Logger) error {
 	for {
@@ -104,10 +104,10 @@ type runsWaiter interface {
 }
 
 // heldFanOut is how many pages of the open runs the runs wait holds at once: eight pages of MaxRunsPerWait runs cover the 512 open
-// runs of the pilot profile (IMPL-083 Ф2, design fix C). A larger set rotates one page at a time, as before.
+// runs of the pilot profile (IMPL-083 phase 2, design fix C). A larger set rotates one page at a time, as before.
 const heldFanOut = 8
 
-// heldProbePause is the pause before the runs wait asks Core again after a refusal; only one page asks again (IMPL-083 Ф2, rollout).
+// heldProbePause is the pause before the runs wait asks Core again after a refusal; only one page asks again (IMPL-083 phase 2, rollout).
 const heldProbePause = 5 * time.Second
 
 // heldRotateHold is how long one page is held while the set rotates across the pages.
@@ -135,7 +135,7 @@ func (c *heldRunCoverage) covers(ref workruntime.AttemptRef) bool {
 	return false
 }
 
-// runRunsWait keeps the runs wait of this computer until ctx ends (IMPL-083 Ф2, design D6 and fix C). Up to heldFanOut pages of the
+// runRunsWait keeps the runs wait of this computer until ctx ends (IMPL-083 phase 2, design D6 and fix C). Up to heldFanOut pages of the
 // open runs are held at once, each one request, and the answer of any page wakes the reconciliation at once; a larger set rotates
 // one page at a time. A refused wait pauses, and then one page asks again; the other pages come back after its answer. The scheduler
 // can supply a coverage snapshot to skip redundant safety reads of runs confirmed by the fan-out.
@@ -768,7 +768,7 @@ func pauseRunWait(ctx context.Context, changes <-chan struct{}, pause time.Durat
 	return false
 }
 
-// runIDRecorder passes every executor call through and keeps the run that Core reports for the request (IMPL-083 Ф2, design D6), so
+// runIDRecorder passes every executor call through and keeps the run that Core reports for the request (IMPL-083 phase 2, design D6), so
 // the runs wait knows the run of each open attempt. A failure to keep it is logged: the run is a hint for the wait, and the next
 // status call of the reconciliation keeps it again.
 type runIDRecorder struct {

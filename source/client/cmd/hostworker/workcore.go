@@ -99,7 +99,7 @@ type workCoreSupervisor struct {
 	// Env is the whole environment of the work core; nothing else of the worker's environment reaches it.
 	Env []string
 	// Inherit, when set, gives each start of the work core its inherited descriptors (fd 3 onward) and the environment
-	// that names them: the secret of the local Work lane (IMPL-083 Ф4 §4.2). release closes the worker's copies after the
+	// that names them: the secret of the local Work lane (IMPL-083 phase 4 §4.2). release closes the worker's copies after the
 	// start. Nil inherits nothing.
 	Inherit func() (files []*os.File, env []string, release func(), err error)
 	// Output receives the output of the work core: the log of the worker.
@@ -128,10 +128,10 @@ type workCoreSupervisor struct {
 	// work_core_v1 by it and takes the announcement back when it turns false.
 	live atomic.Bool
 	// files is true when the work core program that passed the check names work_files_v1 among its features: it takes the files of a
-	// message. The worker announces the capability only with it (IMPL-071 П7, stage 4).
+	// message. The worker announces the capability only with it (IMPL-071 P7, stage 4).
 	files atomic.Bool
 	// reply is true when the work core program that passed the check names work_reply_v1: it takes the reply block of a message and
-	// shows it to the agent. The worker announces the capability only with it (IMPL-071 П8, D-145).
+	// shows it to the agent. The worker announces the capability only with it (IMPL-071 P8, D-145).
 	reply              atomic.Bool
 	dueDuty            atomic.Bool
 	nativeDutyFence    atomic.Bool

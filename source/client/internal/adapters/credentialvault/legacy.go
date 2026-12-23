@@ -8,7 +8,7 @@ import (
 )
 
 // Legacy reads the retired vault's active logins for the one-time migration into
-// the login folders (IMPL-059, D-92 п. 9). It opens the sealed state and its keys
+// the login folders (IMPL-059, D-92 item 9). It opens the sealed state and its keys
 // lazily, on the first Active call, so a host with nothing to migrate needs no key.
 // Its errors name no file and no key: they wrap the fixed causes of this package.
 type Legacy struct {

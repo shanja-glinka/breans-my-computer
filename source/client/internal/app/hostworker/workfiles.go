@@ -103,7 +103,7 @@ func (p WorkFileRetry) wait(ctx context.Context, failures int) error {
 	}
 }
 
-// WorkFileTransfer moves the files of a Work between the store of this computer and Core (IMPL-071 П7, stage 3). Both
+// WorkFileTransfer moves the files of a Work between the store of this computer and Core (IMPL-071 P7, stage 3). Both
 // directions are idempotent by the id of the file and resumable by its state: a file the store already holds is not fetched
 // again, an upload that was stored by an earlier attempt answers the same media id, and a transfer cut in the middle is
 // repeated from its start, because a download publishes nothing before its last byte matched the announced size and sha256 and
@@ -324,7 +324,7 @@ type InboundFile struct {
 
 // InboundOutcome is what became of one inbound file. Settled is true when Core was told the final state (Delivered, or failed with
 // Reason); Err is set when it was not: the transfer or the confirmation failed in a way that may pass, so nothing is told and the
-// file is received again later (a temporary error changes no state, IMPL-071 П7 "Запись и состояния").
+// file is received again later (a temporary error changes no state, IMPL-071 P7 "Records and states").
 type InboundOutcome struct {
 	ID        string
 	Delivered bool

@@ -25,7 +25,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
 
-// The files of the messages of a person in a turn of a Work (IMPL-071 П7, stage 4): the work core says which files the layer of the
+// The files of the messages of a person in a turn of a Work (IMPL-071 P7, stage 4): the work core says which files the layer of the
 // turn shows and what state they are in, and this computer, which holds the bytes, copies the delivered ones into the session of the
 // turn, hands the images of the incoming message to the model, and reads a file for a participant that asks for it by id.
 const (

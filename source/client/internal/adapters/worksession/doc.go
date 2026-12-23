@@ -1,5 +1,5 @@
 // Package worksession is the host-side owner of interactive agent sessions
-// (концепт 09 §1, §5, §7, §17): one private tmux server per session (its
+// (concept 09 §1, §5, §7, §17): one private tmux server per session (its
 // socket s-<key> in the host's 0700 tmux directory), sessions named by an
 // opaque key, PTY clients for viewing and writing
 // (creack/pty), Ctrl+C into the session pane and a verified stop of the

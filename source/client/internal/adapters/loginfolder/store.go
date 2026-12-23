@@ -206,7 +206,7 @@ const recordMode fs.FileMode = 0o600
 // folder and its candidates folder. On an isolated host it is 3770, the mode that
 // provisioning gives them: the group of the store flows into new entries (setgid), and
 // with the sticky bit the agent, a group member, can neither rename nor remove an entry
-// it does not own, so a path of the store cannot be swapped under a check (D-92 п. 9).
+// it does not own, so a path of the store cannot be swapped under a check (D-92 item 9).
 func (s *Store) folderMode() fs.FileMode {
 	if s.shared {
 		return 0o770 | fs.ModeSetgid | fs.ModeSticky
@@ -465,7 +465,7 @@ func (s *Store) normalize(ctx context.Context, principal, candidate string) erro
 // candidate is read before the folder changes; the record is cleared first, so from
 // that moment the folder has no login and turns are refused; the auth files are
 // replaced; and the new version is recorded last. A failure before the record is cleared
-// leaves the previous login unchanged; after it, the folder reads «нет входа» (no login),
+// leaves the previous login unchanged; after it, the folder reads «no login» (no login),
 // never a mixed login.
 func (s *Store) Activate(ctx context.Context, principal, version string) (found bool, err error) {
 	names, nerr := s.names(principal)

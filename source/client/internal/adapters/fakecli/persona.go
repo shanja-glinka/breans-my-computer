@@ -90,7 +90,7 @@ func parseFramedDialogue(userPrompt string) (lines []framedLine, target string) 
 // buildPersonaPreparation builds a deterministic, evidence-linked answer:
 // every utterance and axis cites indices of the chosen author's own lines,
 // never another participant's; P01 and P05 are always reported unknown so
-// the "нет данных" wording stays observable in fake-mode E2E.
+// the "no data" wording stays observable in fake-mode E2E.
 func buildPersonaPreparation(userPrompt string) preparationOutput {
 	lines, target := parseFramedDialogue(userPrompt)
 	indices := []int{}
@@ -106,7 +106,7 @@ func buildPersonaPreparation(userPrompt string) preparationOutput {
 	if len(indices) == 0 {
 		return out
 	}
-	// An openly heuristic level of S02 (лаконичный—развёрнутый) from the
+	// An openly heuristic level of S02 (concise to detailed) from the
 	// average line length; the fake only needs to be evidence-linked and
 	// reproducible.
 	level := int(math.Round(float64(total) / float64(len(indices)) / 20))

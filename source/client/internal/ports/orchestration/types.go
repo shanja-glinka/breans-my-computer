@@ -165,7 +165,7 @@ type AssignRequest struct {
 	LeaseTTL time.Duration
 	HostTTL  time.Duration
 	// Scheduled names the allowance groups this Orchestrator instance schedules.
-	// A pinned session is judged over these groups only (D-92 п. 4); empty means
+	// A pinned session is judged over these groups only (D-92 item 4); empty means
 	// the request's own group alone.
 	Scheduled []string
 }
@@ -275,7 +275,7 @@ const (
 	CommandLoginCancel        = "login_cancel"
 	CommandCredentialActivate = "credential_activate" //nolint:gosec // a command kind, not a credential
 	// CommandTelegramLoginStart starts a Telegram QR login on the owner's personal computer under the login id of the owner's window
-	// («Получить новый код», IMPL-084 9.12); args are [TelegramLoginStartArgs].
+	// («Get a new code», IMPL-084 9.12); args are [TelegramLoginStartArgs].
 	CommandTelegramLoginStart = "telegram_login_start"
 )
 
@@ -436,7 +436,7 @@ type OutboxMessage struct {
 	Topic    string
 	DedupKey string
 	Payload  json.RawMessage
-	// TraceContext is the W3C traceparent of the request that enqueued the message (IMPL-083 Ф0); empty when none.
+	// TraceContext is the W3C traceparent of the request that enqueued the message (IMPL-083 phase 0); empty when none.
 	TraceContext string
 }
 
@@ -445,7 +445,7 @@ const (
 	TopicUsageSettle   = "core.usage.settle"
 	TopicPermitNoSend  = "core.permit.no_send"
 	TopicMessengerTask = "messenger.task.result"
-	// TopicMessengerTaskStarted tells Messenger that the host really started a messenger_task turn (D-166 п. 3); one per job.
+	// TopicMessengerTaskStarted tells Messenger that the host really started a messenger_task turn (D-166 item 3); one per job.
 	TopicMessengerTaskStarted = "messenger.task.started"
 )
 
@@ -468,11 +468,11 @@ type TaskResult struct {
 	Files  json.RawMessage
 	// Memory is the v3 "memory" list (D-157), passed through unchanged; Messenger validates it.
 	Memory json.RawMessage
-	// Commission is the optional v3 "commission" change of the standing commission (D-158 п. 2), passed through unchanged; Messenger validates it.
+	// Commission is the optional v3 "commission" change of the standing commission (D-158 item 2), passed through unchanged; Messenger validates it.
 	Commission json.RawMessage
-	// Assignments is the "assignments" list of an assistant turn (D-187 п. 3), passed through unchanged; Messenger validates it.
+	// Assignments is the "assignments" list of an assistant turn (D-187 item 3), passed through unchanged; Messenger validates it.
 	Assignments json.RawMessage
-	// Summary is the conversation summary of a turn asked to write one (D-164 п. 2), passed through unchanged; Messenger validates it.
+	// Summary is the conversation summary of a turn asked to write one (D-164 item 2), passed through unchanged; Messenger validates it.
 	Summary string
 	// Expression is the "expression" object of a Messenger chat turn (D-188), passed through unchanged; Messenger validates it.
 	Expression json.RawMessage

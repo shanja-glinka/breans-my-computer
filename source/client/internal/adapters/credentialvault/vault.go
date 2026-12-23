@@ -1,6 +1,6 @@
 // Package credentialvault reads the sealed provider credentials that the
 // encrypted vault kept before the per-principal login folders (IMPL-059,
-// D-92 п. 9). It is a read-only importer: it opens the state, authenticates and
+// D-92 item 9). It is a read-only importer: it opens the state, authenticates and
 // decrypts the active generation of one principal, and writes nothing. Nothing
 // else in the host worker uses it; the one-time migration into the login folder
 // is its only consumer.

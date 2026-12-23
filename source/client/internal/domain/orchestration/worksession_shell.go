@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Kinds of a work session. A shell is the read-only terminal of a work (IMPL-071 З5).
+// Kinds of a work session. A shell is the read-only terminal of a work (IMPL-071 Z5).
 const (
 	WorkKindAgent = "agent"
 	WorkKindShell = "shell"

@@ -1,4 +1,4 @@
-// Package personalupdate installs and updates the «Мой компьютер» host program on the owner's machine (IMPL-059
+// Package personalupdate installs and updates the «My Computer» host program on the owner's machine (IMPL-059
 // B15b). It owns the directory layout under one home directory, the signed feed client, the release staging, the
 // switch of the current version, the confirmation of a started release, the cleanup of old versions and the checked
 // private CLI copies (D-152), and explicitly requested native desktop tools (D-155). The package depends on the release and CLI registry domains and the standard library only.

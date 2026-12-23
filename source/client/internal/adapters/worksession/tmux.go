@@ -30,7 +30,7 @@ const namePrefix = "bw-"
 
 // AwaitingInputTitle is the pane title a program sets to confirm that it
 // waits for input (the fake session does); nothing else marks a session
-// "Ожидает ввода" (08 §8).
+// "Waiting for input" (08 §8).
 const AwaitingInputTitle = "breans:awaiting-input"
 
 // Errors of the adapter besides ports.ErrWorkSessionExists and

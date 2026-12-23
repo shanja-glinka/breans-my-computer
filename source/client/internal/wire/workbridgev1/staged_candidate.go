@@ -3,7 +3,7 @@ package workbridgev1
 import "github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
 
 // StagedCandidate is Core's receipt that it staged the candidate that the journal event at SourceSeq carried, under the private
-// sequence CandidateSeq (IMPL-083 Ф4 P1, design §5.3 step 1). It names the candidate by its scope, its text and its digest, so the
+// sequence CandidateSeq (IMPL-083 phase 4 P1, design §5.3 step 1). It names the candidate by its scope, its text and its digest, so the
 // computer applies it only to the candidate it sent and never to another one.
 type StagedCandidate struct {
 	PublicationScope

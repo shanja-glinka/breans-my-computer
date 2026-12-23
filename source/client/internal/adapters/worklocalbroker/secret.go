@@ -6,7 +6,7 @@ import (
 	"io"
 )
 
-// NewSecret returns SecretBytes random bytes that authenticate Workcore to the Host socket (IMPL-083 Ф4 §4.2).
+// NewSecret returns SecretBytes random bytes that authenticate Workcore to the Host socket (IMPL-083 phase 4 §4.2).
 func NewSecret() ([]byte, error) {
 	secret := make([]byte, SecretBytes)
 	if _, err := rand.Read(secret); err != nil {

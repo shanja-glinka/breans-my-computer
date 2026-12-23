@@ -38,28 +38,28 @@ const (
 	// StopPath asks Core to stop a work because its owner deleted the conversation of the work (IMPL-072, P9): Core queues the command
 	// stop_work for the computer of the work, which delivers it when the computer is online.
 	StopPath = wire.MachinePathPrefix + "work:stop"
-	// FilesPath registers the files attached to a message of a work conversation before the message is handed over (IMPL-071 П7,
+	// FilesPath registers the files attached to a message of a work conversation before the message is handed over (IMPL-071 P7,
 	// stage 4). It is a route of its own and work:accept is unchanged, so an older Core, which strictly refuses a field it does not
 	// know, never sees one: it does not know this route either, answers it with a bare 404, and Messenger then refuses the message with
 	// files with its own reason (the message without files goes as before). Core keeps the files under the command id of the message;
 	// the accept of that command carries their facts to the computer.
 	FilesPath = wire.MachinePathPrefix + "work:message-files"
-	// ShellBindingPath reads the binding of a work for its terminal (IMPL-071 З5): the computer, the generation of the binding, the
+	// ShellBindingPath reads the binding of a work for its terminal (IMPL-071 Z5): the computer, the generation of the binding, the
 	// mode of the folder and whether the computer is online and announces the terminal. The owner's only.
 	ShellBindingPath = wire.MachinePathPrefix + "work:shell:binding"
-	// ReplyFilesPath reads the files the representative attached to replies Messenger has written (IMPL-071 П7, stage 5): which are
+	// ReplyFilesPath reads the files the representative attached to replies Messenger has written (IMPL-071 P7, stage 5): which are
 	// stored, which are still on their way, and whether any is. It is a route of its own, so an older
 	// Core, which does not know it, answers it with a refusal and the reply stays as text.
 	ReplyFilesPath = wire.MachinePathPrefix + "work:reply-files"
 	// ReplyFilePreparePath prepares the binding of one stored file of a reply to the message Messenger wrote for it
 	// (workfiles.PrepareReplyFile): the only way a file of a work reaches a conversation.
 	ReplyFilePreparePath = wire.MachinePathPrefix + "work:reply-file-prepare"
-	// ReplyContextPath registers the reply block of a message of a work conversation before the message is handed over (IMPL-071 П8,
+	// ReplyContextPath registers the reply block of a message of a work conversation before the message is handed over (IMPL-071 P8,
 	// D-145): the chain of the quoted messages Messenger froze when it accepted the message, and the objects of the files of the
 	// replied message. It is a route of its own and work:accept is unchanged, so an older Core, which does not know the route and
 	// rejects an unknown field of the accept for good, answers it with a bare 404 and the message goes without the block.
 	ReplyContextPath = wire.MachinePathPrefix + "work:reply-context"
-	// ReplyRevokePath withdraws the reply block of a message already offered (IMPL-071 П8, D-145): Messenger calls it when a message the block
+	// ReplyRevokePath withdraws the reply block of a message already offered (IMPL-071 P8, D-145): Messenger calls it when a message the block
 	// quotes is edited or deleted, and Core never hands the block to the computer again. An older Core answers a bare 404.
 	ReplyRevokePath = wire.MachinePathPrefix + "work:reply-revoke"
 	// RouteClass is the service-pair route class of the Messenger-to-Core routes above.
@@ -67,7 +67,7 @@ const (
 )
 
 // ReplyFreshPath is served by Messenger (route class RouteClass, issuer core): the synchronous answer to "is the reply block frozen with this
-// command still what the messages it quotes say" (IMPL-071 П8, D-145). Core asks it before every hand-out of a command that carries a reply
+// command still what the messages it quotes say" (IMPL-071 P8, D-145). Core asks it before every hand-out of a command that carries a reply
 // block to the computer, the first time and every time again, with a short timeout: "fresh" lets the command go, "changed" makes Core
 // withdraw the block (the outcomes of D-145), and an unavailable Messenger holds the command until the next poll.
 const ReplyFreshPath = wire.MachinePathPrefix + "work:reply-fresh"
@@ -232,7 +232,7 @@ const (
 	// CodeWorkConversation: the operation is not allowed in a work conversation (a second representative, a terminal session).
 	CodeWorkConversation wire.Code = "work_conversation"
 	// CodeWorkReadSnapshotStale: a Work read is pinned to a visibility revision that is no longer current; Core reads again from the
-	// current revision (IMPL-083 Ф5 §4).
+	// current revision (IMPL-083 phase 5 §4).
 	CodeWorkReadSnapshotStale wire.Code = "work_read_snapshot_stale"
 	// CodeOnlyOwner: only the owner of the work may hand messages to it or read its thread.
 	CodeOnlyOwner wire.Code = "only_owner"
@@ -266,7 +266,7 @@ type Authority struct {
 
 // CreateBody asks Core to create the work WorkID by the assembly revision. The owner is the authority's
 // owner. HostID is HostAuto or the chosen computer. RequestID is the idempotency key of the attempt. Cooperation is the
-// switch "Cooperation" of the creation (IMPL-067 10G-S, В3): nil leaves the default, which is on while the cooperation is
+// switch "Cooperation" of the creation (IMPL-067 10G-S, V3): nil leaves the default, which is on while the cooperation is
 // available in Core and off otherwise; false gives the work no cooperator and no ambient; true is on only while Core allows
 // it. Core freezes the effective value in the attempt, and a repeat of the request id must carry the same value.
 // CooperatorRuntime is the runtime the owner chose for the cooperator of the work (IMPL-069, owner decision of 9 November 2026):
@@ -427,7 +427,7 @@ type AcceptBody struct {
 	Text              string `json:"text"`
 	ReplyToQuestionID string `json:"replyToQuestionId,omitempty"`
 	ReplyToMessage    string `json:"replyToMessage,omitempty"`
-	// SourceMessageID, OriginalAuthor and Traceparent are the origin of an owner's message (IMPL-083 Ф4 H4).
+	// SourceMessageID, OriginalAuthor and Traceparent are the origin of an owner's message (IMPL-083 phase 4 H4).
 	// They are empty for every other hand-over, so an absent origin keeps the bytes of the earlier protocol.
 	SourceMessageID string `json:"sourceMessageId,omitempty"`
 	OriginalAuthor  string `json:"originalAuthor,omitempty"`
@@ -448,7 +448,7 @@ type AcceptResponse struct {
 	CommandID string `json:"commandId"`
 	Outcome   string `json:"outcome"`
 	Reason    string `json:"reason,omitempty"`
-	// Publication is set only for a message Core ordered onto a local route (IMPL-083 Ф4 L10); absent, the answer is the earlier one.
+	// Publication is set only for a message Core ordered onto a local route (IMPL-083 phase 4 L10); absent, the answer is the earlier one.
 	Publication *PublicationGrant `json:"publication,omitempty"`
 }
 

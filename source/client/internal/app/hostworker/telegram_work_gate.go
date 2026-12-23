@@ -278,7 +278,7 @@ func (j *workTelegramJournal) admitsTelegram(ctx context.Context, binding ports.
 	return "", false
 }
 
-// readCheck is the check each Telegram read of a Work attempt runs before it reads (IMPL-084 Ф7 A13): the audience is asked again, so a read
+// readCheck is the check each Telegram read of a Work attempt runs before it reads (IMPL-084 phase 7 A13): the audience is asked again, so a read
 // after the Work stopped being the owner's own assignment in the owner's private Work is refused, not only the reads at the start of the attempt.
 func (j *workTelegramJournal) readCheck(binding ports.WorkParticipantBinding) func(context.Context) error {
 	return func(ctx context.Context) error {

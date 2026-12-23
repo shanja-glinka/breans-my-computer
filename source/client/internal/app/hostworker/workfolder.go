@@ -24,7 +24,7 @@ var ErrWorkFolder = errors.New("work folder refused")
 type WorkspaceRef struct {
 	RealPath string
 	Mode     string
-	// Generation is the generation of the folder binding on this computer (IMPL-071 З5): it grows with every write of the folder.
+	// Generation is the generation of the folder binding on this computer (IMPL-071 Z5): it grows with every write of the folder.
 	Generation int64
 }
 
@@ -185,7 +185,7 @@ type WorkHost struct {
 	MCP []orch.WorkMCP
 	// ListTools lists the real tools of one MCP server; nil announces none. It runs at start, outside any sandbox.
 	ListTools func(ctx context.Context, server orch.WorkMCP) ([]string, error)
-	// Shell is the backend of the probe of the terminal of a work (IMPL-071 З5); nil earns no work_shell_v1.
+	// Shell is the backend of the probe of the terminal of a work (IMPL-071 Z5); nil earns no work_shell_v1.
 	Shell *ShellProbeBackend
 }
 

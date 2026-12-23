@@ -29,7 +29,7 @@ type LoginRoutes interface {
 	// SelectAfter chooses the login a turn goes on to after the login after left it (see [providerlogins.SelectAfter]); ok is false when the
 	// circle of the turn is closed.
 	SelectAfter(executor string, circle providerlogins.Circle, compatible func(providerlogins.Login) bool, now time.Time) (route LoginRoute, ok bool)
-	// Circle returns the circle of a turn of job on executor (D-192 п. 13): the logins it already left, in the order it left them; the circle
+	// Circle returns the circle of a turn of job on executor (D-192 item 13): the logins it already left, in the order it left them; the circle
 	// never goes back to them. The circle lives in the registry file, so it survives a restart of the host.
 	Circle(job, executor string) providerlogins.Circle
 	// Visit records that a turn of job on executor left the login with id for the next one, for the switch reason. It reports whether the
@@ -60,7 +60,7 @@ type LoginRoutes interface {
 }
 
 // SessionLogins is the seam between the registry of provider logins and the interactive sessions of the computer (IMPL-087 sessions v1,
-// D-192 п. 13): a new pane chooses its login once and keeps it, its trial is held by the pane and released only by it, and a profile that
+// D-192 item 13): a new pane chooses its login once and keeps it, its trial is held by the pane and released only by it, and a profile that
 // did not match its probe marks the login for the owner's confirmation.
 type SessionLogins interface {
 	LoginRoutes

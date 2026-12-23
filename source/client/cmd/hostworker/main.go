@@ -182,7 +182,7 @@ func run() error {
 	}
 	machine := machinehttp.NewClient(cfg.OrchURL, cfg.MachineHTTPTimeout, signer)
 	link := hostclient.New(machine, cfg.HostID)
-	// The candidates of Discussion attempts go out on the machine transport of this host, as its other calls (IMPL-083 Ф5 H).
+	// The candidates of Discussion attempts go out on the machine transport of this host, as its other calls (IMPL-083 phase 5 H).
 	loopLink := hostclient.NewLink(machine)
 	// The admission barrier of this worker, and the update status of the personal program that every poll reports.
 	gate := hostworker.NewGate()
@@ -203,7 +203,7 @@ func run() error {
 		program = programWithDesktop(ctx, program, desktop)
 		loops.Go(desktop.RunChecks)
 	}
-	// Why the probe leaves an executor out goes with every status report (IMPL-077 Г11); only a personal program reports one.
+	// Why the probe leaves an executor out goes with every status report (IMPL-077 G11); only a personal program reports one.
 	issues := hostworker.NewProviderIssues().WithOwnCLI(cliPlan.Fallbacks.Using)
 	program = issues.Program(program)
 	installs := hostworker.CLIInstalls{Jobs: cliPlan.Installs, Issues: issues, Update: cliPlan.Update, Log: logger}
@@ -238,10 +238,13 @@ func run() error {
 		}
 	}
 	runner := processRunner{isolation: isolation, groups: groups, cli: cliPlan.Fallbacks}
+	if isolation != nil {
+		runner.digests = &digestCache{} // the CLIs of a system host, which root alone installs
+	}
 	baseEnv := []string{"PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8"}
 	executors := map[string]ports.CLIExecutor{}
 	var principals []ports.PrincipalInfo
-	// Each principal logs in once into its own login folder (D-92 п. 9); the CLIs
+	// Each principal logs in once into its own login folder (D-92 item 9); the CLIs
 	// of its turns and sessions run in that folder, with no copy and no lease.
 	homes := map[string]hostworker.PrincipalHome{}
 	// turns counts the turns of a personal computer; nil on the fake and shared hosts.
@@ -273,7 +276,7 @@ func run() error {
 		apiPrincipals := addAPIExecutors(cfg, executors, config.PersonalProviderAPIKey)
 		executors["claude"] = claudecli.New(claudecli.Config{Bin: cfg.ClaudeBin, ManagedVersion: cliPlan.installed["claude"], Runner: runner, Env: cliEnv, OwnLogin: ownLogin})
 		if ownLogin {
-			// The sign-in of the owner's CLIs is read again between registrations by local files only (IMPL-077 Г11).
+			// The sign-in of the owner's CLIs is read again between registrations by local files only (IMPL-077 G11).
 			checks := map[string]ports.LoginChecker{}
 			for name, exec := range executors {
 				if check, ok := exec.(ports.LoginChecker); ok {
@@ -313,7 +316,7 @@ func run() error {
 	link = linkWithProgram(link, program)
 	// A personal computer keeps the owner's own CLI login where the CLI keeps it,
 	// and the platform stores nothing. A shared host keeps one login folder per
-	// principal (D-92 п. 9); its one-time migration from the retired vault runs here.
+	// principal (D-92 item 9); its one-time migration from the retired vault runs here.
 	var store ports.CredentialStore
 	var folders hostworker.CredentialFolders
 	var migrate hostworker.LoginMigration
@@ -389,7 +392,7 @@ func run() error {
 		quota.WithClaude(claudeLogin, claudeCheckFetcher())
 	}
 	// The checks of the principals this host registered go to the Orchestrator every five minutes
-	// and after a login is activated; a personal computer and the fake stand report none (D-92 п. 7).
+	// and after a login is activated; a personal computer and the fake stand report none (D-92 item 7).
 	var checker *hostworker.PrincipalChecker
 	if !cfg.Fake && cfg.PersonalKeyRoot == "" {
 		checker = hostworker.NewPrincipalChecker(hostworker.CheckTargetsOf(principals), quota, link, logger)
@@ -425,7 +428,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	// The store of the files of a Work and its transfer to Core (IMPL-071 П7, stage 3); no turn calls it yet.
+	// The store of the files of a Work and its transfer to Core (IMPL-071 P7, stage 3); no turn calls it yet.
 	registration := &registrationGeneration{}
 	workFiles, closeWorkFiles, err := newWorkFiles(cfg, state, workCoreDir, workCoreRequested(os.Args[1:]), signer, loops, logger, registration)
 	if err != nil {
@@ -555,19 +558,19 @@ func run() error {
 	if systemLoop {
 		assistantExecutor = assistant.Serves
 	}
-	// The QR logins this computer starts are pushed to Orchestrator on the host's own signed channel (IMPL-084 Ф3 D6).
+	// The QR logins this computer starts are pushed to Orchestrator on the host's own signed channel (IMPL-084 phase 3 D6).
 	telegramPusher := hostworker.NewTelegramLoginPusher(telegram, link, logger)
 	if assistant != nil && !systemLoop {
 		// The owner's personal assistant reads and writes Telegram through the tools of the frozen catalogue; every write goes through the host's gate to Messenger.
 		assistant.UseTelegram(telegram, telegramPusher)
-		// D-194 п. 2: the chats of the Telegram dialogs of assignments are read here and an unanswered incoming message wakes the agent,
+		// D-194 item 2: the chats of the Telegram dialogs of assignments are read here and an unanswered incoming message wakes the agent,
 		// also right after the computer was off.
 		if telegram != nil {
 			watcher := hostworker.NewTelegramWatcher(telegram, link, logger)
 			assistant.UseTelegramWatcher(watcher)
 			loops.Go(watcher.Run)
 		}
-		// IMPL-085 (D-195 п. 11): the skills installed for every Claude and Codex account of this computer are indexed here and
+		// IMPL-085 (D-195 item 11): the skills installed for every Claude and Codex account of this computer are indexed here and
 		// reported to the catalog by name, description and fingerprint; their texts are read from the disk for the owner's turns only.
 		localSkills = hostworker.NewLocalSkills(hostworker.LocalSkillsConfig{
 			Roots: localSkillRoots(os.Getenv("HOME"), loginRegistry), StatePath: filepath.Join(state, "assistant", "skills-sync.json"),
@@ -619,7 +622,7 @@ func run() error {
 	// supervised core is verified and answers (IMPL-067 B5c-2); a core that cannot be set up is never live.
 	var workCoreState func() hostworker.WorkCoreState
 	var workCore *workCoreSupervisor
-	// The protected local Work lane (IMPL-083 Ф4 §4.2): only beside a supervised work core and with Core's lease key.
+	// The protected local Work lane (IMPL-083 phase 4 §4.2): only beside a supervised work core and with Core's lease key.
 	var lane *localLane
 	var serveLane func(context.Context) error
 	if workCoreRequested(os.Args[1:]) {
@@ -644,7 +647,7 @@ func run() error {
 	}
 	workHost := newWorkHost(cfg, state, workCoreDir, logger)
 	if workHost != nil && workSessions != nil {
-		// The probe of the terminal drives tmux of its own, with the secrets planted in its environment (IMPL-071 З5). The terminal is
+		// The probe of the terminal drives tmux of its own, with the secrets planted in its environment (IMPL-071 Z5). The terminal is
 		// the owner's own login shell in a clean environment: the launcher takes only the locale from the program's.
 		if tmuxBin := workSessionsTmux(); tmuxBin != "" {
 			launcher := worksession.NewShellLauncher(worksession.ShellLauncherConfig{Env: baseEnv})
@@ -717,7 +720,7 @@ func run() error {
 		Credentials: credentials, Commands: commands, CommandWake: commandWake, UpdateWake: updateWake, Journal: journal, Instrumental: instrumental,
 		Transfers:    transferReadiness,
 		ProviderKeys: link,
-		// The adapters apply the personal deny profile (D-92 п. 8) to every run that needs it, but no executor
+		// The adapters apply the personal deny profile (D-92 item 8) to every run that needs it, but no executor
 		// announces cross_person_safe_v1 yet: an executor is declared here only after its profile is checked on
 		// the pinned binary itself (IMPL-059 acceptance), so participants' turns on an owner's computer are
 		// refused until then.
@@ -736,7 +739,7 @@ func run() error {
 		WorkTelegram:    newWorkTelegramCaller(workCoreDir),
 		TelegramServers: telegrammcp.Factory{},
 	}, logger)
-	// The file calls carry the registration generation of this process from now on (IMPL-084 Ф4-O4 C3).
+	// The file calls carry the registration generation of this process from now on (IMPL-084 phase 4-O4 C3).
 	registration.set(worker.Generation)
 	// A helper of a computer task runs by the skills of this computer its task named: their folders are copied into its working folder.
 	worker.UseLocalSkills(localSkills)
@@ -946,6 +949,8 @@ type processRunner struct {
 	groups    *processhost.Registry
 	// cli lets the owner's CLI run in place of a copy that is not installed yet (D-181); nil leaves every path as it is.
 	cli *cliFallbacks
+	// digests keeps the digest of a CLI file only root can change; nil reads the file at every call.
+	digests *digestCache
 }
 
 var (
@@ -1116,7 +1121,7 @@ func (r processRunner) Resolve(executable string) (ports.Binary, error) {
 		bin.LauncherTarget = target
 		file = target
 	}
-	digest, err := fileDigest(file)
+	digest, err := r.digests.of(file)
 	if err != nil {
 		return ports.Binary{}, err
 	}

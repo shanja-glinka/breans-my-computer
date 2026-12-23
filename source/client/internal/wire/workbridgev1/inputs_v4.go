@@ -18,7 +18,7 @@ const (
 	WorkInputGapOp = "work_input_gap"
 	// WorkPublicationRejectedOp identifies a rejected publication sent outside WorkSeq.
 	WorkPublicationRejectedOp = "work_publication_rejected"
-	// WorkPublicationVisibleOp identifies a visible publication sent outside WorkSeq (IMPL-083 Ф4 P3).
+	// WorkPublicationVisibleOp identifies a visible publication sent outside WorkSeq (IMPL-083 phase 4 P3).
 	WorkPublicationVisibleOp = "work_publication_visible"
 )
 

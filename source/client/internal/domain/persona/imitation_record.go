@@ -30,7 +30,7 @@ var (
 )
 
 // ProfileMode is the accepted way a profile's package was produced (block F:
-// «сохранить и простой вариант… чтобы можно было сравнить»).
+// «keep the simple variant too… so that they can be compared»).
 type ProfileMode string
 
 // Profile modes.
@@ -139,8 +139,8 @@ func (s ImportedSource) Dialogue() (Dialogue, error) {
 }
 
 // DeliveryPassport is the actual channel a prepare-profile run's
-// instructions travelled through, as the runner reported it (block F: «Отдельно
-// проверить фактический способ передачи инструкций»; 04-BOOTSTRAP.md
+// instructions travelled through, as the runner reported it (block F: «Check
+// separately how the instructions are actually passed»; 04-BOOTSTRAP.md
 // AP_CHANNEL_UNVERIFIED). Channel is "" until a run has reported one.
 type DeliveryPassport struct {
 	Channel string `json:"channel,omitempty"`
@@ -149,7 +149,7 @@ type DeliveryPassport struct {
 // ProfileEvidence is the doctored output of a prepare-profile run kept for
 // the profile's audit trail: what the extractor claimed and what
 // [ValidateReferences] had to drop for lacking real evidence (block F:
-// "утверждение без примера отбрасывается как недоказанное" is recorded, not
+// "a claim without an example is dropped as unproven" is recorded, not
 // silently swallowed). Zero value for a dialog-baseline profile, which never
 // runs extraction.
 type ProfileEvidence struct {

@@ -13,7 +13,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/worksessionv1"
 )
 
-// WorkSessionStore is the durable registry of work sessions (концепт 09 §4:
+// WorkSessionStore is the durable registry of work sessions (concept 09 §4:
 // Orchestrator owns the record, host placement, generations and the
 // reconciliation of stop). Every method decides authority inside the same
 // transaction that changes state.
@@ -71,7 +71,7 @@ type WorkSessionStore interface {
 	// ChangedWorkSessions lists sessions changed after since plus every
 	// active one, with the people who may view them (state feed).
 	ChangedWorkSessions(ctx context.Context, since time.Time) ([]WorkSessionChange, error)
-	// OpenWorkShell opens the read-only terminal of a work (IMPL-071 З5): the live shell of the same owner, work, computer and binding is
+	// OpenWorkShell opens the read-only terminal of a work (IMPL-071 Z5): the live shell of the same owner, work, computer and binding is
 	// returned (replayed); a live shell of another computer or binding is revoked and a new one is placed. A computer without
 	// work_shell_v1, one that is not the owner's, or one with the most shells open is [orch.ErrWorkShellUnsupported],
 	// [orch.ErrWorkSessionForbidden] or [orch.ErrWorkSessionUnavailable].
@@ -158,7 +158,7 @@ type WorkSessionSpec struct {
 	// login folder (owner decision, 5 Oct 2026).
 	Kept []string
 	// Principal names the principal whose login folder the session's CLI runs in; the
-	// launcher refuses any other folder (D-92 п. 9).
+	// launcher refuses any other folder (D-92 item 9).
 	Principal string
 	// LoginBind names the provider whose login the launcher binds into the unit as one file
 	// (IMPL-059 B2b; only "codex"). HOME is then the session home and CODEX_HOME the CLI folder
@@ -244,7 +244,7 @@ var (
 )
 
 // ErrIsolationRequired refuses a real provider session on a shared host
-// without the separate agent user (концепт 09 §8): only a personal machine
+// without the separate agent user (concept 09 §8): only a personal machine
 // of its owner may run one as the host user.
 var ErrIsolationRequired = errors.New("work session needs agent isolation on a shared host")
 

@@ -74,7 +74,7 @@ func assistantServer(bin string, runner ports.ProcessRunner, probe ports.CLIExec
 	}
 }
 
-// assistantClaudeServer builds the server of the owner's Claude assistant sessions (IMPL-083 Ф1b): the owner's Claude binary (a
+// assistantClaudeServer builds the server of the owner's Claude assistant sessions (IMPL-083 phase 1b): the owner's Claude binary (a
 // claude-work launcher keeps its own profile), the owner's environment, a private directory for the server's files and the
 // execution profile of a live session (no settings of the owner, every hook disabled) as argv of every thread's process.
 func assistantClaudeServer(bin string, runner ports.ProcessRunner, probe ports.CLIExecutor, root string, env []string) func(context.Context, string) (ports.AgentServerSpec, func() error, error) {
@@ -116,7 +116,7 @@ func liveLoginServer(reg *hostworker.LoginRegistry, runner ports.ProcessRunner, 
 }
 
 // newAssistantLoops builds the assistant runtime of a personal computer, or nil when it does not run here. Each provider CLI the
-// computer has gets its backend: Codex through app-server, Claude through live stream-json sessions (IMPL-083 Ф1b).
+// computer has gets its backend: Codex through app-server, Claude through live stream-json sessions (IMPL-083 phase 1b).
 func newAssistantLoops(enabled bool, codexBin, claudeBin string, probes map[string]ports.CLIExecutor, runner interface {
 	ports.ProcessRunner
 	ports.SessionRunner
@@ -201,6 +201,10 @@ func systemServerTree(sessions, principal, sessionKey string) string {
 // server that resumes the thread.
 const systemServerIdle = 10 * time.Minute
 
+// systemProtectedIdle is the same for a protected session, which every personal conversation is. Its server used to stay up until the
+// restart of the host, even after the conversation was deleted (IMPL-118).
+const systemProtectedIdle = 2 * time.Hour
+
 // systemAssistantConfig is the configuration of the assistant sessions of a system host (IMPL-083 F01). The loop state lives in root,
 // apart from a personal computer's. Each thread runs in loop-cwd/<key> of its session's server tree, which the launcher binds into the
 // server's unit, and the launcher shares that tree with the agent group before the thread starts. Every input of a live session is a
@@ -211,7 +215,7 @@ const systemServerIdle = 10 * time.Minute
 // the platform was refused as host_capability_missing (11.12).
 func systemAssistantConfig(bins systemCLIs, probes map[string]ports.CLIExecutor, runner systemRunner, isolation *agentlauncher.Launcher, bind hostworker.LoginBinder, root, sessions string, link ports.LoopLink, fetcher ports.AttachmentFetcher, report func(context.Context, string, ports.HostCommandUpdate) error, log *slog.Logger) (hostworker.AssistantLoopsConfig, error) {
 	cfg := hostworker.AssistantLoopsConfig{
-		ServerPerSession: true, ServerIdle: systemServerIdle, System: true,
+		ServerPerSession: true, ServerIdle: systemServerIdle, ProtectedIdle: systemProtectedIdle, System: true,
 		WriteFence: func(executor string) bool {
 			return (executor == clisupport.Codex && bins.codex != "" || executor == clisupport.Claude && runtime.GOOS == "linux" && bins.claude != "" && probes[executor] != nil) && processhost.PipeWriteDeadlinesSupported()
 		},

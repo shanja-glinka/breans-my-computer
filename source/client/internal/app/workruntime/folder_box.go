@@ -14,7 +14,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 )
 
-// Names of a box (IMPL-071 step П4). The box of a folder lies beside it, in a directory of its own, so it never lies inside the
+// Names of a box (IMPL-071 step P4). The box of a folder lies beside it, in a directory of its own, so it never lies inside the
 // folder of the owner and never overlaps it.
 const (
 	// BoxDirName is the directory, beside the chosen folder, that holds the boxes made from the folders of its parent.

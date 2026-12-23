@@ -92,7 +92,7 @@ func provenanceOf(row journalRow, traceparent string) (workstate.Provenance, err
 // insertProvenance writes the record of the position row.Seq in tx, the transaction that stores its event, with the trace
 // parent of the context of the append. A record is written once: a repeat that carries the same record is accepted, and one
 // that differs is refused, never overwritten. The stored record is read first, because the schema refuses a second insert of
-// a position (IMPL-083 Ф5 S01).
+// a position (IMPL-083 phase 5 S01).
 func insertProvenance(ctx context.Context, tx *sql.Tx, workID string, row journalRow) error {
 	p, err := provenanceOf(row, telemetry.Traceparent(ctx))
 	if err != nil {

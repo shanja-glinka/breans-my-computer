@@ -7,7 +7,7 @@ import (
 	"strconv"
 )
 
-// WorkCoreAssistantLane configures the local assistant lane of the work core (IMPL-083 Ф4): the socket of the Host
+// WorkCoreAssistantLane configures the local assistant lane of the work core (IMPL-083 phase 4): the socket of the Host
 // broker and the inherited descriptor that carries its shared secret. Both are empty when the lane is off.
 type WorkCoreAssistantLane struct {
 	// Socket is the absolute path of the Host socket, from WORKCORE_ASSISTANT_SOCKET.

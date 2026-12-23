@@ -9,14 +9,14 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
 )
 
-// StrictOrderKind reports whether a command kind carries the strict order of its session (IMPL-083 Ф5 R3-03): both input kinds
+// StrictOrderKind reports whether a command kind carries the strict order of its session (IMPL-083 phase 5 R3-03): both input kinds
 // do, and no other command kind does.
 func StrictOrderKind(kind string) bool {
 	return kind == CommandInputTools || kind == CommandInputAssignment
 }
 
 // ValidateStrictOrder checks the strict-order fields of the arguments of a command kind. Every input kind carries the strict order
-// (IMPL-084 Ф4-ORD), so an input without StrictOrder is refused; a prior input is a valid identifier when it is set. The fields belong
+// (IMPL-084 phase 4-ORD), so an input without StrictOrder is refused; a prior input is a valid identifier when it is set. The fields belong
 // to the input kinds only: another command kind carries neither. ValidateFormat and ValidateClaim do not check these fields.
 func (a InputArgs) ValidateStrictOrder(kind string) error {
 	if !StrictOrderKind(kind) {
@@ -31,7 +31,7 @@ func (a InputArgs) ValidateStrictOrder(kind string) error {
 	return nil
 }
 
-// InboxReceipt is the host's durable confirmation that a strict input is held in its ordered inbox (IMPL-083 Ф5 R3-03). The
+// InboxReceipt is the host's durable confirmation that a strict input is held in its ordered inbox (IMPL-083 phase 5 R3-03). The
 // Orchestrator accepts it only when ArgsDigest is the digest of the arguments it stored for that input.
 type InboxReceipt struct {
 	// ArgsDigest is the [ArgsDigest] of the arguments the host received.

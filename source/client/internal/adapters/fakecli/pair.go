@@ -150,7 +150,7 @@ func buildPair(executor string, m Markers, c promptContext, mode MutualReplyMode
 		stance = ""
 	}
 	// An overridden stance also chooses the text, so that the reply never
-	// contradicts the record (OUTPUT-CONTRACTS, «Связь двух выходов»).
+	// contradicts the record (OUTPUT-CONTRACTS, «The link between the two outputs»).
 	demo, ok := positionOfStance(stance)
 	if !ok {
 		demo = positionOfName(name)
@@ -168,7 +168,7 @@ func buildPair(executor string, m Markers, c promptContext, mode MutualReplyMode
 			Abstain: true,
 			Position: position{
 				// An abstention evaluated nothing new; Core's protocol block
-				// asks for exactly this pair (prompt.go, «Если добавить нечего»).
+				// asks for exactly this pair (prompt.go, «If there is nothing to add»).
 				Stance: firstNonEmpty(stance, stanceNotEvaluated), StatementType: demo.statementType,
 				Assumptions: assumptions, Change: change,
 			},

@@ -6,7 +6,7 @@ import (
 )
 
 // IsGeneralWindow reports whether the window is one of the general windows that keep a principal out
-// when used up (D-92 п. 9, B12 clarification): Claude's five_hour and seven_day, Codex's primary and
+// when used up (D-92 item 9, B12 clarification): Claude's five_hour and seven_day, Codex's primary and
 // secondary window of the main bucket. A model-specific window (seven_day_opus), credits and extra
 // usage never exclude. The web panel uses the identical set.
 func (w CheckWindow) IsGeneralWindow() bool {
@@ -18,7 +18,7 @@ func (w CheckWindow) IsGeneralWindow() bool {
 }
 
 // ExhaustionInForce reports whether the balancer still keeps the principal out because of this
-// check (D-92 п. 9, IMPL-059 B12). The Orchestrator stores the exclusion deadline with the check, and
+// check (D-92 item 9, IMPL-059 B12). The Orchestrator stores the exclusion deadline with the check, and
 // that deadline is the answer: an exhausted check is in force while now is before ExcludedUntil
 // (B12b). The windows are not consulted when it is present, because the published window list is
 // cut and the window that holds the exclusion may be the one cut. Only a check without a deadline

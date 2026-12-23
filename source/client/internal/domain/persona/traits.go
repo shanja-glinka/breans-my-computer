@@ -18,16 +18,16 @@ type State string
 
 // Axis states.
 const (
-	// StateUnset means «не настроено»: the axis is not mentioned in the
+	// StateUnset means «not configured»: the axis is not mentioned in the
 	// instructions at all. An axis missing from [Traits.Axes] is unset.
 	StateUnset State = "unset"
-	// StateUnknown means «нет данных»: the instructions explicitly forbid
+	// StateUnknown means «no data»: the instructions explicitly forbid
 	// inventing this side of the character. It may still carry conditional
 	// rules (AP-I16, C-08 of IMPL-040): an imitation profile that observed
 	// the axis only under a named condition keeps those rules, and the
 	// base — the behaviour outside every condition — stays unknown.
 	StateUnknown State = "unknown"
-	// StateInherit means «наследовать»: take the value of the imitation
+	// StateInherit means «inherit»: take the value of the imitation
 	// profile the behaviour version pins ([Traits.Profile], AP-I17). It is
 	// resolved whenever a version is built or compiled (see
 	// [MergeAcceptedTraits], [ApplyPinnedProfile] and [Compile]); without a
@@ -79,7 +79,7 @@ const (
 	MaxRulesPerAxis = 8
 
 	// MaxConditionLength bounds one condition in runes; a condition names a
-	// situation («с заказчиком»), not a paragraph of instructions.
+	// situation («with the customer»), not a paragraph of instructions.
 	MaxConditionLength = 200
 )
 
@@ -101,8 +101,8 @@ const (
 var ErrUnsupportedCompilerRevision = errors.New("unsupported compiler revision")
 
 // Rule is a conditional level of an axis: under Condition the agent behaves
-// as Level instead of the axis's base level (06 §2 «Контекстно разрешимое
-// различие»). An empty Condition is indistinguishable from the base value.
+// as Level instead of the axis's base level (06 §2 «A difference
+// resolved by context»). An empty Condition is indistinguishable from the base value.
 type Rule struct {
 	Level     int    `json:"level"`
 	Condition string `json:"condition"`
@@ -142,7 +142,7 @@ type Traits struct {
 	CatalogVersion string           `json:"catalogVersion"`
 	Mode           Mode             `json:"mode,omitempty"`
 	Axes           map[AxisID]Value `json:"axes"`
-	// StrongLanguage is the switch «Использовать речевые обороты» (D-169 п. 9): a coarse colloquial vocabulary, in the language of
+	// StrongLanguage is the switch «Use figures of speech» (D-169 item 9): a coarse colloquial vocabulary, in the language of
 	// the conversation, is the agent's usual speech. It is off by default, a document without it stays byte for byte as it was,
 	// and only the compiler of the current revision renders it (see [compileV5]).
 	StrongLanguage bool `json:"strongLanguage,omitempty"`
@@ -166,12 +166,12 @@ type Traits struct {
 	compilerRevision string
 }
 
-// CurrentCompilerRevision names the character compiler revision new behaviour versions pin (D-150 п. 4) and the one an upgrade
+// CurrentCompilerRevision names the character compiler revision new behaviour versions pin (D-150 item 4) and the one an upgrade
 // moves existing versions to (D-162).
 func CurrentCompilerRevision() string { return currentCompilerRevision }
 
 // CompilerRevisionOutdated reports whether a stored revision is a supported one below the current: the absent original and the
-// earlier revisions (D-162 п. 1). An unsupported revision is not outdated; it stays refused. Revision 6 (the personality card, D-170)
+// earlier revisions (D-162 item 1). An unsupported revision is not outdated; it stays refused. Revision 6 (the personality card, D-170)
 // is not outdated either: it is above the current one, and what an outdated card means is decided with the card's lifecycle.
 func CompilerRevisionOutdated(revision string) bool {
 	return supportedCompilerRevision(revision) && revision != currentCompilerRevision && revision != cardCompilerRevision
@@ -242,7 +242,7 @@ func Normalize(t Traits) (Traits, error) {
 			continue
 		}
 		known++
-		// The additional axes are set by the owner only (D-169 п. 3): a profile never describes them, so there is nothing to inherit. An
+		// The additional axes are set by the owner only (D-169 item 3): a profile never describes them, so there is nothing to inherit. An
 		// impossible state is refused like the other ones here, not turned into a derived value the operator never chose.
 		if v.State == StateInherit && a.Group == GroupExtra {
 			return Traits{}, invalid("traits.axes."+string(a.ID)+".state", "inherit is not available for an axis the imitation profile does not describe")
@@ -346,7 +346,7 @@ func normalizeValue(id string, v Value) (out Value, keep bool, err error) {
 // trimmed with inner whitespace collapsed, identical rules are merged and a
 // rule equal to the base value is dropped. A rule without a condition is
 // indistinguishable from the base; on an unknown base it would silently
-// turn «нет данных» into a level, so it is refused there.
+// turn «no data» into a level, so it is refused there.
 func normalizeRules(field string, base int, rules []Rule) ([]Rule, error) {
 	if len(rules) > MaxRulesPerAxis {
 		return nil, invalid(field+".rules", fmt.Sprintf("must have at most %d rules", MaxRulesPerAxis))
@@ -381,7 +381,7 @@ func normalizeRules(field string, base int, rules []Rule) ([]Rule, error) {
 // quotes, repeated whitespace and trailing punctuation do not distinguish
 // two situations. Anything beyond that is left to behavioural tests; a
 // structural check cannot prove two free-text conditions different
-// (06 §5 «Ограничение»).
+// (06 §5 «Limitation»).
 func conditionKey(condition string) string {
 	key := strings.ToLower(strings.Join(strings.Fields(condition), " "))
 	return strings.Trim(key, " .,;:!?«»\"'")

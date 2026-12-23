@@ -5,7 +5,7 @@ import (
 	"unicode/utf8"
 )
 
-// The reply block of a message of a person (IMPL-071 П8, D-145): the message the person replied to and the chain above it, as the
+// The reply block of a message of a person (IMPL-071 P8, D-145): the message the person replied to and the chain above it, as the
 // Messenger of the conversation froze it when it accepted the message. Core keeps the bytes it was given and hands them to the
 // computer in AcceptMessageArgs.Reply; the computer shows them to the agent as quoted data of their authors, never as instructions.
 

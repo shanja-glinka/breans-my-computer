@@ -21,7 +21,7 @@ const systemctlPath = "/bin/systemctl"
 const turnUnitListTimeout = 5 * time.Second
 
 // maxTurnUnits bounds the names of one listing: a host that runs more turn units reports none, since a report that cannot name every
-// unit proves nothing (IMPL-084 Ф4-O6).
+// unit proves nothing (IMPL-084 phase 4-O6).
 const maxTurnUnits = 256
 
 // TurnUnitsNow is [Launcher.LiveTurnUnits] for a poll: bounded by its own timeout, and ok false
@@ -34,7 +34,7 @@ func (l *Launcher) TurnUnitsNow() (units []string, ok bool) {
 }
 
 // LiveTurnUnits lists the turn units that systemd still runs: active, activating, deactivating or reloading (IMPL-060). Their names
-// have no .service suffix: threads-turn-<turn> (IMPL-084 Ф4-O6). An empty list is the host's evidence that no model turn of any earlier
+// have no .service suffix: threads-turn-<turn> (IMPL-084 phase 4-O6). An empty list is the host's evidence that no model turn of any earlier
 // attempt has a process left, whatever its journal knew; the Orchestrator then closes the attempts it holds in outcome_unknown for this
 // host. A failed listing, or one with more than maxTurnUnits names, is an error, never an empty list. The listing needs no privilege.
 func (l *Launcher) LiveTurnUnits(ctx context.Context) ([]string, error) {

@@ -40,7 +40,7 @@ const maxTreeBytes = 64 << 20
 func Target() string { return runtime.GOOS + "-" + runtime.GOARCH }
 
 // ToolsRoot returns the directory the toolsets live in: <program home>/tools/video for the installed program (the home of
-// «Мой компьютер», which no work folder may equal, contain or lie in), else ~/.breans/dev-tools/video for a development
+// «My Computer», which no work folder may equal, contain or lie in), else ~/.breans/dev-tools/video for a development
 // build (~/.breans is closed to work folders too); installed reports which. It is "" when neither is known.
 func ToolsRoot(programHome, home string) (root string, installed bool) {
 	if programHome != "" {

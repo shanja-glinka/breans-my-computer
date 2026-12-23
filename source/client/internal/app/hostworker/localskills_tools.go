@@ -266,7 +266,7 @@ func (l *AssistantLoops) UseLocalSkills(s *LocalSkills) {
 }
 
 // skillCall serves skills_search and skill_read: Messenger checks the turn and asks the catalog, the text of a skill of this computer
-// is read here from the disk. A run of a Telegram correspondence never reads the skills of the computer (D-194 п. 2).
+// is read here from the disk. A run of a Telegram correspondence never reads the skills of the computer (D-194 item 2).
 func (l *AssistantLoops) skillCall(ctx context.Context, req loopv1.ActRequest, call ports.ToolCall, telegramRun bool) ports.ToolResult {
 	link, ok := l.cfg.Link.(ports.LoopBarrierLink)
 	if !ok {

@@ -208,7 +208,7 @@ func coreExecutor(signer machinehttp.Signer, cfg config.WorkCoreConfig, store *w
 	client := machinehttp.NewClient(cfg.OrchURL, cfg.BridgeTimeout, signer)
 	opts := []workbridge.Option{workbridge.WithCreationAttempts(store), workbridge.WithHeldTimeout(cfg.BridgeTimeout)}
 	if assistantLaneOf(store) != nil {
-		// The local assistant lane takes typed commands: the poll asks for them and checks every answer (IMPL-083 Ф4).
+		// The local assistant lane takes typed commands: the poll asks for them and checks every answer (IMPL-083 phase 4).
 		opts = append(opts, workbridge.WithTypedWork())
 	}
 	bridge, err := newModeBridge(client, cfg.HostID, store, store, opts...)
@@ -244,10 +244,10 @@ func serveAll(ctx context.Context, server *workapi.Server, store *worksqlite.Sto
 }
 
 func runManagedWorkLoops(ctx context.Context, wg *sync.WaitGroup, errs chan<- error, store *worksqlite.Store, exec workstate.Executor, reg workstate.Registrar, proj workstate.Projector, cfg config.WorkCoreConfig, notes *workruntime.Notes, creations *creationLoop, assemblies *workruntime.RegisterAssembly, audience workruntime.ExchangeAudience, logger *slog.Logger) {
-	// The note of every work with a folder is kept in the folder of its project (IMPL-071 З7): once a minute and at the stop.
+	// The note of every work with a folder is kept in the folder of its project (IMPL-071 Z7): once a minute and at the stop.
 	wg.Go(func() { errs <- runNotes(ctx, store, cfg, logger) })
 	// The attempts whose run Core reported as changed reach the reconciliation queue on attempts; the commits of the store wake the
-	// scheduler on changes and wake the push beside it (IMPL-083 Ф2, design D8 and D9).
+	// scheduler on changes and wake the push beside it (IMPL-083 phase 2, design D8 and D9).
 	attempts := make(chan workruntime.AttemptPoints)
 	coverage := &heldRunCoverage{}
 	wg.Go(func() {
@@ -267,7 +267,7 @@ func runManagedWorkLoops(ctx context.Context, wg *sync.WaitGroup, errs chan<- er
 	}
 	// The checks of the batches (IMPL-072 A6, A7) run their programs beside the scheduler, so a long check never holds a turn back.
 	wg.Go(func() { errs <- runBatchChecks(ctx, store, cfg, logger) })
-	// The local assistant lane offers the Starts of the representative to the Host and watches them (IMPL-083 Ф4); it runs
+	// The local assistant lane offers the Starts of the representative to the Host and watches them (IMPL-083 phase 4); it runs
 	// with the scheduler that reserves them.
 	if lane := assistantLaneOf(store); lane != nil {
 		wg.Go(func() { errs <- runAssistantLane(ctx, lane, logger) })
@@ -285,7 +285,7 @@ func runManagedWorkLoops(ctx context.Context, wg *sync.WaitGroup, errs chan<- er
 	}
 }
 
-// schedWakes are the wake channels of the scheduler beside its tickers (IMPL-083 Ф2, design D8): changes receives after a commit that
+// schedWakes are the wake channels of the scheduler beside its tickers (IMPL-083 phase 2, design D8): changes receives after a commit that
 // wrote the journal or the outbox, and attempts receives the attempts whose run Core reported as changed. A nil channel never fires.
 type schedWakes struct {
 	changes  <-chan struct{}
@@ -304,7 +304,7 @@ func runScheduler(ctx context.Context, store *worksqlite.Store, exec workstate.E
 // request, such as a missing capability of the computer, and the socket server reads the same notes. audience asks Core about the audience of
 // the works of an exchange (IMPL-072 A8); without it no exchange is delivered.
 func runSchedulerWithNotes(ctx context.Context, store *worksqlite.Store, exec workstate.Executor, reg workstate.Registrar, cfg config.WorkCoreConfig, notes *workruntime.Notes, audience workruntime.ExchangeAudience, wakes schedWakes, logger *slog.Logger) error {
-	// The Bridge grants come from the executor itself: the run id recorder that wraps it below does not pass them on (IMPL-083 Ф4 L1).
+	// The Bridge grants come from the executor itself: the run id recorder that wraps it below does not pass them on (IMPL-083 phase 4 L1).
 	grants, routedGrants := exec.(workruntime.BridgeGrants)
 	exec = runIDRecorder{Executor: exec, store: store, logger: logger}
 	hostClock := clock.NewSystem()
@@ -329,14 +329,14 @@ func runSchedulerWithNotes(ctx context.Context, store *worksqlite.Store, exec wo
 	ids := idgen.NewRandom()
 	schedule := workruntime.NewSchedule(store, ids).WithClock(hostClock).WithJournal(store).WithRepoDocs(workruntime.NewRepoDocs(store)).WithRoleTools(workruntime.NewRoleToolNotes(store)).WithStage(stage).WithLogger(logger).WithFirstGrantBackoff(cfg.ScheduleInterval).WithProjectDeliveryChecks(deliveryChecks)
 	if routedGrants {
-		// A routed Work takes its Bridge run keys from Core's grants (IMPL-083 Ф4 L1).
+		// A routed Work takes its Bridge run keys from Core's grants (IMPL-083 phase 4 L1).
 		schedule.WithBridgeGrants(grants)
-		// The same grant tells the local lane that Core rotated a Work to a later route epoch (IMPL-083 Ф4).
+		// The same grant tells the local lane that Core rotated a Work to a later route epoch (IMPL-083 phase 4).
 		if lane := assistantLaneOf(store); lane != nil && lane.route != nil {
 			lane.route.WithScopeRefresh(scopeRefresh(store, grants))
 		}
 	}
-	// The reconciliation of the accepted attempts is a queue beside the scheduler (IMPL-083 Ф2, design fix C): its owner takes the point
+	// The reconciliation of the accepted attempts is a queue beside the scheduler (IMPL-083 phase 2, design fix C): its owner takes the point
 	// signals of the runs wait and the safety candidates of the reconciliation pass, and its workers ask Core, so a slow call never holds
 	// the scheduler.
 	// The video tools come with the core (D-196): an installed program fetches its pinned set in the background once.
@@ -388,7 +388,7 @@ func runSchedulerWithNotes(ctx context.Context, store *worksqlite.Store, exec wo
 	}
 	resourceTick := time.NewTicker(resourceInterval)
 	defer resourceTick.Stop()
-	// The calls of Telegram tools of the ended writes are pruned once an hour (IMPL-084 R14, D-191 п. 6).
+	// The calls of Telegram tools of the ended writes are pruned once an hour (IMPL-084 R14, D-191 item 6).
 	telegramCallsTick := time.NewTicker(time.Hour)
 	defer telegramCallsTick.Stop()
 	wakeDelivery := func() {
@@ -442,7 +442,7 @@ func runSchedulerWithNotes(ctx context.Context, store *worksqlite.Store, exec wo
 	}
 }
 
-// telegramCallsRetention is how long the calls of Telegram tools are kept once their write has ended (D-191 п. 6: 14 days).
+// telegramCallsRetention is how long the calls of Telegram tools are kept once their write has ended (D-191 item 6: 14 days).
 const telegramCallsRetention = 14 * 24 * time.Hour
 
 // telegramCallsBatch bounds the calls one pass removes.
@@ -677,7 +677,7 @@ func runFolders(ctx context.Context, store *worksqlite.Store, link workstate.Fol
 	uc := workruntime.NewFolderRequests(link, store, store, folderPolicy(cfg), folderdialog.New()).
 		WithRoleTools(workruntime.NewToolAdmin(store, clock.NewSystem())).
 		WithBox(git).
-		// The notes of earlier works (IMPL-071 З7): offered with the listing of a folder, started from in a box, and their writing reported.
+		// The notes of earlier works (IMPL-071 Z7): offered with the listing of a folder, started from in a box, and their writing reported.
 		WithNotes(worknote.New(git, clock.NewSystem().Now), store, store, git).
 		WithBoxPreview(resourcesOf(store, cfg)).
 		WithLogger(logger)
@@ -713,7 +713,7 @@ func runFolders(ctx context.Context, store *worksqlite.Store, link workstate.Fol
 }
 
 // runNotes writes the notes of the works into their folders once every workruntime.NoteWriteInterval and, after ctx ended, once more with
-// every interval waived, so a stop leaves the notes at the last journal (IMPL-071 З7). A failure of one note is recorded in the status of its work;
+// every interval waived, so a stop leaves the notes at the last journal (IMPL-071 Z7). A failure of one note is recorded in the status of its work;
 // a failure of the store is logged and the pass is asked again at the next tick. It returns when the last pass is done.
 func runNotes(ctx context.Context, store *worksqlite.Store, cfg config.WorkCoreConfig, logger *slog.Logger) error {
 	git := gitbox.New(config.GitEnvironment())
@@ -784,7 +784,7 @@ func runBatchChecks(ctx context.Context, store *worksqlite.Store, cfg config.Wor
 }
 
 // runCommands applies the site commands that Core leases to this host (IMPL-067 B3b). Core holds each poll until a command is ready or
-// workbridgev1.MaxWaitMS passes (IMPL-083 Ф2, design D4): the loop asks again at once after a command or a held empty answer, and
+// workbridgev1.MaxWaitMS passes (IMPL-083 phase 2, design D4): the loop asks again at once after a command or a held empty answer, and
 // pauses for the command poll interval after a failure or an empty answer that came sooner. A failure of Core leaves the commands
 // leased; a failure of the local store stops the loop.
 func runCommands(ctx context.Context, store *worksqlite.Store, proj workstate.Projector, assemblies *workruntime.RegisterAssembly, cfg config.WorkCoreConfig, logger *slog.Logger) error {

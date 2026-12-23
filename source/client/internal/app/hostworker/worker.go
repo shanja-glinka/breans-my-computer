@@ -57,7 +57,7 @@ type TurnStage struct {
 
 // Config describes one host.
 type Config struct {
-	// F5 is the candidate link of Discussion attempts (IMPL-083 Ф5 H); nil keeps the host off the shared loop.
+	// F5 is the candidate link of Discussion attempts (IMPL-083 phase 5 H); nil keeps the host off the shared loop.
 	DiscussionLink ports.LoopHostLink
 	// Personal limits computer-help declaration to the enrolled owner computer.
 	Personal bool
@@ -87,21 +87,21 @@ type Config struct {
 	NativeTools     bool
 	NativeToolGuard ports.NativeToolGuard
 	// LocalAuthority completes a local start with the provider authority and route Core signed for its lease. Nil leaves every
-	// local start without authority, and the pipeline refuses it before any spawn (IMPL-083 Ф4 block R).
+	// local start without authority, and the pipeline refuses it before any spawn (IMPL-083 phase 4 block R).
 	LocalAuthority LocalAuthoritySource
 	// AssistantTools starts the attempt-scoped loopback server that offers a local assistant turn its representative actions. Nil refuses
-	// every local turn before its CLI runs (IMPL-083 Ф4 L6).
+	// every local turn before its CLI runs (IMPL-083 phase 4 L6).
 	AssistantTools ports.AssistantToolServerFactory
 	// LocalAssistant relays the actions of a local turn to the work core and records the final each applied say commits. Nil refuses every
 	// local turn before its CLI runs.
 	LocalAssistant *LocalAssistantActs
 	// Telegram answers the Telegram tools a personal Work attempt is offered: its reads, and its writes once the host gate is set. Nil
-	// offers no Telegram tools (IMPL-084 Ф3-T3).
+	// offers no Telegram tools (IMPL-084 phase 3-T3).
 	Telegram *TelegramTools
 	// TelegramServers starts the attempt-scoped loopback server that offers those tools. Nil offers none.
 	TelegramServers ports.TelegramToolServerFactory
 	// WorkTelegram is the link to the Telegram write gate of the local work core. A personal Work attempt is offered the write tools only through
-	// it: every write asks the work core for its grant first. Nil leaves a Work attempt with the read tools alone (IMPL-084 Ф3-T4b).
+	// it: every write asks the work core for its grant first. Nil leaves a Work attempt with the read tools alone (IMPL-084 phase 3-T4b).
 	WorkTelegram ports.WorkTelegramCaller
 
 	HostID     string
@@ -140,7 +140,7 @@ type Config struct {
 	// worker_transfer_v1 out of the announced capabilities, so the Orchestrator never moves data to or from it.
 	Transfers TransferReadiness
 	// CrossPerson names the executors whose adapter applies the personal deny profile of a run that
-	// needs it (D-92 п. 8). Only a true entry may announce orch.CrossPersonFeature, and only for an
+	// needs it (D-92 item 8). Only a true entry may announce orch.CrossPersonFeature, and only for an
 	// allow-listed binary; any other executor refuses such runs with resource_unavailable.
 	CrossPerson map[string]bool
 	// Env is the base environment every CLI receives (PATH, locale).
@@ -187,7 +187,7 @@ type Config struct {
 	Gate *Gate
 	// Program reports the update status of the personal program, sent with the registration; nil reports none.
 	Program func() *ports.ProgramStatus
-	// Issues records why the probe leaves an executor out (IMPL-077 Г11); the same record wraps Program, so the reasons go
+	// Issues records why the probe leaves an executor out (IMPL-077 G11); the same record wraps Program, so the reasons go
 	// with the registration and every poll. Nil records nothing.
 	Issues *ProviderIssues
 	// WorkCoreDir is the data directory of the local Work core on this machine (IMPL-067 B3). Every provider turn
@@ -211,7 +211,7 @@ type Config struct {
 	WorkCore func() WorkCoreState
 	// WorkCoreWatch is how often the host checks that the announcement still matches WorkCore; zero takes five seconds.
 	WorkCoreWatch time.Duration
-	// WorkFiles is the transfer of the files of a Work between the store of this computer and Core (IMPL-071 П7, stage 3). Its
+	// WorkFiles is the transfer of the files of a Work between the store of this computer and Core (IMPL-071 P7, stage 3). Its
 	// presence announces workfilesv1.CapabilityWorkFilesV1 while the work core is live. No turn calls it yet (stages 4 and 5).
 	WorkFiles *WorkFileTransfer
 }
@@ -340,7 +340,7 @@ func New(link ports.HostLink, cfg Config, log *slog.Logger) *Worker {
 	}
 	// Every host says with every poll which registration generation it holds: the Orchestrator refuses a poll that names none, because it
 	// comes from a process that holds no registration, and never hands work, a Discussion turn included, to an older process of the same
-	// host (IMPL-083 Ф5 FIN-ORCH-05, IMPL-084 Ф7 A06). A link that cannot carry it polls as before.
+	// host (IMPL-083 phase 5 FIN-ORCH-05, IMPL-084 phase 7 A06). A link that cannot carry it polls as before.
 	if b, ok := link.(interface{ BindGeneration(func() int64) }); ok {
 		b.BindGeneration(w.Generation)
 	}
@@ -448,8 +448,8 @@ func (w *Worker) probeExecutors(ctx context.Context, only string, withWork bool)
 		if w.assistantLoopAnnounced(name, caps.CLIVersion) {
 			caps.Features = append(caps.Features, loopv1.Capability)
 			if w.cfg.AssistantWriteFence != nil && w.cfg.AssistantWriteFence(name) {
-				// The protected transport here keeps the strict input order of IMPL-083 Ф5 P (a durable inbox receipt): every protected input
-				// carries that order from its handout (IMPL-084 Ф4-ORD), so the write fence announces it too.
+				// The protected transport here keeps the strict input order of IMPL-083 phase 5 P (a durable inbox receipt): every protected input
+				// carries that order from its handout (IMPL-084 phase 4-ORD), so the write fence announces it too.
 				caps.Features = append(caps.Features, loopv1.CapabilityWriteFence, loopv1.CapabilityTools, loopv1.CapabilityAssignment,
 					loopv1.CapabilityInitiativeReturn)
 			}
@@ -460,7 +460,7 @@ func (w *Worker) probeExecutors(ctx context.Context, only string, withWork bool)
 			caps.Features = append(caps.Features, producttools.RichCheckFeature)
 		}
 		caps.Features = append(caps.Features, producttools.ObserveOnlyFeature)
-		// A host with a ready candidate link announces the Discussion protocol of IMPL-083 Ф5; the Orchestrator hands a Discussion turn only
+		// A host with a ready candidate link announces the Discussion protocol of IMPL-083 phase 5; the Orchestrator hands a Discussion turn only
 		// to a host that did, since an older one would run the turn without being able to submit its candidate (FIN-ORCH-02).
 		if linkReady(w.cfg.DiscussionLink) {
 			caps.Features = append(caps.Features, ports.DiscussionCapability)
@@ -1016,7 +1016,7 @@ func (w *Worker) commands(ctx context.Context) {
 }
 
 // noteUpdateRequired tells the owner, once per episode, that this computer runs a release the Orchestrator no longer accepts: the refusal is
-// not a lost lease, the host takes no work until it is updated (D-191 п. 2, IMPL-084 Ф7 A04).
+// not a lost lease, the host takes no work until it is updated (D-191 item 2, IMPL-084 phase 7 A04).
 func (w *Worker) noteUpdateRequired(ctx context.Context) {
 	// Both polls can discover a new floor before the feed switches. Keep waking the
 	// same rate-limited checker while refused, without blocking either poll.
@@ -1119,10 +1119,10 @@ type attempt struct {
 	pin       *folderPin
 	// trace is the parent of the attempt's request, taken from the envelope when it is well formed; empty otherwise (IMPL-083 F20).
 	trace string
-	// local is the local lane's record of this attempt (IMPL-083 Ф4 block R); nil on the Bridge path, which journals the attempt
+	// local is the local lane's record of this attempt (IMPL-083 phase 4 block R); nil on the Bridge path, which journals the attempt
 	// and sends its receipts to the Orchestrator.
 	local *localAttempt
-	// f5 is the shared-loop Discussion handout of the attempt (IMPL-083 Ф5 H); nil for every other attempt.
+	// f5 is the shared-loop Discussion handout of the attempt (IMPL-083 phase 5 H); nil for every other attempt.
 	pub *ports.DiscussionHandout
 }
 
@@ -1293,7 +1293,7 @@ func (w *Worker) refuse(ctx context.Context, env ports.Envelope) string {
 			return "credential_version_mismatch"
 		}
 		// A folder whose last CLI was not proven stopped takes no turn: the turn is
-		// refused before dispatch, so it is provably unsent (D-92 п. 9).
+		// refused before dispatch, so it is provably unsent (D-92 item 9).
 		if gate, ok := w.cfg.Credentials.(RecoveryGate); ok && p.AuthMode == "cli_login" && !ownKeyRoute(env) {
 			if err := gate.Gate(ctx, env.PrincipalID); err != nil {
 				return "credential_recovery_hold"
@@ -1408,7 +1408,7 @@ func (w *Worker) Handle(ctx context.Context, env ports.Envelope) {
 }
 
 // handle runs one envelope through the pipeline of the attempt. A nil local is the Bridge path. A non-nil local is the local lane
-// (IMPL-083 Ф4 block R): the same checks and the same provider run, with the receipts kept for the terminal of the attempt.
+// (IMPL-083 phase 4 block R): the same checks and the same provider run, with the receipts kept for the terminal of the attempt.
 func (w *Worker) handle(ctx context.Context, env ports.Envelope, local *localAttempt) {
 	// The envelope's trace is the only parent of this attempt: a span the caller left in ctx is cleared first, and an empty or
 	// malformed trace leaves the attempt without a parent (IMPL-083 F20).
@@ -1420,7 +1420,7 @@ func (w *Worker) handle(ctx context.Context, env ports.Envelope, local *localAtt
 	if local == nil && !w.begin(ctx, env) {
 		return
 	}
-	// A shared-loop Discussion attempt runs only fresh and under an F5 link; anything else is refused unsent (IMPL-083 Ф5 H).
+	// A shared-loop Discussion attempt runs only fresh and under an F5 link; anything else is refused unsent (IMPL-083 phase 5 H).
 	if env.Discussion != nil {
 		if code := w.refusal(env); code != "" {
 			_ = a.send(ctx, orch.ReceiptNoSend, failure{Code: code})
@@ -1509,7 +1509,7 @@ func (w *Worker) handle(ctx context.Context, env ports.Envelope, local *localAtt
 	}
 	if orch.CrossPersonRun(env.Authority, env.SelectedRoute) && !w.crossPersonReady(env.Executor, current.CLIVersion) {
 		// Another person's run needs the personal deny profile, which this host applies only for an announced
-		// executor on an allow-listed binary (D-92 п. 8). Nothing is spawned, so the refusal is provably unsent.
+		// executor on an allow-listed binary (D-92 item 8). Nothing is spawned, so the refusal is provably unsent.
 		// The owner's own runs are never refused for it.
 		if err := a.send(ctx, orch.ReceiptNoSend, failure{Code: "resource_unavailable"}); err != nil {
 			return
@@ -1578,7 +1578,7 @@ func (w *Worker) handle(ctx context.Context, env ports.Envelope, local *localAtt
 		defer pin.Close()
 	}
 	if workspace == nil {
-		// A helper of a computer task works in a folder of its own run under the Work folder profile (IMPL-085, D-195 п. 12).
+		// A helper of a computer task works in a folder of its own run under the Work folder profile (IMPL-085, D-195 item 12).
 		helperWS, note := w.helperWorkspace(env, turn, exec)
 		turn.SystemPrompt += note
 		if helperWS != nil {
@@ -1602,7 +1602,7 @@ func (w *Worker) handle(ctx context.Context, env ports.Envelope, local *localAtt
 	}()
 	if env.Payload.WorkAttempt != nil {
 		// The files of the messages the layer of this turn shows: copies of the delivered ones in the session of the turn, and the
-		// images of the incoming message for the model (IMPL-071 П7, stage 4). A file that cannot be staged stays readable by id.
+		// images of the incoming message for the model (IMPL-071 P7, stage 4). A file that cannot be staged stays readable by id.
 		files := w.turnFiles().Stage(ctx, env, a.workspace, attachments, env.Authority.Bounds.MaxInputBytes-inputBytes(turn))
 		defer func() {
 			// The copies are the turn's: while its stop is not proven they stay.
@@ -1754,7 +1754,7 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 		defer server.Close() //nolint:errcheck // attempt-scoped loopback role tool server
 		turn.PersonalRoleMCPAddress, turn.PersonalRoleMCPToken = server.Address(), server.Token()
 		turn.PersonalRoleTools = slices.Clone(grant.Tools)
-		// A role that may look at the owner's windows may also operate them through Computer Use (D-155, D-187 п. 7).
+		// A role that may look at the owner's windows may also operate them through Computer Use (D-155, D-187 item 7).
 		if computerUseAllowed && slices.ContainsFunc(grant.Tools, func(tool orchv1.PersonalRoleTool) bool { return tool.ImageOutputVersion != 0 }) {
 			turn.ComputerUseCommand = w.cfg.ComputerUseCommand
 		}
@@ -1863,7 +1863,7 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 		defer server.Close() //nolint:errcheck // attempt-scoped loopback server
 		turn.WorkSkillMCPAddress, turn.WorkSkillMCPToken = server.Address(), server.Token()
 		turn.WorkSkillNames = slices.Clone(env.Payload.WorkSkillNames)
-		// A Work role with the window image tool may also operate the owner's apps through Computer Use (D-155, D-187 п. 7).
+		// A Work role with the window image tool may also operate the owner's apps through Computer Use (D-155, D-187 item 7).
 		if computerUseAllowed && images && a.workRoleImages {
 			turn.ComputerUseCommand = w.cfg.ComputerUseCommand
 		}
@@ -1871,10 +1871,10 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 			turn.SystemPrompt += ownerProgressGuidance
 		}
 		// The Telegram tools of a personal computer are offered with the attempt as their scope, so a repeated write of the attempt meets the
-		// same identity (IMPL-084 Ф3-T3). A start that fails leaves the attempt without them; its Work skills still run. The account of the computer
+		// same identity (IMPL-084 phase 3-T3). A start that fails leaves the attempt without them; its Work skills still run. The account of the computer
 		// is read and written only for the owner's own assignment in the owner's private Work (D-191 item 5, D-187 item 2): the work core confirms
 		// it before any Telegram tool, the reads included, is offered, and the writes go through its gate. Without that link no tool is offered.
-		// Each read asks the work core again (IMPL-084 Ф7 A13), and the sends are signed with the role of the attempt (A12).
+		// Each read asks the work core again (IMPL-084 phase 7 A13), and the sends are signed with the role of the attempt (A12).
 		if binding := workParticipantBinding(env); w.cfg.Personal && w.cfg.Telegram != nil && w.cfg.TelegramServers != nil && w.workTelegram != nil {
 			if signer, admitted := w.workTelegram.admitsTelegram(runCtx, binding); admitted {
 				telegram := w.cfg.Telegram.WithGate(w.workTelegram.gate(binding)).WithAgent(signer).WithReadCheck(w.workTelegram.readCheck(binding))
@@ -1922,7 +1922,7 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 			}
 		}
 		// Both CLIs take the permission: Claude through its WebSearch tool, Codex through its hosted web search, which
-		// is otherwise off for a catalogue turn (IMPL-083 Ф3 final review F11).
+		// is otherwise off for a catalogue turn (IMPL-083 phase 3 final review F11).
 		// This turn will carry a local product catalog. The SDKs cannot
 		// combine it with their provider search tools.
 		if !wire.APIExecutor(env.Executor) && (unrestricted || guardApproved && searchPermitted) {
@@ -1983,7 +1983,7 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 	go func() {
 		defer close(beatDone)
 		if a.local != nil {
-			// The local lane renews no fence: its attempt ends with its context, which the terminal reads (IMPL-083 Ф4 block R).
+			// The local lane renews no fence: its attempt ends with its context, which the terminal reads (IMPL-083 phase 4 block R).
 			<-stopBeat
 			return
 		}
@@ -2144,7 +2144,7 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 			result, a.keepHelperFolder = w.withHelperFiles(env.AttemptID, folder, result)
 		}
 		if a.pub != nil {
-			// A shared-loop Discussion attempt keeps no native state: its candidate is accepted before its result receipt (IMPL-083 Ф5 H).
+			// A shared-loop Discussion attempt keeps no native state: its candidate is accepted before its result receipt (IMPL-083 phase 5 H).
 			w.finishDiscussion(ctx, a, result, continuation)
 			return
 		}
@@ -2226,7 +2226,7 @@ func (w *Worker) turn(env ports.Envelope) (ports.Turn, error) {
 		OutputSchema: env.Payload.OutputSchema, Model: env.Model, Effort: effectiveEffort(env), Workdir: work, Home: home,
 		Env: append(append([]string{}, w.cfg.Env...), "HOME="+home), Attachments: env.Payload.Attachments,
 		MaxOutputBytes: env.Limits.MaxOutputBytes, MaxRSSMB: env.Limits.MaxRSSMB,
-		// The personal deny profile (D-92 п. 8): the adapter applies it to every profile-required turn.
+		// The personal deny profile (D-92 item 8): the adapter applies it to every profile-required turn.
 		ProfileRequired: orch.ProfileRequired(env.Authority, env.Executor, env.Tools),
 		CrossPerson:     orch.CrossPersonRun(env.Authority, env.SelectedRoute),
 		ToolDenyPaths:   w.denyPaths(),

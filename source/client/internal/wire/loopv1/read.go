@@ -12,7 +12,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/toolv1"
 )
 
-// Text reads of the assistant (IMPL-083 Ф1c §3). They cross [ReadPath] and carry only text with its sources; the rich check runs on the
+// Text reads of the assistant (IMPL-083 phase 1c §3). They cross [ReadPath] and carry only text with its sources; the rich check runs on the
 // host and never crosses it.
 const (
 	// ToolListResources lists the resources of the owner's Breans data that the agent may read.

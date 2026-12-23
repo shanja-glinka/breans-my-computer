@@ -114,7 +114,7 @@ func (s *MachineSigner) SignWorkRunProof(claims []byte) (string, error) {
 }
 
 // VerifyPeerReceipt reports whether proof is the receipt the callee of this signer's pair signed over claims with the same pair
-// key (IMPL-083 Ф5 W06: Messenger's acknowledgement of a Work publication batch). The receipt domain names the direction callee to
+// key (IMPL-083 phase 5 W06: Messenger's acknowledgement of a Work publication batch). The receipt domain names the direction callee to
 // caller, so neither a request assertion nor a Work run proof verifies as a receipt.
 func (s *MachineSigner) VerifyPeerReceipt(claims []byte, proof string) bool {
 	if len(claims) == 0 || len(proof) != sha256.Size*2 {

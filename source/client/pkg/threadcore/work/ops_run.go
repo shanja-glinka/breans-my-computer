@@ -246,7 +246,7 @@ func (s State) scheduleReady(cmd ScheduleInput, onlyItem string, local bool) (St
 				continue
 			}
 			if onlyItem == "" && slices.Contains(cmd.Held, it.ID) {
-				// The local assistant lane claimed this item for its own start (IMPL-083 Ф4 L4W).
+				// The local assistant lane claimed this item for its own start (IMPL-083 phase 4 L4W).
 				continue
 			}
 			if it.kind() == ItemKindCoordination && next.coordinationHeld() {

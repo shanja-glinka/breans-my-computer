@@ -7,7 +7,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/loopv1"
 )
 
-// telegramScopedTool reports the Telegram tools of a run of a Telegram dialog (D-194 п. 2): its chat only, read and answered.
+// telegramScopedTool reports the Telegram tools of a run of a Telegram dialog (D-194 item 2): its chat only, read and answered.
 func telegramScopedTool(tool string) bool {
 	switch tool {
 	case loopv1.ToolTelegramStatus, loopv1.ToolTelegramHistory, loopv1.ToolTelegramSend, loopv1.ToolTelegramReply,
@@ -52,7 +52,7 @@ func telegramSendTool(tool string) bool {
 }
 
 // telegramSentAnswer adds to the answer of a sent message whether it carries the signature, so the agent never guesses it from an older
-// message, and, outside a run of a dialog, how the correspondence goes on without anyone reminding the agent (D-194 п. 2–3).
+// message, and, outside a run of a dialog, how the correspondence goes on without anyone reminding the agent (D-194 item 2–3).
 func telegramSentAnswer(tool string, args json.RawMessage, text, scope string) string {
 	if !telegramSendTool(tool) {
 		return text

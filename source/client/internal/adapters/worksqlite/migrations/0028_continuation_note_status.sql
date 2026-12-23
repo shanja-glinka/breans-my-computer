@@ -1,4 +1,4 @@
--- Work state schema, version 28 (IMPL-071 step З7, the note of a work). Only tables are added, and a local migration is never undone: a build that
+-- Work state schema, version 28 (IMPL-071 step Z7, the note of a work). Only tables are added, and a local migration is never undone: a build that
 -- predates this step refuses a database at version 28, so the host copies the database file before it applies the step (migrate.go).
 
 -- The note of an earlier work a work continues, attached once at its creation (event continuation_attached). The text is the whole note

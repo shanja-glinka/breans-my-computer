@@ -177,7 +177,7 @@ func (m *modeBridge) Rebind(ctx context.Context, w work.Work) error {
 	return b.Rebind(ctx, w)
 }
 
-// BridgeGrant asks Core for the next Bridge grant of a routed work, with its folder mode (IMPL-083 Ф4 L1).
+// BridgeGrant asks Core for the next Bridge grant of a routed work, with its folder mode (IMPL-083 phase 4 L1).
 func (m *modeBridge) BridgeGrant(ctx context.Context, w work.Work) (workleasev1.RouteGrant, bool, error) {
 	b, err := m.bridgeFor(ctx, w.ID)
 	if err != nil {

@@ -36,7 +36,7 @@ func Decode(r io.Reader, dst workleasev1.Message) error {
 	return dst.Validate()
 }
 
-// roundTrips reports whether the decoded message encodes back to the received document (Ф5-K F5K-01). Every received member must
+// roundTrips reports whether the decoded message encodes back to the received document (phase 5-K F5K-01). Every received member must
 // come back with the same value, which rejects a null where the contract has a value and an unknown member that a nested decoder of
 // an embedded DTO ignored. Every member the encoder writes must have been received, which rejects a required member the sender left
 // out (it would otherwise decode as its zero value); every F5 sender encodes with the same types, so it writes them all. A member the contract may omit

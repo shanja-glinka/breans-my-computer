@@ -222,7 +222,7 @@ func (s *Store) RecordToolCall(ctx context.Context, workID, executionRequestID, 
 }
 
 // RecordToolCallWithPeer keeps the fact of a call like RecordToolCall, and the recipient the call names: a Telegram grant keeps its peer from the
-// moment it is recorded (IMPL-084 Ф4-T), so the sweep can ask the owner about it by name. The column bounds the peer to 256 bytes.
+// moment it is recorded (IMPL-084 phase 4-T), so the sweep can ask the owner about it by name. The column bounds the peer to 256 bytes.
 func (s *Store) RecordToolCallWithPeer(ctx context.Context, workID, executionRequestID, roleKey, toolName, digest, outcome, peer string, atMs int64) error {
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO role_tool_calls (work_id, execution_request_id, role_key, tool_name, tool_digest, outcome, peer, called_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		workID, executionRequestID, roleKey, toolName, digest, outcome, peer, atMs); err != nil {
@@ -251,7 +251,7 @@ func (s *Store) ToolCalls(ctx context.Context, workID string) ([]ToolCall, error
 
 // PruneSettledTelegramCalls removes, at most limit rows at a time, the calls of Telegram tools recorded before beforeMs for writes that have
 // ended. A write is every row of one work, execution and digest; all its rows go once its latest row is a settled outcome, so a write that is
-// still authorized or unknown keeps every row. It returns how many rows it removed (IMPL-084 R14, D-191 п. 6).
+// still authorized or unknown keeps every row. It returns how many rows it removed (IMPL-084 R14, D-191 item 6).
 func (s *Store) PruneSettledTelegramCalls(ctx context.Context, beforeMs int64, limit int) (int64, error) {
 	if limit < 1 {
 		return 0, nil

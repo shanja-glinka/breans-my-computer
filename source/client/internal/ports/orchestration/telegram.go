@@ -10,7 +10,7 @@ import (
 type telegramNoFloodRetryKey struct{}
 
 // WithoutTelegramFloodRetry marks ctx so that a call made with it is not repeated after a short flood wait: the flood refusal is returned at
-// once. A read of a run of a Telegram dialog uses it, so no request starts after the check that admitted the read (D-194 п. 2).
+// once. A read of a run of a Telegram dialog uses it, so no request starts after the check that admitted the read (D-194 item 2).
 func WithoutTelegramFloodRetry(ctx context.Context) context.Context {
 	return context.WithValue(ctx, telegramNoFloodRetryKey{}, true)
 }

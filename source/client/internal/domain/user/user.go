@@ -88,7 +88,7 @@ type User struct {
 }
 
 // CurrentTermsVersion names the rules and terms a person accepts to register (D-171): the user agreement and the
-// community rules of the section «О продукте» as published on 23.11.2026. A new version of the documents gets a new
+// community rules of the section «About the product» as published on 23.11.2026. A new version of the documents gets a new
 // value here, and every person accepts it once more before participating again.
 const CurrentTermsVersion = "2026-11-23"
 

@@ -148,8 +148,8 @@ const (
 // [MaxDocumentRunesPerRunTotal]) was already spent by higher-priority
 // (more recent) attachments of the same turn — never because the
 // attachment itself is unreadable or unsupported. what names the
-// exhausted resource, e.g. "число вложений", "объём изображений" or
-// "объём текста документов".
+// exhausted resource, e.g. "number of attachments", "size of images" or
+// "size of document text".
 func RunLimitReason(what string) string {
 	return "не передано: лимит за один ответ (" + what + ")"
 }

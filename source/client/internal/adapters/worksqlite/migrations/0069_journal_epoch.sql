@@ -1,4 +1,4 @@
--- The journal epoch of this database (IMPL-084 Ф4-H3). The provenance records of a work are keyed by the journal epoch they were
+-- The journal epoch of this database (IMPL-084 phase 4-H3). The provenance records of a work are keyed by the journal epoch they were
 -- written under, and every database used to share the constant 1. Now each database carries its own epoch, created with it: a
 -- fresh database draws a random epoch from 1 to 2147483646, so no record of another database matches this one. A database that
 -- already holds journal events keeps epoch 1, because the records it wrote before this step are keyed by 1 and are never rewritten.

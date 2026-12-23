@@ -220,7 +220,7 @@ func stageFor(ctx context.Context, l Layout, src Source, m personalrelease.Manif
 // file is checked against the manifest and placed by a rename, as in a new staging. Before anything is added, the files
 // that are there are checked against the same manifest (checkInstalled: a regular file, not a link, of the size and
 // digest of the release), and the stored release.json must be the verified one: a version that differs is ErrDamaged or
-// ErrLink, nothing is added to it, and it is installed anew (README, «Локальное ядро Work»).
+// ErrLink, nothing is added to it, and it is installed anew (README, «Local Work core»).
 func completeMissing(ctx context.Context, l Layout, src Source, m personalrelease.Manifest, raw []byte, final, goos, goarch string) error {
 	stored, err := readRegularCapped(filepath.Join(final, "release.json"), personalrelease.MaxManifestBytes)
 	if err != nil || !bytes.Equal(stored, raw) {

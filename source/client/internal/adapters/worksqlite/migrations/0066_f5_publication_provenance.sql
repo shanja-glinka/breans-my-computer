@@ -1,4 +1,4 @@
--- The provenance of the journal positions of a work that carry F5 publication facts (IMPL-083 Ф5 §6 W). One record per
+-- The provenance of the journal positions of a work that carry F5 publication facts (IMPL-083 phase 5 §6 W). One record per
 -- position, written in the transaction that writes the event, so a replay sends the same execution request and source the
 -- event was written with. The table is append-only: the triggers below refuse an update, a delete and a second insert of a
 -- position, so INSERT OR REPLACE cannot replace a record either (its delete does not fire the delete trigger without
@@ -33,7 +33,7 @@ BEGIN
 END;
 
 -- The last position of each work that was written before the records existed. A position above it always has a record, so
--- a push refuses an event above the floor that has none (IMPL-083 Ф5 S01); a work without a row has floor 0. The floor is
+-- a push refuses an event above the floor that has none (IMPL-083 phase 5 S01); a work without a row has floor 0. The floor is
 -- written once here and never changes.
 CREATE TABLE f5_publication_provenance_floor (
     work_id     TEXT    NOT NULL PRIMARY KEY,

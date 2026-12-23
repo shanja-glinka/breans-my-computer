@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// The read access of a box to its repository (IMPL-071, finding Н17). A box is a git worktree: its folder holds a file `.git`
+// The read access of a box to its repository (IMPL-071, finding N17). A box is a git worktree: its folder holds a file `.git`
 // that names a directory inside the git directory of the owner's repository, which lies outside the work folder, and the
 // closed read policy of a turn then leaves every git command of the shell with "not a git repository".
 //

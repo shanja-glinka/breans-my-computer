@@ -289,7 +289,7 @@ func (s *Store) establishClaudeAccount(ctx context.Context, dir *safefile.Dir, l
 	return true, nil
 }
 
-// refusedLogin is the error of a refresh that ended with «нет входа»: it keeps the error of the
+// refusedLogin is the error of a refresh that ended with «no login»: it keeps the error of the
 // callback (errors.Is and NoLogin still see it) and names the version of the login that was
 // refused, which the cleared record no longer does.
 type refusedLogin struct {
@@ -307,7 +307,7 @@ func (e refusedLogin) RefusedVersion() string { return e.version }
 // exclusive lock and keeps it across fn, which may do the HTTP call of the refresh: an activation
 // cannot interleave, and no other refresh runs. fn gets the current file and returns the next
 // content, or nil for no change. A non-nil next is written before anything else happens (temp,
-// fsync, rename). An error of fn that reports NoLogin() true records «нет входа» for the principal
+// fsync, rename). An error of fn that reports NoLogin() true records «no login» for the principal
 // (the login file is never removed or wiped) and is returned with a RefusedVersion() method that
 // names the version of that login; any error of fn is returned.
 func (s *Store) RefreshClaude(ctx context.Context, principal string, fn func(ctx context.Context, current []byte) (next []byte, err error)) (changed bool, err error) {

@@ -136,7 +136,7 @@ type TimerIDPayload struct {
 type WorkspaceAnswer struct {
 	RealPath string `json:"real_path"`
 	Mode     string `json:"mode"`
-	// Generation is the generation of the folder binding of the work (IMPL-071 З5), zero from an older core.
+	// Generation is the generation of the folder binding of the work (IMPL-071 Z5), zero from an older core.
 	Generation int64 `json:"generation,omitempty"`
 }
 
@@ -227,7 +227,7 @@ const (
 )
 
 // PendingFile is one file of a message of a work that the computer has not confirmed yet: what it needs to fetch and check the bytes
-// (IMPL-071 П7, stage 4). The bytes are not here; the computer fetches them from Core by the id.
+// (IMPL-071 P7, stage 4). The bytes are not here; the computer fetches them from Core by the id.
 type PendingFile struct {
 	WorkID    string `json:"work_id"`
 	FileID    string `json:"file_id"`
@@ -237,7 +237,7 @@ type PendingFile struct {
 }
 
 // PendingOutFile is one file an agent attached to a text of its own whose transfer to Core is not settled: what the computer needs to
-// upload the bytes it holds in its store (IMPL-071 П7, stage 5).
+// upload the bytes it holds in its store (IMPL-071 P7, stage 5).
 type PendingOutFile struct {
 	WorkID string `json:"work_id"`
 	FileID string `json:"file_id"`
@@ -261,7 +261,7 @@ const (
 
 // KnownFile is a file the work core has a record of, and whether its transfer is settled: Core knows its end state (a file of a message that
 // is delivered or failed, a file of a text that is stored or failed), so the bytes in the store of the computer may be given up when room is
-// needed (IMPL-071 П7, "Хранилище компьютера").
+// needed (IMPL-071 P7, "Computer storage").
 type KnownFile struct {
 	WorkID  string `json:"work_id"`
 	FileID  string `json:"file_id"`

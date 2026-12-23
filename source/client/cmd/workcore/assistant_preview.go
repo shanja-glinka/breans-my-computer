@@ -18,7 +18,7 @@ type assistantRelayClient interface {
 // errRelayAnswer reports an ok relay answer that lacks the result its operation names. It is an error, never a receipt.
 var errRelayAnswer = errors.New("assistant relay answer carries no result of its operation")
 
-// relayPreview is the Messenger side of the visible preview of this work core (IMPL-083 Ф4 L6): Render and Receipt go to Messenger
+// relayPreview is the Messenger side of the visible preview of this work core (IMPL-083 phase 4 L6): Render and Receipt go to Messenger
 // through the host on the local lane. A neighbour that cannot answer leaves the action with preview_unavailable; a refusal of the
 // scope, a conflict or an invalid request is an error. Nothing reads as success unless the answer carries its result.
 type relayPreview struct {
@@ -59,7 +59,7 @@ func (p relayPreview) Receipt(ctx context.Context, req workconvv1.ActRequest, me
 }
 
 // Expression puts a reaction of the representative on its message through the relay and returns the conversation's receipt (IMPL-083
-// Ф4 R1).
+// phase 4 R1).
 func (p relayPreview) Expression(ctx context.Context, req workconvv1.ActRequest) (workconvv1.ActReceipt, error) {
 	resp, err := p.relay(ctx, workconvv1.AssistantRelayRequest{Header: wire.V1(), Op: workconvv1.AssistantRelayExpression, Act: req})
 	if err != nil {

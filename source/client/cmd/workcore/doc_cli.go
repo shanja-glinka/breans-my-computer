@@ -16,7 +16,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/officedoc"
 )
 
-// The command "workcore doc" is the program of the library skill "Документы и таблицы" (D-179): it shows Word, Excel,
+// The command "workcore doc" is the program of the library skill "Documents and spreadsheets" (D-179): it shows Word, Excel,
 // PowerPoint, PDF, CSV and text files as text and makes new Word and Excel files. A role runs it as its tool on the owner's computer; the
 // computer tells it where it may read and write in the environment of the run (roletoolexec.EnvWorkFolder, EnvFolderMode,
 // EnvTurnDir), never in its working directory. Its messages are in Russian: the agent reads them and the owner may see them.

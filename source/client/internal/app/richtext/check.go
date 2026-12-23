@@ -71,7 +71,7 @@ func previewWords(c *conversation.Content) string {
 }
 
 // NotificationText is the text a notification, a toast or a system notice may show for a markdown source: the words of its
-// preview (a table as «Таблица N×M», a chart by its title), every spoiler as the mask of six braille dots (D-183 item 3, 09 §3.6).
+// preview (a table as «Table N×M», a chart by its title), every spoiler as the mask of six braille dots (D-183 item 3, 09 §3.6).
 // A source the parser refuses is not shown as written: its spoilers are masked by hand, so a secret never leaves in a notice.
 func NotificationText(source string) string {
 	c, err := Parse(conversation.FormatMarkdown, source)

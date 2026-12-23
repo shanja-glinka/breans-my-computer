@@ -16,7 +16,7 @@ import (
 	ws1 "github.com/shanja-glinka/agent-threads/services/main/internal/wire/worksessionv1"
 )
 
-// ShellSupport is what a computer needs to run the terminal of a work (IMPL-071 З5). A nil value announces nothing and refuses the
+// ShellSupport is what a computer needs to run the terminal of a work (IMPL-071 Z5). A nil value announces nothing and refuses the
 // command.
 type ShellSupport struct {
 	// Host holds the work core's folder source and rules; the terminal uses the folder of the work the core binds, never a path of the command.

@@ -276,7 +276,7 @@ func optionalIDs(ids ...string) bool {
 }
 
 // ReadSnapshot pins multiple reads to one immutable visibility revision. RewriteSeq counts the replacements of the visible texts of the
-// Work (IMPL-083 Ф5 R2-CORE-03): a replacement moves it even when the horizon and the revision stay, so a reader that pinned the thread
+// Work (IMPL-083 phase 5 R2-CORE-03): a replacement moves it even when the horizon and the revision stay, so a reader that pinned the thread
 // before it starts the thread again.
 type ReadSnapshot struct {
 	Scope             WorkScope `json:"scope"`

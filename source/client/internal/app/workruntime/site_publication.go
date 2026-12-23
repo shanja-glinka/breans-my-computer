@@ -11,7 +11,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workconvv1"
 )
 
-// publicationRejectionJournal is the journal method that applies a rejected publication (IMPL-083 Ф4 L7). The journal of the assistant
+// publicationRejectionJournal is the journal method that applies a rejected publication (IMPL-083 phase 4 L7). The journal of the assistant
 // lane implements it; it is asserted here, so the intake journal keeps its own contract.
 type publicationRejectionJournal interface {
 	ApplyWorkPublicationRejection(context.Context, workconvv1.RejectedReceipt) (workconvv1.WorkPublicationAck, error)
@@ -51,7 +51,7 @@ func (uc *SiteCommands) applyPublicationRejection(ctx context.Context, c worksta
 	return siteAnswer{ack: ack}, nil
 }
 
-// publicationVisibilityJournal is the journal method that confirms a visible publication (IMPL-083 Ф4 P3). The journal of the assistant lane
+// publicationVisibilityJournal is the journal method that confirms a visible publication (IMPL-083 phase 4 P3). The journal of the assistant lane
 // implements it; it is asserted here, like the rejection method.
 type publicationVisibilityJournal interface {
 	ConfirmAssistantPublication(context.Context, workconvv1.VisibleReceipt) error

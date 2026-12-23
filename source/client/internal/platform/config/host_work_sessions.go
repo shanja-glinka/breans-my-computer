@@ -21,7 +21,7 @@ type HostWorkSessionsConfig struct {
 	Root string `env:"HOST_WORK_SESSION_ROOT"`
 	// Real is HOST_WORK_SESSIONS_REAL; default false. Real Codex/Claude
 	// interactive sessions start only after the T0 probe of this host
-	// (концепт 09 §9); without it they are refused, never substituted.
+	// (concept 09 §9); without it they are refused, never substituted.
 	Real bool `env:"HOST_WORK_SESSIONS_REAL" envDefault:"false"`
 	// InputTimeout is HOST_WORK_SESSION_INPUT_TIMEOUT; default 30m. The
 	// start task waits this long for the CLI's prompt, then is dropped.

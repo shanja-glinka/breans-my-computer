@@ -68,7 +68,7 @@ func choose(reg Registry, executor string, compatible func(Login) bool, now time
 
 // Available reports whether a turn of executor could start now on a compatible enabled login other than except: one that is ready, or
 // unchecked with no trial reserved. A limited or failing login whose until has come is ready. It is what decides whether a turn the
-// provider refused before anything happened is handed to the next login at once, or the circle of logins is closed (D-192 п. 13). A nil
+// provider refused before anything happened is handed to the next login at once, or the circle of logins is closed (D-192 item 13). A nil
 // compatible accepts every login.
 func Available(reg Registry, executor, except string, compatible func(Login) bool, now time.Time) bool {
 	for _, l := range reg.Logins {

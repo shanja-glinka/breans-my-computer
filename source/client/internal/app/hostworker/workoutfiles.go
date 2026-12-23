@@ -24,7 +24,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
 
-// The files an agent attaches to its own text (IMPL-071 П7, stage 5). The agent names a source by a path inside the folder of the work
+// The files an agent attaches to its own text (IMPL-071 P7, stage 5). The agent names a source by a path inside the folder of the work
 // or the session of its turn, or an existing file by its id; this computer, which alone holds the file store, reads the source (a pinned
 // root, no link followed, the export filter on every component, the open descriptor checked), copies it into the store in one pass that
 // measures its size and sha256, and only then lets the work core record the files in the journal, so nothing is announced that this

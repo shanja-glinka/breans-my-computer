@@ -75,8 +75,8 @@ generate() {
     && mv "$computer_dir/identity.json.tmp" "$computer_dir/identity.json"
 }
 
-# own_login_answer prints yes or no for the owner's answer to «use my sign-in in Claude/Codex» read from the terminal (D-165 п. 1,
-# review r4-computer U01): Enter is the default yes; y, yes, д, да answer yes and n, no, н, нет answer no in any letter case and
+# own_login_answer prints yes or no for the owner's answer to «use my sign-in in Claude/Codex» read from the terminal (D-165 item 1,
+# review r4-computer U01): Enter is the default yes; y, yes and their Russian forms answer yes and n, no and theirs answer no in any letter case and
 # with surrounding spaces; anything else is asked again, three times at most. The end of the input or no clear answer is no:
 # consent is never assumed.
 own_login_answer() {
@@ -108,7 +108,7 @@ finish_pairing() {
   # The record of a connection request is dropped only now that the pairing files are saved: until then the same request can be
   # followed again, and the server says that this very computer is already enrolled (D-177).
   rm -f "$computer_dir/install-request"
-  # The program runs in the background from now on (IMPL-077 Г11): autostart is switched on here instead of asking the owner
+  # The program runs in the background from now on (IMPL-077 G11): autostart is switched on here instead of asking the owner
   # to keep a window with start open. A computer without a user service manager keeps the window as the fallback.
   if [ "$own_login" = no ] && has_cli_executor "$executor"; then
     say "Вход в Claude/Codex не используется, пока вы не подтвердите его на странице «Breans — My Computer»." \
@@ -124,7 +124,7 @@ finish_pairing() {
 }
 
 enroll() {
-  # --use-my-login is the owner's consent written in the command itself (D-165 п. 1, review r4-computer U01): the command the page
+  # --use-my-login is the owner's consent written in the command itself (D-165 item 1, review r4-computer U01): the command the page
   # gives for SSH carries it visibly, since a command over ssh -T has no terminal to ask in. Without it and without a terminal the
   # answer is no, and the page «Breans — My Computer» asks for the confirmation.
   use_my_login=
@@ -172,7 +172,7 @@ enroll() {
     IFS= read -r orch </dev/tty || die "нужен адрес подключения." "the connection address is required."
   fi
   valid_url "$orch" || die "адрес подключения выглядит неверно." "the connection address looks wrong."
-  # D-165 п. 1: the one confirmation that the program uses the sign-in in Claude and Codex already on this computer, sent with the
+  # D-165 item 1: the one confirmation that the program uses the sign-in in Claude and Codex already on this computer, sent with the
   # pairing so the server keeps it with the connection. The flag in the command answers yes; a terminal is asked; otherwise (ssh -T,
   # a script) there is no answer, which is no. A «no» is confirmed later on the page «Breans — My Computer».
   # A computer connected without a CLI provider has no terminal sign-in to use.

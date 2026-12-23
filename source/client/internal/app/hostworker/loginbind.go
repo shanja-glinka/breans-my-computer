@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// The login bind (IMPL-059 B2b, D-92 п. 9): a Codex run does not take its principal's folder as
+// The login bind (IMPL-059 B2b, D-92 item 9): a Codex run does not take its principal's folder as
 // its CLI home. It runs in its session's home with a CLI folder of its own, and the root launcher
 // binds the principal's one login file into it. These are the narrow interfaces the host uses to
 // prepare that, with plain-type signatures; the launcher client and the login folder store satisfy
@@ -45,7 +45,7 @@ type LoginIdentity interface {
 	// without a recorded account reports NoLogin() true. It takes the principal's shared lock, so
 	// the caller holds none.
 	CheckCredential(ctx context.Context, principal string) error
-	// ClearLogin records «нет входа» for principal if its record still has that version and its
+	// ClearLogin records «no login» for principal if its record still has that version and its
 	// login file that hash, and reports whether it did: a login activated in the meantime is
 	// not touched. It takes the principal's exclusive lock, so the caller holds none.
 	ClearLogin(ctx context.Context, principal, version, hash string) (cleared bool, err error)
@@ -73,7 +73,7 @@ type LoginBinder interface {
 
 var (
 	// ErrLoginSubstituted reports a confirmed substitution of the shared login: the principal is
-	// set to «нет входа» and refuses work until an admin logs in again.
+	// set to «no login» and refuses work until an admin logs in again.
 	ErrLoginSubstituted = errors.New("shared login belongs to another account")
 	// ErrLoginMissing reports a principal without a login, or with a login whose account the host
 	// never recorded: nothing is compared, so nothing is launched.
@@ -139,7 +139,7 @@ func (c *Credentials) CleanupRoot(ctx context.Context, turn, path string) error 
 // VerifyLogin implements [LoginBinder]. The store compares the login file only when its hash is
 // new. An unreadable or partial file is read again after a pause (a CLI that writes in place is
 // not a mismatch); a mismatch must be seen twice, on the same record version and the same file,
-// before the principal is set to «нет входа» (IMPL-059 B2b N11), and the clearing is conditional
+// before the principal is set to «no login» (IMPL-059 B2b N11), and the clearing is conditional
 // on that version and file: a login activated since is not cleared, and its file is judged anew.
 // A principal without a login is refused, never passed. The store takes its own locks per call,
 // so the caller holds none (a probe verifies before it holds the folder). A store without the
@@ -207,7 +207,7 @@ func (c *Credentials) VerifyLogin(ctx context.Context, principalID string) error
 // A folder moved to the v3 layout whose record has a version and no account (a B2-era record)
 // gets its account from the credential file now, while nothing runs and nothing is admitted: that
 // is the trust-on-migration that gives the substitution check its identity. Without it the
-// principal stays refused («нет входа»), and an admin's login records the account.
+// principal stays refused («no login»), and an admin's login records the account.
 type MigrateLoginStores struct {
 	// Principals are the Codex principal ids of the shared host.
 	Principals []string

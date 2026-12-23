@@ -32,7 +32,7 @@ import (
 // Each session is one state machine run by its own goroutine: the server's notifications are queued to it and applied between its
 // own calls, so a turn's end never overtakes the answer to a steer that joined it (review F02).
 //
-// Idempotency (D-189 п. 3, review F2, F03–F05): an input is marked given, durably, before it is sent and is never sent again unless
+// Idempotency (D-189 item 3, review F2, F03–F05): an input is marked given, durably, before it is sent and is never sent again unless
 // the thread conclusively shows it never arrived (no userMessage with its client id) and Messenger holds no receipt of an action
 // under it. An action is keyed by the server's thread, turn and call ids.
 
@@ -74,7 +74,7 @@ type AssistantLoopsConfig struct {
 	// Server builds the process spec of the app-server of a principal (binary, environment with its private home, the
 	// execution profile as settings) and a release of what it prepared. ToolCalls of the spec is set by the runtime.
 	Server func(ctx context.Context, principal string) (ports.AgentServerSpec, func() error, error)
-	// Backends are the backends of other executors by the executor's name (Claude, IMPL-083 Ф1b); one for "codex" replaces
+	// Backends are the backends of other executors by the executor's name (Claude, IMPL-083 phase 1b); one for "codex" replaces
 	// Launcher and Server.
 	Backends map[string]AssistantBackend
 	Link     ports.LoopLink
@@ -99,7 +99,7 @@ type AssistantLoopsConfig struct {
 	// principal, as on a personal computer.
 	ServerPerSession bool
 	// System marks the loops of a system host, which serves many owners. It refuses the tools of a personal computer (the computer
-	// helper and Telegram) whatever catalogue an input carries (D-92 п. 8, IMPL-084 Ф4-SHW); the Orchestrator already refuses such a
+	// helper and Telegram) whatever catalogue an input carries (D-92 item 8, IMPL-084 phase 4-SHW); the Orchestrator already refuses such a
 	// catalogue on a shared route, so this is the host's own backstop.
 	System bool
 	// SessionServer builds the process spec of the server of one session of a principal and a release of what it prepared. It
@@ -109,6 +109,9 @@ type AssistantLoopsConfig struct {
 	// this long. The session keeps its state, and its next input starts a server that resumes its thread. Zero never closes one;
 	// a shared server is never closed for the idleness of one session.
 	ServerIdle time.Duration
+	// ProtectedIdle is the same for a protected session, whose next input opens a new thread from the recap it carries, as it does after a
+	// restart of the host. It is longer, so a person who comes back soon is answered in the same thread. Zero never closes one.
+	ProtectedIdle time.Duration
 	// Root is the host directory of the loop state; it holds the owner's inputs (0700).
 	Root      string
 	MaxActive int
@@ -134,7 +137,7 @@ type AssistantBackend struct {
 	Server        func(ctx context.Context, principal string) (ports.AgentServerSpec, func() error, error)
 }
 
-// loopExecutorCodex is the executor of a manifest that names none: the sessions before Ф1b ran only on Codex.
+// loopExecutorCodex is the executor of a manifest that names none: the sessions before phase 1b ran only on Codex.
 const loopExecutorCodex = "codex"
 
 // executorOf normalises the executor of a manifest or a kept state.
@@ -185,7 +188,7 @@ type AssistantLoops struct {
 	// telegram answers the Telegram tools of a turn; telegramGate is its write gate, the loop's own.
 	telegram *TelegramTools
 	// telegramWatch is the watcher of the Telegram dialogs of this computer; a run of a dialog reads its chat only while the watcher's latest
-	// list still holds it (D-194 п. 2). Nil closes the chat to every run of a dialog.
+	// list still holds it (D-194 item 2). Nil closes the chat to every run of a dialog.
 	telegramWatch interface {
 		ReadContext(ctx context.Context, assignmentID, peer string, generation int64) (context.Context, context.CancelFunc, bool)
 	}
@@ -247,7 +250,7 @@ type loopSession struct {
 	holdsSlot  bool
 
 	// idleSince is the last step the session was busy, or the start of its server; closeIdle closes a per-session server once
-	// ServerIdle has passed since it (IMPL-083 F01).
+	// ServerIdle or ProtectedIdle has passed since it (IMPL-083 F01).
 	idleSince time.Time
 
 	// outputSeen is set when the active turn of the session has reported its first output, and cleared when a turn starts.
@@ -280,7 +283,7 @@ type loopState struct {
 	AgentID        string `json:"agentId"`
 	Principal      string `json:"principal"`
 	ThreadID       string `json:"threadId,omitempty"`
-	// Executor is the executor of the thread's manifest; empty in a state kept before Ф1b, which means Codex.
+	// Executor is the executor of the thread's manifest; empty in a state kept before phase 1b, which means Codex.
 	Executor string `json:"executor,omitempty"`
 	// Opened is set once an input was sent into the thread: until then its opening request still carries the system prompt, which
 	// the input-byte bound is charged with (review round 7, F1B-23).
@@ -337,7 +340,7 @@ type loopInput struct {
 	// ReportedTurn is the turn of the status Orchestrator confirmed. A turn carried to the next login is delivered again under a new thread and
 	// turn: the status is the same, the turn is not, and the new one is reported (IMPL-087 live r4).
 	ReportedTurn string `json:"reportedTurn,omitempty"`
-	// ArgsDigest is the canonical digest of the arguments the host received; the receipt of a strict input names it (IMPL-083 Ф5 R3-03).
+	// ArgsDigest is the canonical digest of the arguments the host received; the receipt of a strict input names it (IMPL-083 phase 5 R3-03).
 	ArgsDigest string `json:"argsDigest,omitempty"`
 	// LoginRetries counts the times a turn of the input failed on a provider login before it did anything and the input went back to the
 	// queue for the next login (IMPL-087); it is bounded by the most logins an executor holds.
@@ -432,7 +435,7 @@ func NewAssistantLoops(cfg AssistantLoopsConfig) *AssistantLoops {
 	return l
 }
 
-// UseTelegram gives the owner's personal assistant the Telegram account of this computer (IMPL-084 Ф3-T4a). The reads run on the host; every
+// UseTelegram gives the owner's personal assistant the Telegram account of this computer (IMPL-084 phase 3-T4a). The reads run on the host; every
 // write is authorized by Messenger through Orchestrator and its outcome is reported back, see [loopTelegramGate]. pusher pushes the QR logins
 // the assistant starts to Orchestrator (may be nil). Call it before Start; without it every Telegram tool answers as not configured.
 func (l *AssistantLoops) UseTelegram(client ports.TelegramClient, pusher *TelegramLoginPusher) {
@@ -548,7 +551,7 @@ func (l *AssistantLoops) loadState(ctx context.Context) error {
 func (l *AssistantLoops) Handle(ctx context.Context, cmd ports.HostCommand, report func(ports.HostCommandUpdate)) {
 	switch cmd.Kind {
 	case loopv1.CommandInputTools, loopv1.CommandInputAssignment:
-		// The digest is taken over the bytes Orchestrator delivered, before any field is filled in (IMPL-083 Ф5 R3-03).
+		// The digest is taken over the bytes Orchestrator delivered, before any field is filled in (IMPL-083 phase 5 R3-03).
 		digest, digestErr := loopv1.ArgsDigest(cmd.Args)
 		var args loopv1.InputArgs
 		if digestErr != nil || json.Unmarshal(cmd.Args, &args) != nil || !loopv1.ValidSessionKey(args.SessionKey) || args.Input.CommandID == "" ||
@@ -575,7 +578,7 @@ func (l *AssistantLoops) Handle(ctx context.Context, cmd ports.HostCommand, repo
 	}
 }
 
-// loopWriteBarrierUnavailable refuses a protected input whose write barrier this host cannot enforce (IMPL-083 Ф1c §2).
+// loopWriteBarrierUnavailable refuses a protected input whose write barrier this host cannot enforce (IMPL-083 phase 1c §2).
 const loopWriteBarrierUnavailable = "write_barrier_unavailable"
 
 // HandlesLoop reports whether kind is a command of the loop: the protected inputs and the interrupt.
@@ -682,7 +685,7 @@ func (l *AssistantLoops) queue(principal string, args loopv1.InputArgs, digest s
 	id := args.Input.CommandID
 	if in, ok := s.st.Inputs[id]; ok {
 		// An exact repeat (the same digest) asks for its report again. Another body under the same command id is not a repeat: the
-		// recorded report stays as it stands (IMPL-083 Ф5 F09).
+		// recorded report stays as it stands (IMPL-083 phase 5 F09).
 		if in.ArgsDigest == digest {
 			in.Reported = ""
 		}
@@ -880,20 +883,26 @@ func (l *AssistantLoops) settleRecovered(s *loopSession) {
 // unapplied event for ServerIdle. It runs in the session's own goroutine at the end of a step. The server is closed through its exit
 // path: Close ends the process and waits for it, the reader of its events then releases its session tree, and only after that the
 // session forgets the server, so its next input starts one that resumes the thread: the server's home keeps the thread. No input is
-// marked lost, since none is open. A protected session keeps its server, because a new server starts its thread afresh (see the
-// fresh rule of giveNext). A close that fails leaves the server in use, and the next step asks again.
+// marked lost, since none is open. A close that does not end the process leaves the server in use, and the next step asks again.
+//
+// A new server starts the thread of a protected session afresh (see the fresh rule of giveNext), so such a session waits for ProtectedIdle
+// and until it holds no input at all: prune lets an input go only when its end was reported and every write it made was acknowledged. An
+// input that arrives during the close only joins the queue; this goroutine gives it to a new server after the close (IMPL-118).
 func (l *AssistantLoops) closeIdle(s *loopSession) {
-	if !l.cfg.ServerPerSession || l.cfg.ServerIdle <= 0 {
+	if !l.cfg.ServerPerSession {
 		return
 	}
 	now := l.cfg.Now()
 	s.mu.Lock()
-	busy := s.st.ActiveTurn != "" || len(s.events) > 0 || hasOpenInput(s.st.Inputs)
+	busy, limit := s.st.ActiveTurn != "" || len(s.events) > 0 || hasOpenInput(s.st.Inputs), l.cfg.ServerIdle
+	if s.st.Protected {
+		busy, limit = busy || s.st.RecoveredLive || len(s.st.Inputs) > 0, l.cfg.ProtectedIdle
+	}
 	if busy {
 		s.idleSince = now
 	}
 	srv := s.server
-	idle := srv != nil && !busy && !s.st.Protected && now.Sub(s.idleSince) >= l.cfg.ServerIdle
+	idle := srv != nil && !busy && limit > 0 && now.Sub(s.idleSince) >= limit
 	s.mu.Unlock()
 	if !idle {
 		return
@@ -905,7 +914,12 @@ func (l *AssistantLoops) closeIdle(s *loopSession) {
 func (l *AssistantLoops) closeSessionServer(s *loopSession, srv *loopServer) {
 	if err := srv.srv.Close(); err != nil {
 		l.cfg.Log.WarnContext(l.ctx, "session loop server not closed", slog.String("session", s.key), slog.Any("error", err))
-		return
+		select {
+		case <-srv.srv.Done():
+			// The process is gone and only its clean-up failed: a session that kept it would give its next input to nobody (IMPL-118).
+		default:
+			return
+		}
 	}
 	if srv.gone != nil {
 		<-srv.gone
@@ -1046,7 +1060,7 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 	background := args.Input.Kind == loopv1.KindAssignment || args.Input.Kind == loopv1.KindCommission ||
 		loopv1.IsAssignmentBackground(args.Input.Kind) || loopv1.IsAssignmentBackground(s.st.TurnKind)
 	afterReaction := s.st.TurnKind == loopv1.KindReaction && args.Input.Kind == loopv1.KindMessage
-	// The idle turn of a group burst runs under its own member's right: it waits for a running turn rather than joining it (D-200 п. 5).
+	// The idle turn of a group burst runs under its own member's right: it waits for a running turn rather than joining it (D-200 item 5).
 	burst := args.Input.Kind == loopv1.KindReaction && args.Input.SteerTurnID == "" && args.Manifest.ToolProfile == loopv1.ToolProfileGroupText
 	if running && (wire.APIExecutor(args.Manifest.Executor) || fresh || background || afterReaction || burst || len(s.st.TurnInputs) >= loopTurnInputs || s.refusedTurn == s.st.ActiveTurn) {
 		// It waits for the running turn: an input for another manifest never joins the old thread, a plan's run gets a turn of its
@@ -1125,7 +1139,7 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 		return true
 	}
 	if l.frozenTurnEnded(s, in, args.Input.SteerTurnID) {
-		// No thread is opened for a group reaction whose turn is gone (IMPL-083 Ф5 M03).
+		// No thread is opened for a group reaction whose turn is gone (IMPL-083 phase 5 M03).
 		return true
 	}
 	// confirm runs the basis check of this input once: a second call returns the answer of the first, so an input whose thread is opened
@@ -1147,7 +1161,7 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 		return nil
 	}
 	// A fresh thread is opened by a protected write, which marks the input given (loops_writes.go): the basis is confirmed before that
-	// write, so a failed check leaves the input queued and no thread started (IMPL-084 Ф1b-A, F11).
+	// write, so a failed check leaves the input queued and no thread started (IMPL-084 phase 1b-A, F11).
 	if fresh {
 		if err := confirm(); err != nil {
 			return basisMore(err)
@@ -1270,8 +1284,8 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 	if frozen := args.Input.SteerTurnID; frozen != "" && (expected != frozen || args.Input.SteerThreadID != "" && args.Input.SteerThreadID != thread ||
 		args.Input.SteerFirstOfTurn != "" && args.Input.SteerFirstOfTurn != firstOf(s.st.TurnInputs) ||
 		args.Input.SteerFirstOfTurn == "" && args.Manifest.ToolProfile == loopv1.ToolProfileGroupText) {
-		// A group reaction steers the turn it froze only, in the thread it froze it in; it never starts a turn of its own (IMPL-083 Ф5 M03,
-		// R2-M-06), and only a turn that began with the input it froze (IMPL-083 Ф5 R4-M-05); a group reaction that names no first input of
+		// A group reaction steers the turn it froze only, in the thread it froze it in; it never starts a turn of its own (IMPL-083 phase 5 M03,
+		// R2-M-06), and only a turn that began with the input it froze (IMPL-083 phase 5 R4-M-05); a group reaction that names no first input of
 		// its turn is refused the same way, as the wire refuses it (FIN-MSG-08).
 		in.Given, in.Status, in.Reason = false, loopv1.StatusUndelivered, loopv1.UndeliveredTurnEnded
 		_ = l.save(s)
@@ -1310,7 +1324,7 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 			return false
 		}
 		if args.Input.SteerTurnID != "" {
-			// The frozen turn of a group reaction ended before the steer: the reaction ends undelivered and starts no turn (IMPL-083 Ф5 M03).
+			// The frozen turn of a group reaction ended before the steer: the reaction ends undelivered and starts no turn (IMPL-083 phase 5 M03).
 			s.mu.Lock()
 			in.Given, in.Status, in.Reason = false, loopv1.StatusUndelivered, loopv1.UndeliveredTurnEnded
 			_ = l.save(s)
@@ -1411,7 +1425,7 @@ func (s *loopSession) firstQueued() *loopInput {
 }
 
 // next is the next input to give, in order of seq, with the note it carries when it crosses the order. Every input carries the strict
-// order (IMPL-084 Ф4-ORD): an input waits while its prior input is open, and a gap of seq is not waited for here, since the Orchestrator
+// order (IMPL-084 phase 4-ORD): an input waits while its prior input is open, and a gap of seq is not waited for here, since the Orchestrator
 // hands the inputs out in order and closes the gap there; a late lower seq says so. Caller holds s.mu.
 func (s *loopSession) next() (in *loopInput, note string) {
 	best := s.firstQueued()
@@ -1429,7 +1443,7 @@ func (s *loopSession) next() (in *loopInput, note string) {
 		}
 	}
 	if !s.priorSettled(best) {
-		// No later input passes the one that is still open (IMPL-083 Ф5 R3-03).
+		// No later input passes the one that is still open (IMPL-083 phase 5 R3-03).
 		return nil, ""
 	}
 	switch {
@@ -1443,7 +1457,7 @@ func (s *loopSession) next() (in *loopInput, note string) {
 	return best, ""
 }
 
-// frozenTurnEnded ends a group reaction undelivered when its session no longer works in the turn the reaction froze (IMPL-083 Ф5 M03),
+// frozenTurnEnded ends a group reaction undelivered when its session no longer works in the turn the reaction froze (IMPL-083 phase 5 M03),
 // and reports whether it did. An input without a frozen turn is not touched.
 func (l *AssistantLoops) frozenTurnEnded(s *loopSession, in *loopInput, frozen string) bool {
 	if frozen == "" {
@@ -1463,7 +1477,7 @@ func (l *AssistantLoops) frozenTurnEnded(s *loopSession, in *loopInput, frozen s
 
 // prunable reports whether a finished input may leave the session for a done mark: its end was reported and every write it made was
 // acknowledged. An input of an unknown outcome stays while the session works in a turn, as the CLI may still hold it: a done mark would
-// settle a strict input that waits for it before the turn ends (IMPL-083 Ф5 R2-ORCH-13). Caller holds s.mu.
+// settle a strict input that waits for it before the turn ends (IMPL-083 phase 5 R2-ORCH-13). Caller holds s.mu.
 func (s *loopSession) prunable(in *loopInput) bool {
 	if !loopTerminal(in.Status) || in.Reported != in.Status || slices.ContainsFunc(in.Writes, func(w loopWrite) bool { return !w.Acked }) {
 		return false
@@ -1473,7 +1487,7 @@ func (s *loopSession) prunable(in *loopInput) bool {
 
 // priorSettled reports whether the input a strict input waits for has reached the agent, has ended, or is not open any more. An input
 // this host does not hold and has not finished keeps the strict input waiting, and an unknown outcome counts only outside the turn of
-// the session (IMPL-083 Ф5 F11). Caller holds s.mu.
+// the session (IMPL-083 phase 5 F11). Caller holds s.mu.
 func (s *loopSession) priorSettled(in *loopInput) bool {
 	prior := in.Args.PriorCommandID
 	if prior == "" {
@@ -2177,6 +2191,8 @@ func (l *AssistantLoops) serverGone(srv *loopServer) {
 	}
 	l.mu.Unlock()
 	if srv.release != nil {
+		// The events of a server closed by the host may end before its process: what the process uses goes only after it.
+		<-srv.srv.Done()
 		_ = srv.release()
 	}
 	for _, s := range affected {
@@ -2291,7 +2307,7 @@ func (l *AssistantLoops) report(s *loopSession, id string) {
 	thread, command, parent := in.ThreadID, in.Args.HostCommandID, in.Args.Trace
 	result := loopv1.InputResult{Status: status, Reason: in.Reason, ThreadID: thread, TurnID: in.TurnID, FirstOfTurn: in.First, Stages: in.Stages, Usage: in.Usage}
 	if in.Args.StrictOrder && status == loopv1.StatusQueued && !in.unsaved && in.ArgsDigest != "" {
-		// The receipt names the input only once it is saved: an input not on disk is held in memory and reports no receipt (IMPL-083 Ф5 R3-03).
+		// The receipt names the input only once it is saved: an input not on disk is held in memory and reports no receipt (IMPL-083 phase 5 R3-03).
 		result.Inbox = &loopv1.InboxReceipt{ArgsDigest: in.ArgsDigest, ReceiptID: "inbox-" + in.Args.HostCommandID}
 	}
 	s.mu.Unlock()

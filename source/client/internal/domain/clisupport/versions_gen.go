@@ -2,13 +2,13 @@
 
 package clisupport
 
-// ClaudeFrom is the first supported Claude Code version (D-172 п. 1).
+// ClaudeFrom is the first supported Claude Code version (D-172 item 1).
 const ClaudeFrom = "2.1.355"
 
 // ClaudeTo is the last supported Claude Code version; empty, the major version of ClaudeFrom has no upper bound.
 const ClaudeTo = ""
 
-// ClaudeChecked is the newest Claude Code version the adapter, journals and profiles were checked on (D-152 п. 3).
+// ClaudeChecked is the newest Claude Code version the adapter, journals and profiles were checked on (D-152 item 3).
 // It is not a pin: a release build installs the newest version of the range.
 const ClaudeChecked = "2.1.355"
 
@@ -17,13 +17,13 @@ func claudeVersions() []string {
 	return []string{"2.1.325", "2.1.326", "2.1.331", "2.1.335", "2.1.337", "2.1.353", "2.1.355"}
 }
 
-// CodexFrom is the first supported Codex version (D-172 п. 1).
+// CodexFrom is the first supported Codex version (D-172 item 1).
 const CodexFrom = "0.179.0"
 
 // CodexTo is the last supported Codex version; empty, the major version of CodexFrom has no upper bound.
 const CodexTo = ""
 
-// CodexChecked is the newest Codex version the adapter, journals and profiles were checked on (D-152 п. 3).
+// CodexChecked is the newest Codex version the adapter, journals and profiles were checked on (D-152 item 3).
 // It is not a pin: a release build installs the newest version of the range.
 const CodexChecked = "0.179.0"
 

@@ -32,7 +32,7 @@ type loginChoice struct {
 	route    LoginRoute
 	probes   map[string]loginProbe
 	// job is the job of the turn, and circle the logins its earlier attempts already left for the next one: the turn never goes back
-	// to them, goes on after the last one in the owner's order, and the circle is closed when no login is left (D-192 п. 13).
+	// to them, goes on after the last one in the owner's order, and the circle is closed when no login is left (D-192 item 13).
 	job    string
 	circle providerlogins.Circle
 	// closed is set when the turn came back from a switch and no login of its circle is left: the turn ends with the typed cause.
@@ -172,14 +172,14 @@ func (c *loginChoice) report(attemptID string, err error) {
 	c.w.cfg.Logins.Report(c.route, attemptID, o, now)
 }
 
-// Receipt codes of a turn the provider refused on its login (D-192 п. 13).
+// Receipt codes of a turn the provider refused on its login (D-192 item 13).
 const (
 	// codeLoginSwitched is the no_send of a turn the provider refused before anything happened, while another login can run it now: the
 	// Orchestrator offers the turn again at once, and the host gives it to the next login of the owner's order.
 	codeLoginSwitched = orch.CodeLoginSwitched
 )
 
-// switchOutcome reports whether an outcome is a reason to leave the login (D-192 п. 3): a limit, a lost sign-in, a billing refusal or a
+// switchOutcome reports whether an outcome is a reason to leave the login (D-192 item 3): a limit, a lost sign-in, a billing refusal or a
 // connection failure. An overload is no outcome kind at all, so it never switches.
 func switchOutcome(o providerlogins.Outcome) bool {
 	switch o.Kind {
@@ -248,7 +248,7 @@ func (c *loginChoice) resetAt() time.Time {
 }
 
 // loginsBlocked reports whether a turn of executor found no login because every login of the computer waits for the owner: a sign-in, a
-// payment, a confirmation or a switch-off (D-192 п. 13). The receipt then names the cause, not an executor that is not there.
+// payment, a confirmation or a switch-off (D-192 item 13). The receipt then names the cause, not an executor that is not there.
 func (w *Worker) loginsBlocked(executor string) bool {
 	if w.cfg.Logins == nil || wire.APIExecutor(executor) {
 		return false

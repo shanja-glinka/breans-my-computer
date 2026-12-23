@@ -12,7 +12,7 @@ import (
 const computerUseServer = "computer_use"
 
 // computerUseSettings gives a turn whose role may control the owner's computer the host's lease-aware Computer Use bridge
-// (D-155, D-187 п. 7). The host supplies the bridge only for profiles that allow Computer Use.
+// (D-155, D-187 item 7). The host supplies the bridge only for profiles that allow Computer Use.
 func computerUseSettings(turn ports.Turn) []string {
 	if turn.ComputerUseCommand == "" {
 		return nil

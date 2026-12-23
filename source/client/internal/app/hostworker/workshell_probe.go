@@ -25,7 +25,7 @@ type ShellProbeBackend struct {
 
 // probeShell runs the probe of the terminal and keeps its result for the registrations: the capability is announced while the last
 // probe passed. The probe is never skipped: no prober, no launcher, a failed fixture or a check that printed nothing leave the
-// capability out (IMPL-071 З5). It does not depend on any CLI: a computer with tmux and a login shell earns it.
+// capability out (IMPL-071 Z5). It does not depend on any CLI: a computer with tmux and a login shell earns it.
 func (w *Worker) probeShell(ctx context.Context) {
 	host := w.cfg.Work
 	ok := false

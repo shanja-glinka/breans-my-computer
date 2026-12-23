@@ -1,4 +1,4 @@
-// Package gitbox runs the git program of the owner's computer for the box of a work (IMPL-071 step П4): the worktree on its own
+// Package gitbox runs the git program of the owner's computer for the box of a work (IMPL-071 step P4): the worktree on its own
 // branch the work core makes so the agents never work in the owner's own checkout. Git is started without a shell, with the hooks of
 // the repository turned off, in a process group of its own, with a time limit that also bounds the wait for what a child keeps open,
 // and with the environment the composition root gives it; what git prints is never returned, because it can name paths.

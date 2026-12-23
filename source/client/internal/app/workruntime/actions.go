@@ -385,7 +385,7 @@ func checkAction(a workbridgev1.Action) error {
 	return nil
 }
 
-// checkActionFiles checks the files of an action (IMPL-071 П7, stage 5). Files belong to a submit and an ask on the native route, and
+// checkActionFiles checks the files of an action (IMPL-071 P7, stage 5). Files belong to a submit and an ask on the native route, and
 // each entry is in the host form: the id the host derived and the facts it measured on its own copy, or that id and the id of a file the
 // work already has. An entry that still names a path, or an agent's own claim of facts together with a source, was not made by the host and
 // is invalid, so an agent cannot announce bytes the computer does not hold.

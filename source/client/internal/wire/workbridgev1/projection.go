@@ -19,7 +19,7 @@ const (
 	CommandsPath = wire.MachinePathPrefix + "work:commands"
 	AckPath      = wire.MachinePathPrefix + "work:commands:ack"
 
-	// HostRunsWaitPathFormat is the held wait of a local core for a change of its runs (IMPL-083 Ф2, design fix D6): Orchestrator
+	// HostRunsWaitPathFormat is the held wait of a local core for a change of its runs (IMPL-083 phase 2, design fix D6): Orchestrator
 	// answers it itself from its jobs, it is not forwarded to Core.
 	HostRunsWaitPathFormat = wire.MachinePathPrefix + "hosts/%s/work:runs:wait"
 )
@@ -42,7 +42,7 @@ const (
 	MaxCommandArgsBytes = 64 << 10
 	// MaxCommandsPerPoll bounds the commands one poll returns.
 	MaxCommandsPerPoll = 16
-	// MaxWaitMS bounds how long a commands poll or a runs wait is held (IMPL-083 Ф2, design fix D2): Core holds at most this long,
+	// MaxWaitMS bounds how long a commands poll or a runs wait is held (IMPL-083 phase 2, design fix D2): Core holds at most this long,
 	// Orchestrator calls Core with MaxWaitMS + 2 s and writes its answer within its own write timeout.
 	MaxWaitMS = 20_000
 	// MaxRunsPerWait bounds the runs of one runs wait.
@@ -115,7 +115,7 @@ type EventsResponse struct {
 	// AwaitingJournalCheckpoint asks the host to send an empty push after draining its journal.
 	AwaitingJournalCheckpoint bool `json:"awaitingJournalCheckpoint,omitempty"`
 	// Staged are the receipts of the candidates this push carried and Core applied or replayed, one per candidate event with a seq up to
-	// ConfirmedSeq, in journal order (IMPL-083 Ф4 P1). Present only for a push that carried a candidate event, so every other answer encodes as before.
+	// ConfirmedSeq, in journal order (IMPL-083 phase 4 P1). Present only for a push that carried a candidate event, so every other answer encodes as before.
 	Staged []StagedCandidate `json:"staged,omitempty"`
 }
 
@@ -193,12 +193,12 @@ type Command struct {
 	WorkInput *WorkInput `json:"workInput,omitempty"`
 	// PublicationRejection is a v4 delivery outside the context input cursor.
 	PublicationRejection *RejectedReceipt `json:"publicationRejection,omitempty"`
-	// PublicationVisible is a v4 delivery of a visible publication outside the context input cursor (IMPL-083 Ф4 P3).
+	// PublicationVisible is a v4 delivery of a visible publication outside the context input cursor (IMPL-083 phase 4 P3).
 	PublicationVisible *VisibleReceipt `json:"publicationVisible,omitempty"`
 }
 
 // CommandsBody asks for the next commands of the works bound to the signing host. WaitMS > 0 asks Core to hold the request until
-// a command is ready or WaitMS passes (at most MaxWaitMS; IMPL-083 Ф2): an empty answer then means nothing became ready in time.
+// a command is ready or WaitMS passes (at most MaxWaitMS; IMPL-083 phase 2): an empty answer then means nothing became ready in time.
 // A server that does not know WaitMS refuses the request as invalid; the local core then polls without it (design fix D4).
 type CommandsBody struct {
 	Limit  int `json:"limit"`

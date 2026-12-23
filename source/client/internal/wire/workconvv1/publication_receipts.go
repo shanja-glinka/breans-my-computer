@@ -8,7 +8,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
 )
 
-// VisibleReceipt is the authoritative commit of one public Messenger position. It lives in workbridgev1 (IMPL-083 Ф4 P3).
+// VisibleReceipt is the authoritative commit of one public Messenger position. It lives in workbridgev1 (IMPL-083 phase 4 P3).
 type VisibleReceipt = workbridgev1.VisibleReceipt
 
 // VisibleAck confirms materialization of the exact historical receipt and Ord.

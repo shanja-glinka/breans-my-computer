@@ -12,7 +12,7 @@ import (
 	orch "github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration"
 )
 
-// The per-principal read of the login and limit check (IMPL-059 B12, D-92 п. 9). It measures one
+// The per-principal read of the login and limit check (IMPL-059 B12, D-92 item 9). It measures one
 // registered principal at a time with two instruments: the isolated probe in the login folder for
 // Codex, the host-held access token against the usage endpoint for Claude. It judges nothing: the
 // outcome is raw, and the [PrincipalChecker] maps it to a status.

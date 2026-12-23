@@ -36,7 +36,7 @@ const maxHoldTurns = 64
 // turnPattern is the shape of a launcher turn (unit) id.
 var turnPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-// A recovery hold (D-92 п. 9) is the durable fact that a CLI which used a principal's
+// A recovery hold (D-92 item 9) is the durable fact that a CLI which used a principal's
 // folder has not been proven stopped. It is a host-only file per principal under the
 // holds directory, outside the principal store: the agent cannot reach or delete it, and
 // it survives a restart of the host worker. The file lists the obligations, one per

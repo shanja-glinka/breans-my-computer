@@ -29,7 +29,7 @@ func Schema() json.RawMessage {
 }
 
 // Stance is the relation of the agent to the thesis (CONCEPT-OUTPUT
-// «Отношение»).
+// «Stance»).
 type Stance string
 
 // Stances. StanceNotEvaluated is the honest answer of a question or an
@@ -196,8 +196,8 @@ func Parse(raw json.RawMessage) (Result, error) {
 	return r, nil
 }
 
-// Validate checks the link between the two outputs (CONCEPT-OUTPUT «Связь
-// двух выходов», «Воздержание»): an abstention carries no public reply; a
+// Validate checks the link between the two outputs (CONCEPT-OUTPUT «The link
+// between the two outputs», «Abstention»): an abstention carries no public reply; a
 // contribution carries a non-blank reply within [MaxReplyLength] and a
 // stance other than [StanceNotEvaluated] and a non-blank thesis. It returns
 // nil or a [*ViolationError] listing every failed rule.

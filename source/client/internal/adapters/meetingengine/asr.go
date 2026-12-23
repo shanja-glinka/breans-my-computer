@@ -42,7 +42,7 @@ type Segment struct {
 	Start, End float64
 	// At is the wall-clock start; zero for a recording.
 	At time.Time
-	// Track is the sound track, Speaker who is heard: a name the platform gave or "Участник N". Empty for a recording.
+	// Track is the sound track, Speaker who is heard: a name the platform gave or "Participant N". Empty for a recording.
 	Track   string
 	Speaker string
 	Text    string

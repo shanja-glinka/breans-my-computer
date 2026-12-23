@@ -1050,7 +1050,7 @@ func (s State) overdueQuestions(nowMs int64) []Question {
 }
 
 // servingWakeDue reports whether a participant has a serving item (its inbox, or the coordination item of the cooperator)
-// that waits on a condition of its own while a record for the participant is not provided (IMPL-071, finding Н29). A
+// that waits on a condition of its own while a record for the participant is not provided (IMPL-071, finding N29). A
 // serving item exists to give its participant the records addressed to it, so such a wait is due at once, before its time of
 // reconsideration: Due says so and Tick ends it. Without it the item of the representative, waiting a day for "the team
 // reports", kept the signal that the team had finished unread, and the accepted work never reached the owner. A wait for an

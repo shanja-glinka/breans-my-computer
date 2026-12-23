@@ -216,7 +216,7 @@ func (r *raiser) resumeOnPersonMessage(evs []Event) {
 			continue
 		}
 		// The representative is the way a person speaks to the work: the notice of the pause went to it, and the answer of
-		// the person comes back to its item (IMPL-071, finding Н18). So a message a person wrote to the representative lifts
+		// the person comes back to its item (IMPL-071, finding N18). So a message a person wrote to the representative lifts
 		// the pause as one written to the cooperator does; a message an agent wrote to the representative does not.
 		// Only a person lifts the pause this way: a message an agent wrote, to either of them, does not.
 		toRep := n.Work.RepresentativeID != "" && n.Items[ii].AssigneeID == n.Work.RepresentativeID

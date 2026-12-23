@@ -87,7 +87,7 @@ type Message struct {
 	EditedAt        *time.Time
 	DeletedAt       *time.Time
 	// Position is the dense 1-based position of the message in its thread,
-	// assigned by storage at insert and never changed (IMPL-063, D-101 п.2);
+	// assigned by storage at insert and never changed (IMPL-063, D-101 item 2);
 	// 0 for a message that is not stored yet.
 	Position int64
 	// RuntimeResolutionReason is read from the exact persisted Core authority
@@ -216,7 +216,7 @@ func (m Message) IsRich() bool {
 	return m.AuthorKind == AuthorPublisher
 }
 
-// ParentRef is the compact link a reply shows to its parent ("В ответ …"):
+// ParentRef is the compact link a reply shows to its parent ("In reply to …"):
 // the author, how many files the parent carries and the first image among
 // them (ThumbnailMediaID is "" when the parent has no image with a
 // thumbnail), so that a reply to a media message shows the picture (D-44).
@@ -286,7 +286,7 @@ func (v MessageView) AttachmentNames() []string {
 
 // TextForAgents is the text of the message as an agent or the ambient sees
 // it in the flat history text: the stored text followed, when files are
-// attached, by "[вложения: name, …]" so the file names stay next to the
+// attached, by "[attachments: name, …]" so the file names stay next to the
 // message that carries them (IMPL-008). A message without text yields the
 // bracket alone. It is the one owner of that format for the cycle prompt
 // and the naming prompt.

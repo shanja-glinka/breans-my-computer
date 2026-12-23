@@ -409,7 +409,7 @@ type Action struct {
 	// goal of an observe and the description of a status, ItemID the item an observe is about.
 	SinceSeq int64 `json:"sinceSeq,omitempty"`
 	BasisSeq int64 `json:"basisSeq,omitempty"`
-	// Files are the files a submit or an ask attaches (IMPL-071 П7, stage 5), at most MaxActionFiles. The agent names a file by Path
+	// Files are the files a submit or an ask attaches (IMPL-071 P7, stage 5), at most MaxActionFiles. The agent names a file by Path
 	// or ID; the host of the computer replaces each entry with the host form (FileID and the facts it measured while it copied the
 	// source into its store) before the work core sees the action, and the work core refuses an entry that still names a Path.
 	// Only the native route carries them: the strict output schemas of the runs that return the action as JSON name none.

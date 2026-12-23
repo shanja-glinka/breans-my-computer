@@ -15,7 +15,7 @@ import (
 var roleAppName = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,63}$`)
 
 // activateRoleApp brings an application to the front through macOS, which also switches to the desktop that holds its window
-// (Desktop Agent's own activation does not). macOS asks the owner's Automation permission for it once (D-187 п. 7).
+// (Desktop Agent's own activation does not). macOS asks the owner's Automation permission for it once (D-187 item 7).
 func activateRoleApp(ctx context.Context, args []string, stdout io.Writer) error {
 	if len(args) != 2 || !roleAppName.MatchString(args[1]) || runtime.GOOS != "darwin" {
 		return ErrRoleCommand

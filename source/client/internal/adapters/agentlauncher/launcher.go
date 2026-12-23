@@ -114,7 +114,7 @@ func (l *Launcher) Command(p ports.Process, turn string, maxRSSKB int) (argv, en
 	}
 	argv = []string{l.sudo, "-n", l.launcher, "run", "--turn", turn, "--dir", dir, "--rss-kb", strconv.Itoa(maxRSSKB)}
 	if p.Principal != "" {
-		// The launcher takes only this principal's login folder for the run (D-92 п. 9).
+		// The launcher takes only this principal's login folder for the run (D-92 item 9).
 		argv = append(argv, "--principal", p.Principal)
 	}
 	if p.LoginBind != "" {
@@ -265,7 +265,7 @@ func (l *Launcher) CompleteRun(turn string) (noRecord bool, err error) {
 const noCompletionRecord = 127
 
 // Recover asks the launcher for the completion proof of turn once more, for the retry of a
-// recovery hold (D-92 п. 9). A turn without a record is proven: its proof is already
+// recovery hold (D-92 item 9). A turn without a record is proven: its proof is already
 // consumed, or it never dispatched.
 func (l *Launcher) Recover(turn string) error { return l.completeOrAbsent(turn) }
 

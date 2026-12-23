@@ -42,7 +42,7 @@ type LocalTurnRunner interface {
 }
 
 const (
-	// localSyncEvery refreshes active leases well inside the 10-second freshness window (IMPL-083 Ф4 §4.2 item 1).
+	// localSyncEvery refreshes active leases well inside the 10-second freshness window (IMPL-083 phase 4 §4.2 item 1).
 	localSyncEvery = 3 * time.Second
 	// localTargetIdle drops a Work from the refresh set after this long without a lease request or start.
 	localTargetIdle = 10 * time.Minute
@@ -91,7 +91,7 @@ func NewLocalWorkRuntime(ledger *LocalWorkLedger, link LocalLeaseLink, key ed255
 	}, nil
 }
 
-// LocalFinals keeps the semantic final action each local attempt committed in the work core (IMPL-083 Ф4 §4.6). The action adapter
+// LocalFinals keeps the semantic final action each local attempt committed in the work core (IMPL-083 phase 4 §4.6). The action adapter
 // records a final the core accepted; the turn reads it once its provider ends, so the terminal names the same action. It holds
 // no text, and a restart loses it: the core's receipt stays the record of the action.
 type LocalFinals struct {
@@ -582,14 +582,14 @@ func (r *LocalWorkRuntime) pendingLedgers(ctx context.Context) []workleasev1.Lea
 	return out
 }
 
-// AssistantActClient sends one representative action of a local attempt to the work core in its compact form (IMPL-083 Ф4 L6).
+// AssistantActClient sends one representative action of a local attempt to the work core in its compact form (IMPL-083 phase 4 L6).
 // *workapi.Client has this method.
 type AssistantActClient interface {
 	AssistantAct(ctx context.Context, act workconvv1.ActCall) (workconvv1.ActReceipt, error)
 }
 
 // LocalAssistantActs relays the actions of a local attempt to the work core. It offers only the tools its frozen manifest names, and it
-// records the final the core applied for a visible say or ask, so the terminal of the attempt names the same action (IMPL-083 Ф4 §4.6).
+// records the final the core applied for a visible say or ask, so the terminal of the attempt names the same action (IMPL-083 phase 4 §4.6).
 type LocalAssistantActs struct {
 	client AssistantActClient
 	finals *LocalFinals
@@ -638,7 +638,7 @@ func (a *LocalAssistantActs) Act(ctx context.Context, tools []string, call workc
 		return receipt, nil
 	}
 	// The final of the attempt is the action that closed its semantic step in the work core, with the digest the core keeps for it: the
-	// message a say or ask made visible, or the request of a silent end, a reaction or a handoff, which make nothing visible (IMPL-083 Ф4).
+	// message a say or ask made visible, or the request of a silent end, a reaction or a handoff, which make nothing visible (IMPL-083 phase 4).
 	var digest string
 	switch call.Tool {
 	case "say", "ask":

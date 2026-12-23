@@ -8,7 +8,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
 )
 
-// ActCall is the compact request of one representative action the host forwards to the work core (IMPL-083 Ф4 L6). The host names the
+// ActCall is the compact request of one representative action the host forwards to the work core (IMPL-083 phase 4 L6). The host names the
 // native turn, the call and its tool; the work core completes the full ActRequest from the journal of the attempt, so the host never
 // supplies the scope, the participant, the context or the input set.
 type ActCall struct {

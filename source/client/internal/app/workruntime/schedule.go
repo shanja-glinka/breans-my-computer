@@ -39,15 +39,15 @@ type Schedule struct {
 	deliveryChecks *ResultChecks
 }
 
-// BridgeGrants asks Core for the Bridge grant of a Work (IMPL-083 Ф4 L1): a registration that negotiates route grants. It is the same
-// call for the next grant of a routed Work and for the first grant of a Work Workcore holds no route of yet (IMPL-084 Ф2-2g-c).
+// BridgeGrants asks Core for the Bridge grant of a Work (IMPL-083 phase 4 L1): a registration that negotiates route grants. It is the same
+// call for the next grant of a routed Work and for the first grant of a Work Workcore holds no route of yet (IMPL-084 phase 2-2g-c).
 // found is false when Core holds no route of the Work.
 type BridgeGrants interface {
 	BridgeGrant(ctx context.Context, w work.Work) (grant workleasev1.RouteGrant, found bool, err error)
 }
 
 // WithBridgeGrants gives the schedule the source of Bridge grants. A routed Work takes its next keys from it, and a Work Workcore holds no
-// route of asks it for the first grant, which becomes the route of the Work (IMPL-084 Ф2-2g-c). Without it a routed Work schedules only
+// route of asks it for the first grant, which becomes the route of the Work (IMPL-084 phase 2-2g-c). Without it a routed Work schedules only
 // on the keys of the grants it already holds, and a Work with no route gets no slot. It returns uc.
 func (uc *Schedule) WithBridgeGrants(g BridgeGrants) *Schedule {
 	uc.grants = g
@@ -74,7 +74,7 @@ func (uc *Schedule) WithFirstGrantBackoff(d time.Duration) *Schedule {
 }
 
 // heldApplier is a store that tells a schedule, in its transaction, which ready items the local assistant lane claimed
-// (IMPL-083 Ф4 L4W); *worksqlite.Store is one.
+// (IMPL-083 phase 4 L4W); *worksqlite.Store is one.
 type heldApplier interface {
 	ApplyHeld(ctx context.Context, workID, commandID, fingerprint string, held func(items, projectPeerPaths []string), fn workstate.Transition) (workstate.Receipt, work.State, error)
 }
@@ -218,7 +218,7 @@ func (uc *Schedule) Execute(ctx context.Context, req ScheduleRequest) (CommandRe
 	p = p.settle(settleEnv{ref: cmdID, origin: req.Origin, nowMs: nowMs(uc.clock)})
 	apply := uc.store.Apply
 	if h, ok := uc.store.(heldApplier); ok {
-		// The items the local assistant lane claimed are read in the transaction of the schedule (IMPL-083 Ф4 L4W).
+		// The items the local assistant lane claimed are read in the transaction of the schedule (IMPL-083 phase 4 L4W).
 		apply = func(ctx context.Context, workID, commandID, fingerprint string, fn workstate.Transition) (workstate.Receipt, work.State, error) {
 			return h.ApplyHeld(ctx, workID, commandID, fingerprint, func(items, paths []string) {
 				held, projectPeerPaths = items, paths
@@ -254,7 +254,7 @@ func (uc *Schedule) noteQueued(ctx context.Context, workID string, slots []work.
 }
 
 // reserve returns one attempt slot for each Bridge run key the work holds, at most the number of participants times the parallel limit of
-// each. A Work Core holds no route of gets no slot (IMPL-084 Ф2-2g): Core refuses a run without its grant, so no run id is minted for it.
+// each. A Work Core holds no route of gets no slot (IMPL-084 phase 2-2g): Core refuses a run without its grant, so no run id is minted for it.
 func (uc *Schedule) reserve(ctx context.Context, st work.State) ([]work.AttemptSlot, error) {
 	w := st.Work
 	n := max(len(w.Participants)*w.Limits.MaxParallelPerParticipant, 0)
@@ -282,7 +282,7 @@ func (uc *Schedule) reserve(ctx context.Context, st work.State) ([]work.AttemptS
 	return slots, nil
 }
 
-// routedKeys returns up to n Bridge run keys of a routed Work (IMPL-083 Ф4 L1), and false for a Work that has no route. A Work Workcore
+// routedKeys returns up to n Bridge run keys of a routed Work (IMPL-083 phase 4 L1), and false for a Work that has no route. A Work Workcore
 // holds no route of asks Core for its first Bridge grant (firstBridgeKeys); when the stored grants of a routed Work hold fewer than n
 // free keys it asks Core for the next grant once. A Work Core no longer routes, or a grant that cannot be had now, leaves it with the
 // keys it has: never with a random id, which Core refuses for a routed Work.
@@ -314,7 +314,7 @@ func (uc *Schedule) routedKeys(ctx context.Context, st work.State, n int) (keys 
 	if grant.Route != workleasev1.RouteBridge || grant.Scope.WorkID != w.ID || grant.Scope.RouteEpoch < epoch {
 		return nil, true, fmt.Errorf("bridge grant of work %q: %w", w.ID, workleasev1.ErrInvalid)
 	}
-	// A grant of a later epoch moves the Work to the route Core rotated it to (IMPL-083 Ф4); the journal refuses it while a local attempt
+	// A grant of a later epoch moves the Work to the route Core rotated it to (IMPL-083 phase 4); the journal refuses it while a local attempt
 	// of the earlier epoch is open, and the keys of the earlier epoch stay what the Work has.
 	if err := routes.SaveBridgeGrant(ctx, grant); err != nil {
 		return keys, true, fmt.Errorf("save the bridge grant of work %q: %w", w.ID, err)

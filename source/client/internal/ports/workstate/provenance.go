@@ -2,7 +2,7 @@ package workstate
 
 import "context"
 
-// Provenance is the local record of one journal position of a work (IMPL-083 Ф5). It names the execution request of the
+// Provenance is the local record of one journal position of a work (IMPL-083 phase 5). It names the execution request of the
 // candidate the position carries, the trace parent of its write, and the source the journal names for the position. A
 // position written before the records existed has none.
 type Provenance struct {
@@ -20,7 +20,7 @@ type Provenance struct {
 	CreatedAt string
 }
 
-// ProvenanceJournal is the part of a journal of works that keeps the provenance records of its positions (IMPL-083 Ф5). A
+// ProvenanceJournal is the part of a journal of works that keeps the provenance records of its positions (IMPL-083 phase 5). A
 // push checks the records of its events through it before it sends them. It is a separate port, so a journal without records
 // keeps its interface as it is.
 type ProvenanceJournal interface {
@@ -28,6 +28,6 @@ type ProvenanceJournal interface {
 	// position written before the records existed has none and is not returned.
 	EventProvenance(ctx context.Context, workID string, from, to int64) ([]Provenance, error)
 	// ProvenanceFloor returns the last position of the work written before the records existed, or 0 for a work that had
-	// none. Every position above it has a record (IMPL-083 Ф5 S01).
+	// none. Every position above it has a record (IMPL-083 phase 5 S01).
 	ProvenanceFloor(ctx context.Context, workID string) (int64, error)
 }

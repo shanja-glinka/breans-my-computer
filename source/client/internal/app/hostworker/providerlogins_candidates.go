@@ -111,8 +111,8 @@ func (r *LoginRegistry) InspectPath(executor, path string) (Candidate, error) {
 		return Candidate{}, err
 	}
 	if fi.IsDir() {
-		// A configuration folder is not offered as an account (IMPL-087 F06, выбор исполнителя): turns run a command, and a folder has no
-		// executor of its own. The owner makes a command for the folder (the window's «Добавить аккаунт» hint) and adds the command.
+		// A configuration folder is not offered as an account (IMPL-087 F06, choice of the executor): turns run a command, and a folder has no
+		// executor of its own. The owner makes a command for the folder (the window's «Add account» hint) and adds the command.
 		return Candidate{}, errFolderLogin
 	}
 	return commandCandidate(home, uid, salt, abs, executor)

@@ -86,7 +86,7 @@ func (f Fence) MatchesHost(issuer string) bool {
 // OperationGrant is a one-use Orchestrator claim for one receiver-side action.
 // The receiver checks the signed origin, current rights and revocation fence and consumes it atomically. A Work or conversation action
 // is received by Messenger; the one write of a Discussion attempt (its result candidate) is received by Orchestrator itself, which
-// buffers it and seals it into the terminal it relays to Core (IMPL-083 Ф5 §3).
+// buffers it and seals it into the terminal it relays to Core (IMPL-083 phase 5 §3).
 type OperationGrant struct {
 	wire.Header
 	Issuer     string    `json:"issuer"`

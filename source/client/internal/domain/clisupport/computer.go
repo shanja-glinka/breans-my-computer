@@ -7,7 +7,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 )
 
-// Reasons a personal host gives for an executor it does not announce (IMPL-077 Г11, D-165 п. 2): a closed list of words,
+// Reasons a personal host gives for an executor it does not announce (IMPL-077 G11, D-165 item 2): a closed list of words,
 // never a path, a command output or a credential.
 const (
 	// IssueCLIMissing means the CLI binary was not found on the computer.
@@ -144,7 +144,7 @@ func validIssue(reason string) bool {
 	return false
 }
 
-// Steps of an own computer in the one readiness model (IMPL-077 Г11, D-153, D-165), in the order the owner passes them.
+// Steps of an own computer in the one readiness model (IMPL-077 G11, D-153, D-165), in the order the owner passes them.
 const (
 	// StepRevoked means the machine key was revoked; the computer never comes back.
 	StepRevoked = "revoked"
@@ -152,7 +152,7 @@ const (
 	StepDisconnected = "disconnected"
 	// StepOffline means the program is not on the line: never started, stopped, or silent longer than OnlineWindow.
 	StepOffline = "offline"
-	// StepConsent means a provider is announced but the owner has not confirmed «use my sign-in» (D-165 п. 1).
+	// StepConsent means a provider is announced but the owner has not confirmed «use my sign-in» (D-165 item 1).
 	StepConsent = "consent"
 	// StepProviders means the program is on the line and no provider is ready; each provider says why.
 	StepProviders = "providers"
@@ -265,7 +265,7 @@ func Evaluate(f ComputerFacts) ComputerReadiness {
 		switch {
 		case !online:
 		case slices.Contains(f.Announced, executor) && issues[executor] == IssueNoLogin:
-			// Announced, but the host found no sign-in: not ready, and the owner sees why (D-165 п. 2).
+			// Announced, but the host found no sign-in: not ready, and the owner sees why (D-165 item 2).
 			state = IssueNoLogin
 		case slices.Contains(f.Announced, executor) && f.Consented && issues[executor] == IssueLoginUnchecked:
 			// Runs, but nobody could check the sign-in: ready, said as such.

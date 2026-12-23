@@ -18,7 +18,7 @@ var loginInFlight = make(chan struct{}, 1) //nolint:gochecknoglobals // the one 
 // loginCheckTimeout bounds the file reads of one sign-in check; a slower folder is unchecked, not «no sign-in».
 const loginCheckTimeout = time.Second
 
-// LoginState implements [ports.LoginChecker] by local files only (IMPL-077 Г11, D-165 п. 2): the CLI is never started, so
+// LoginState implements [ports.LoginChecker] by local files only (IMPL-077 G11, D-165 item 2): the CLI is never started, so
 // no model is called and no secret store is touched. auth.json in CODEX_HOME (or ~/.codex) is a sign-in; without it the
 // sign-in is missing only when config.toml keeps it in that file (cli_auth_credentials_store unset or "file"), and is
 // unchecked when it may live in a keyring ("keyring", "auto"), when the folder cannot be read, or when the reads do not

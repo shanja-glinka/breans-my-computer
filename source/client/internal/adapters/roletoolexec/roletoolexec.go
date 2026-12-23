@@ -64,7 +64,7 @@ const (
 const envDataDir = "WORKCORE_DATA_DIR"
 
 // SelfCommand is a subcommand of [SelfProgram] a tool of a role may run: "workcore doc", the program of the library skill
-// "Документы и таблицы" (D-179). [SelfVideoCommand] and [SelfMeetingCommand] are the others. The remaining subcommands of the
+// "Documents and spreadsheets" (D-179). [SelfVideoCommand] and [SelfMeetingCommand] are the others. The remaining subcommands of the
 // program of this computer (tools, send, serve …) belong to its owner and are never started through a tool of a role.
 const SelfCommand = "doc"
 

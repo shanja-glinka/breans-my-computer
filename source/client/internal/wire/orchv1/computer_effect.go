@@ -13,7 +13,7 @@ import (
 )
 
 // ComputerEffectPath accepts the [TaskResult] envelope for a Telegram effect of
-// an ordinary Chat run or helper, including terminal tasks (IMPL-083 Ф1c §4).
+// an ordinary Chat run or helper, including terminal tasks (IMPL-083 phase 1c §4).
 // Its assertion route is [TaskRouteClass]. A 404, unsupported version, general
 // task ACK or mismatched ACK leaves the report in the outbox for this same route.
 const ComputerEffectPath = wire.MachinePathPrefix + "tasks:computer-effect"
@@ -24,7 +24,7 @@ const MaxWorkEffectBytes = workleasev1.MaxWireBytes
 // ErrInvalidComputerEffect reports a computer effect report or ACK that breaks its bounds.
 var ErrInvalidComputerEffect = errors.New("invalid computer effect")
 
-// Statuses of a computer effect report on the wire (IMPL-083 Ф1c §4).
+// Statuses of a computer effect report on the wire (IMPL-083 phase 1c §4).
 const (
 	// EffectConfirmed reports a sent message proved by a matching receipt from readback.
 	EffectConfirmed = "confirmed"
@@ -34,7 +34,7 @@ const (
 	EffectNotClicked = "not_clicked"
 )
 
-// Kinds of the stop proof that closes the possibility of a future click of a grant (IMPL-083 Ф1c §4).
+// Kinds of the stop proof that closes the possibility of a future click of a grant (IMPL-083 phase 1c §4).
 const (
 	// StopGrantNeverReleased proves that the grant was never released to a sender.
 	StopGrantNeverReleased = "grant_never_released"
@@ -258,7 +258,7 @@ func hasWorkEffect(raw []byte) (bool, error) {
 	return false, nil
 }
 
-// ComputerEffectAck answers a [ComputerEffect] once Messenger stored it (IMPL-083 Ф1c §4). Orchestrator takes a report out of its outbox
+// ComputerEffectAck answers a [ComputerEffect] once Messenger stored it (IMPL-083 phase 1c §4). Orchestrator takes a report out of its outbox
 // only when the ACK names exactly that report, so an ACK without both fields, or with another revision, keeps the report queued.
 type ComputerEffectAck struct {
 	wire.Header

@@ -27,7 +27,7 @@ var ErrWorkspaceChanged = errors.New("work folder changed")
 // guardInterval is how often a running turn re-checks its folder. The check is two system calls.
 const guardInterval = 50 * time.Millisecond
 
-// WorkMCP is one MCP server a Work turn is granted, with the exact tools its allow-list names (D-113 п. 4). The
+// WorkMCP is one MCP server a Work turn is granted, with the exact tools its allow-list names (D-113 item 4). The
 // definition is read from the host's own configuration; the CLI receives secrets only through the named environment
 // variables, never through argv.
 type WorkMCP struct {
@@ -58,7 +58,7 @@ type WorkspaceProfile struct {
 	// ReadRoots are the toolchain roots (for example /opt/homebrew) the tools may read besides the system minimum.
 	ReadRoots []string
 	// GitReads are paths outside the folder the tools may read and not write besides ReadRoots: the view of the repository
-	// of a box and the parts of the repository it links to (IMPL-071, Н17). They are no toolchain roots: nothing of them is
+	// of a box and the parts of the repository it links to (IMPL-071, N17). They are no toolchain roots: nothing of them is
 	// on the PATH of the tools. Empty for a folder that is no box.
 	GitReads []string
 	// GitEnv are the variables the view adds to the environment of the tools (GIT_COMMON_DIR and the like); empty with GitReads.
@@ -310,11 +310,11 @@ func WorkspaceDenyGlobs() []string {
 	return slices.Concat([]string{"**/.git/hooks", "**/.git/hooks/**", "**/.husky/**", "*/**/.git/config", "**/.git/modules/*/hooks/**", "*/**/.git/modules/*/config"}, WorkspaceNoteGlobs())
 }
 
-// WorkspaceNoteDirNames are the names of the directories that hold the notes of works (IMPL-071 З7): the one in the folder of a project that is no
+// WorkspaceNoteDirNames are the names of the directories that hold the notes of works (IMPL-071 Z7): the one in the folder of a project that is no
 // repository, and the one inside the git directory of a repository.
 func WorkspaceNoteDirNames() []string { return []string{".breans", ".git/breans"} }
 
-// WorkspaceNoteGlobs are the patterns relative to the folder that stay closed for reading and for writing in every profile (IMPL-071 З7, r3 А.2):
+// WorkspaceNoteGlobs are the patterns relative to the folder that stay closed for reading and for writing in every profile (IMPL-071 Z7, r3 A.2):
 // the directories of the notes of works, at the top of the folder and at any depth, by the name of the component of the path, so the rule holds
 // for an ordinary checkout and for a folder with no git, including a directory that does not exist yet. The note of an earlier work is
 // delivered to the team by the work core through the data layer; no turn reads or writes the directory itself. (The view of the repository of a

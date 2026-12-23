@@ -88,7 +88,7 @@ type SubmitRequest struct {
 	Model             string                  `json:"model"`
 	Effort            string                  `json:"effort"`
 	SessionBindingKey *string                 `json:"sessionBindingKey,omitempty"`
-	// SessionEpoch is the epoch of the agent session (IMPL-059 B3, D-92 п. 3), "<behavior
+	// SessionEpoch is the epoch of the agent session (IMPL-059 B3, D-92 item 3), "<behavior
 	// version>.<worker epoch>" of two non-negative integers. A newer epoch unpins the
 	// session; an older one keeps the stored epoch and the pin; an empty one keeps both.
 	// Any other value is refused at intake with invalid_request.
@@ -227,7 +227,7 @@ func (r SubmitRequest) ValidateWorkAdmission(verify func([]byte, string) bool) e
 	if r.Origin != OriginCoreWork && r.WorkRouteProof == nil {
 		return nil
 	}
-	// Core sends no run of a Work without its route (IMPL-084 Ф2-2g), so one without the proof is refused whatever its key looks like.
+	// Core sends no run of a Work without its route (IMPL-084 phase 2-2g), so one without the proof is refused whatever its key looks like.
 	if r.WorkRouteProof == nil {
 		return workleasev1.ErrInvalid
 	}
@@ -314,7 +314,7 @@ type TaskCheckRequest struct {
 	TaskID      string `json:"taskId"`
 	PolicyEpoch int64  `json:"policyEpoch"`
 	// Started reports that the host's receipt proved the provider CLI began the task's turn: Messenger records that the agent
-	// took the turn (D-166 п. 3) instead of checking it. Absent for an ordinary check, so older peers decode it unchanged.
+	// took the turn (D-166 item 3) instead of checking it. Absent for an ordinary check, so older peers decode it unchanged.
 	Started bool `json:"started,omitempty"`
 }
 
@@ -352,11 +352,11 @@ type TaskResult struct {
 	Files  json.RawMessage `json:"files,omitempty"`
 	// Memory is the "memory" list of a v3 Messenger result (D-157), passed through as the model returned it.
 	Memory json.RawMessage `json:"memory,omitempty"`
-	// Commission is the optional "commission" change of a v3 Messenger result (D-158 п. 2), passed through as the model returned it.
+	// Commission is the optional "commission" change of a v3 Messenger result (D-158 item 2), passed through as the model returned it.
 	Commission json.RawMessage `json:"commission,omitempty"`
-	// Assignments is the "assignments" list of an assistant turn (D-187 п. 3), passed through as the model returned it.
+	// Assignments is the "assignments" list of an assistant turn (D-187 item 3), passed through as the model returned it.
 	Assignments json.RawMessage `json:"assignments,omitempty"`
-	// Summary is the conversation summary of a Messenger turn asked to write one (D-164 п. 2), passed through as the model returned it.
+	// Summary is the conversation summary of a Messenger turn asked to write one (D-164 item 2), passed through as the model returned it.
 	Summary string `json:"summary,omitempty"`
 	// Expression is the "expression" object of a Messenger chat turn (D-188), passed through as the model returned it.
 	Expression json.RawMessage `json:"expression,omitempty"`

@@ -3,7 +3,7 @@ package orchestration
 import "context"
 
 // WorkShellLauncher builds the pane command of the terminal of a work: the interactive login shell of the owner of the computer, started
-// as the owner, with a clean environment (IMPL-071 З5, owner decision of 15 November 2026). The terminal is a real one: no sandbox, no
+// as the owner, with a clean environment (IMPL-071 Z5, owner decision of 15 November 2026). The terminal is a real one: no sandbox, no
 // read-only profile; it is the owner's own shell on the owner's computer in the folder of the work.
 type WorkShellLauncher interface {
 	// ShellArgv returns the argv of the pane: `env -i` with an explicit list (HOME, USER, LOGNAME, SHELL, TERM, the locale, the

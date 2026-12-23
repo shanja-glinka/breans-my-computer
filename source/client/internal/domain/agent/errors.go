@@ -17,11 +17,11 @@ var (
 	ErrPoolNotFound = errors.New("pool not found")
 
 	// ErrPoolQuota reports that the owner already has the largest number of
-	// pools the platform allows (D-115 п. 1).
+	// pools the platform allows (D-115 item 1).
 	ErrPoolQuota = errors.New("pool limit reached")
 
 	// ErrPoolMembersNotPublic reports that a public pool would hold an agent
-	// that is not public (D-115 п. 2): a pool becomes public only when all
+	// that is not public (D-115 item 2): a pool becomes public only when all
 	// its agents are public, and a public pool takes no other agent.
 	ErrPoolMembersNotPublic = errors.New("a public pool may hold only public agents")
 

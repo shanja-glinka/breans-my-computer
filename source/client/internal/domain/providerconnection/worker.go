@@ -6,7 +6,7 @@ import (
 )
 
 // Availability reasons of a session's pinned worker, as Orchestrator answers
-// them (IMPL-059 B3, D-92 п. 4 and п. 11). They are domain values: the wire
+// them (IMPL-059 B3, D-92 item 4 and item 11). They are domain values: the wire
 // contract of the availability read maps to them in the adapters. An empty
 // reason means the session is available.
 const (
@@ -37,7 +37,7 @@ type WorkerAvailability struct {
 
 // WorkerBlocked reports whether a session whose pinned worker answered with
 // available and reason cannot run there until the agent is updated (IMPL-059
-// B3, D-89, D-92 п. 3): the worker is disabled or deleted, has no login for the
+// B3, D-89, D-92 item 3): the worker is disabled or deleted, has no login for the
 // provider, or does not allow the provider. An available session and a
 // temporarily invisible worker (worker_offline) are not blocked.
 func WorkerBlocked(available bool, reason string) bool {
@@ -83,7 +83,7 @@ func epochMet(stored, current string) bool {
 }
 
 // SessionEpoch is the session epoch sent with a session key: "<behavior
-// version>.<worker epoch>" (контракт B3). Applying an update to an agent whose
+// version>.<worker epoch>" (contract B3). Applying an update to an agent whose
 // worker is unavailable raises the worker epoch, and Orchestrator then drops
 // the pin and the native session.
 func SessionEpoch(behaviorVersion, workerEpoch int64) string {

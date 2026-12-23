@@ -23,7 +23,7 @@ const (
 	CandidatePath = wire.MachinePathPrefix + "discussion:candidate"
 	// ReadPath serves bounded reads against the frozen Discussion scope.
 	ReadPath = wire.MachinePathPrefix + "discussion:read"
-	// TerminalPathPrefix serves the terminal sealed last for a Discussion run to Core; the run id follows the prefix (IMPL-084 Ф4-D2).
+	// TerminalPathPrefix serves the terminal sealed last for a Discussion run to Core; the run id follows the prefix (IMPL-084 phase 4-D2).
 	TerminalPathPrefix = wire.MachinePathPrefix + "discussion:terminal/"
 	// ResultTopic names the durable Orchestrator terminal relay.
 	ResultTopic = "core.discussion.result"

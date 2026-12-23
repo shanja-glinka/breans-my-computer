@@ -158,7 +158,7 @@ func (e Executor) RunPersonalRole(ctx context.Context, dir string, tool orchv1.P
 	return result, nil
 }
 
-// RunSkillPersonalRole runs a command a skill gives a computer task's helper as a Work role command runs (IMPL-085, D-195 п. 12): the
+// RunSkillPersonalRole runs a command a skill gives a computer task's helper as a Work role command runs (IMPL-085, D-195 item 12): the
 // same no-shell runner in the helper's folder, which "workcore doc" is told it may write, with the helper's session area as the area
 // of the turn, and without the desktop scope of a protected turn.
 func (e Executor) RunSkillPersonalRole(ctx context.Context, folder, turnDir string, tool orchv1.PersonalRoleTool, values map[string]string) (workruntime.ToolRun, error) {

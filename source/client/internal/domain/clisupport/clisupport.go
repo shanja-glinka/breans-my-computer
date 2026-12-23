@@ -52,7 +52,7 @@ const (
 	Codex  = "codex"
 )
 
-// Range is the supported range of one CLI (D-172 п. 1): every stable x.y.z version from From up to To. An empty To
+// Range is the supported range of one CLI (D-172 item 1): every stable x.y.z version from From up to To. An empty To
 // leaves the range open inside the major version of From; a version of another major version needs a To that names it.
 type Range struct {
 	// From is the first supported version.
@@ -100,13 +100,13 @@ func before(a, b [3]int) bool {
 
 // entry is the support record of one CLI.
 type entry struct {
-	// rng is the supported range: any stable version inside it may run (D-172 п. 1).
+	// rng is the supported range: any stable version inside it may run (D-172 item 1).
 	rng Range
 	// checked are the versions the adapter and its probes were checked on, oldest first; the last is the newest one.
 	checked []string
 	// journals are the versions whose session journals the parser reads with a verified format: the checked ones,
 	// the older formats of sessions that still continue their journals, and — by the range — a newer version
-	// (D-172 п. 3).
+	// (D-172 item 3).
 	journals []string
 	// journalPrefixes are version prefixes whose journals keep a format of journals (Codex 0.160.x).
 	journalPrefixes []string
@@ -115,13 +115,13 @@ type entry struct {
 	runtime []string
 	// modelOnly are the journal versions whose model, but not effort, is evidence (Claude before 2.1.293).
 	modelOnly []string
-	// crossPerson are the older versions whose deny profile for a cross-person run was checked by hand (D-92 п. 8); a
-	// version inside the range runs the same profile by the range (D-172 п. 4).
+	// crossPerson are the older versions whose deny profile for a cross-person run was checked by hand (D-92 item 8); a
+	// version inside the range runs the same profile by the range (D-172 item 4).
 	crossPerson []string
 	// resumeFrom is the first version verified to resume a native session with a different model; every version of
-	// the range from it on resumes (D-172 п. 4).
+	// the range from it on resumes (D-172 item 4).
 	resumeFrom string
-	// liveFrom is the first version checked to serve a live assistant session (IMPL-083 F12, Ф1b): long-lived threads, inputs
+	// liveFrom is the first version checked to serve a live assistant session (IMPL-083 F12, phase 1b): long-lived threads, inputs
 	// into a running turn, host tools with a stable call id and the client id of an input in the CLI's own history. Every
 	// version of the range from it on serves one (D-190).
 	liveFrom string
@@ -143,7 +143,7 @@ func entryOf(executor string) entry {
 			// in print mode and in the interactive TUI, continued the session with its history. 2.1.325 is installed nowhere to
 			// check it, so it keeps the honest fresh start.
 			resumeFrom: "2.1.326",
-			// Checked 5 Dec 2026 on Claude Code 2.1.333 and 2.1.337 (IMPL-083 Ф1b): -p with stream-json input and output keeps one
+			// Checked 5 Dec 2026 on Claude Code 2.1.333 and 2.1.337 (IMPL-083 phase 1b): -p with stream-json input and output keeps one
 			// session, an input written during a turn joins it (command_lifecycle started), MCP tools/call carries
 			// _meta["claudecode/toolUseId"], and the session journal keeps the input's uuid.
 			liveFrom: "2.1.337",
@@ -158,7 +158,7 @@ func entryOf(executor string) entry {
 			// The deny profile was checked on 0.161.0 (IMPL-059 B13); the versions of D-152 are not checked yet.
 			crossPerson: []string{"0.161.0"},
 			// Verified 18 Nov 2026: the interactive `codex resume <id> … -m` of 0.168.0 and 0.169.0 continued a thread of a retired
-			// model on both successors of D-159 with its history (D-160 п. 5).
+			// model on both successors of D-159 with its history (D-160 item 5).
 			resumeFrom: "0.168.0",
 			// Checked 5 Dec 2026 on codex-cli 0.174.0 (IMPL-083): thread/start with dynamicTools and a per-thread MCP server,
 			// turn/steer into a running turn, item/tool/call with thread, turn and call ids, thread/items/list with clientId.
@@ -176,7 +176,7 @@ const (
 )
 
 // AppServer reports whether version of executor serves the live assistant session of IMPL-083: a version of the range from
-// the first one checked for it (a host announces the loop capability only for these versions, D-152 п. 2, D-190).
+// the first one checked for it (a host announces the loop capability only for these versions, D-152 item 2, D-190).
 func AppServer(executor, version string) bool {
 	switch executor {
 	case wire.KeyProviderGemini:
@@ -192,7 +192,7 @@ func AppServer(executor, version string) bool {
 
 // Install is the newest version of executor the registry was checked on; "" for an unknown executor. It names a
 // version for labels, fakes and the fallback report of a host without a signed list; it does not say what a build
-// installs: the release build installs the newest version of [RangeOf] (cmd/personalclis, D-172 п. 2).
+// installs: the release build installs the newest version of [RangeOf] (cmd/personalclis, D-172 item 2).
 func Install(executor string) string {
 	if c := entryOf(executor).checked; len(c) > 0 {
 		return c[len(c)-1]
@@ -211,11 +211,11 @@ func RangeOf(executor string) Range { return entryOf(executor).rng }
 func Minimum(executor string) string { return entryOf(executor).rng.From }
 
 // IsRunnable reports whether version of executor is inside its supported range, for the platform host and the
-// owner's computer alike (D-172 п. 1).
+// owner's computer alike (D-172 item 1).
 func IsRunnable(executor, version string) bool { return entryOf(executor).rng.Contains(version) }
 
 // Candidates picks from versions the stable ones inside the range of executor, newest first: the first is what a
-// release build installs (D-172 п. 2). Prereleases, malformed numbers and repeated entries are dropped.
+// release build installs (D-172 item 2). Prereleases, malformed numbers and repeated entries are dropped.
 func Candidates(executor string, versions []string) []string {
 	r := entryOf(executor).rng
 	out := make([]string, 0, len(versions))
@@ -240,7 +240,7 @@ func Candidates(executor string, versions []string) []string {
 
 // JournalReadable reports whether the session journal of executor written by version is read. The journals of the
 // checked versions and of the older formats are listed; a version inside the supported range is read by the same
-// parser (D-172 п. 3): the parser takes only the exact entry types it knows and skips the rest, and the evidence of
+// parser (D-172 item 3): the parser takes only the exact entry types it knows and skips the rest, and the evidence of
 // a turn's runtime is taken only from explicit values of the exact shape ([RuntimeEvidence]), so a changed format of a
 // newer version loses evidence, not truth.
 func JournalReadable(executor, version string) bool {
@@ -258,7 +258,7 @@ func JournalReadable(executor, version string) bool {
 
 // RuntimeEvidence reports whether a journal of executor written by version records the model and effort of a turn
 // explicitly enough to stand as evidence of its runtime: the listed older versions and every version of the supported
-// range (D-172 п. 4). The protection is the reader's, not a list of versions: it records only explicit values of the
+// range (D-172 item 4). The protection is the reader's, not a list of versions: it records only explicit values of the
 // exact record shape (the settings event of Codex, the model and effort fields of Claude's assistant entry), drops
 // them on a conflict, and a journal without such a record gives no evidence.
 func RuntimeEvidence(executor, version string) bool {
@@ -273,7 +273,7 @@ func ModelOnlyEvidence(executor, version string) bool {
 }
 
 // ResumeAcrossModels reports whether the CLI version resumes a native session with a different model: every version of
-// the range from the first verified one (D-172 п. 4).
+// the range from the first verified one (D-172 item 4).
 func ResumeAcrossModels(executor, version string) bool {
 	e := entryOf(executor)
 	v, ok := parse(version)
@@ -282,7 +282,7 @@ func ResumeAcrossModels(executor, version string) bool {
 }
 
 // CrossPersonSafe reports whether the deny profile for a cross-person run applies to the CLI version: the listed older
-// versions checked by hand and every version of the supported range (D-172 п. 4). The protection is the profile
+// versions checked by hand and every version of the supported range (D-172 item 4). The protection is the profile
 // itself, applied by the adapter to every such run, not a list of versions: a version that does not honour it fails
 // the run, and a host announces the capability only when its configuration turns it on (cmd/hostworker).
 func CrossPersonSafe(executor, version string) bool {
@@ -291,7 +291,7 @@ func CrossPersonSafe(executor, version string) bool {
 }
 
 // Block names why executor at actual version may not run, or "" when it may: a version inside the supported range runs
-// on the platform host and on the owner's own computer alike (D-172 п. 1). Outside it the platform host reports an
+// on the platform host and on the owner's own computer alike (D-172 item 1). Outside it the platform host reports an
 // unverified version; the owner's computer gets the words that tell the owner what to do.
 func Block(executor, actual string, ownComputer bool) string {
 	r := RangeOf(executor)

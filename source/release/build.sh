@@ -11,7 +11,7 @@
 # The trusted keys are the release keys unless PERSONAL_BUILD_MODE=dev and PERSONAL_DEV_TRUST_FILE name a development
 # key file (see the trust block below).
 # Next: sign the folder on the build machine with `go run ./cmd/releasesign sign --release <label> --package <dir>`
-# (run in projects/services/main), then publish it on Viena as described in README.md, "Публикация".
+# (run in projects/services/main), then publish it on Viena as described in README.md, the publication section.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)

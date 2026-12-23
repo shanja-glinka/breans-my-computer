@@ -147,7 +147,7 @@ func closeEmptyInboxes(next *State, participantID, ref string, origin threadcore
 		}
 		if next.answerUnread(it.ID) {
 			// The item asked a question and the answer came: the participant has not read it yet, so the item runs once more
-			// (IMPL-071, finding Н25: the answer of the owner to the representative closed the item without a turn and reached nobody).
+			// (IMPL-071, finding N25: the answer of the owner to the representative closed the item without a turn and reached nobody).
 			continue
 		}
 		it.State = ItemDone

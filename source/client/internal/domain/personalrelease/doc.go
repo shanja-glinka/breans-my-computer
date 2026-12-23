@@ -1,5 +1,5 @@
-// Package personalrelease is the domain of signed releases of the «Мой
-// компьютер» host program (IMPL-059 B15): the release manifest, the trusted key
+// Package personalrelease is the domain of signed releases of the «My
+// Computer» host program (IMPL-059 B15): the release manifest, the trusted key
 // set, the key transitions that let a client which missed a rotation reach a
 // newer key, and the rule that decides whether a verified candidate may be
 // installed. The package is pure: it parses the bytes it is given, checks

@@ -1887,7 +1887,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "bc012ec9375dbfd22a3a325bd4b15656a71a8225ce53a87e30c12e6af71a45a9"
+          "content": "7721b8751a43ff4a4a72f801d4bc922cf8e355b1096451ec9e53c8d95682f530"
         }
       ],
       "name": "release/breans.sh",
@@ -1908,7 +1908,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e5ca08b010ec5d4023e7a1ba96eb30e22f2b0bfaa0f8de196f5bb67cb626b174"
+          "content": "e8fef9baf5e2635b33a00c018460cb3febe49f3fb9f96f0821aca21abe220c3e"
         }
       ],
       "name": "release/build.sh",
@@ -1950,7 +1950,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "bb72dae800c0f44e468b3adfd94e6cb84e20a893f10e959bc481eab241bfc1f9"
+          "content": "1e0eec70dee9495d3a838237d626b852ee48b8a35c27d59ac0bf44f88ec5ab38"
         }
       ],
       "name": "release/pack-release.py",
@@ -1971,7 +1971,7 @@
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "dd668269ee75a80086031177a0914d59259e6cda8001152c2a806ce35353302f"
+          "content": "0dc01b0ffb1dc170306e71e2fcfbf39eb8840b1cae95cd59b31eb523bc42d604"
         }
       ],
       "name": "release/shim.sh",
@@ -2060,7 +2060,7 @@
     "component": {
       "name": "Breans My Computer source",
       "type": "application",
-      "version": "dev-source-c07857d50153"
+      "version": "dev-source-8af84f1f0289"
     },
     "properties": [
       {

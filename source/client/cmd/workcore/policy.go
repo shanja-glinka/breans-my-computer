@@ -49,7 +49,7 @@ func folderPolicy(cfg config.WorkCoreConfig) workruntime.FolderPolicy {
 	return pol
 }
 
-// programHomeOf returns the real home directory of the installed «Мой компьютер» program when this work core runs from
+// programHomeOf returns the real home directory of the installed «My Computer» program when this work core runs from
 // one of its version directories (<home>/versions/<label>-<serial>/workcore, IMPL-067 B5c), or "". No work folder may
 // equal, contain or lie in that home (Sol r2 Assignment): a turn that could write there could replace the programs the host runs,
 // this work core among them. The host refuses the same directory again before every turn.

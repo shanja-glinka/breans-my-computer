@@ -6,7 +6,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
 )
 
-// BridgeRoutes is the store side of the Bridge lane of a routed Work (IMPL-083 Ф4 L1). A Work is routed once Workcore holds a grant of
+// BridgeRoutes is the store side of the Bridge lane of a routed Work (IMPL-083 phase 4 L1). A Work is routed once Workcore holds a grant of
 // any lane for it; its Bridge runs then take their keys from the Bridge grants Core signed for its current route epoch, never a random id.
 type BridgeRoutes interface {
 	// WorkRouteEpoch returns the route epoch of the Work, and false when Workcore holds no route of it.

@@ -42,14 +42,14 @@ type Media struct {
 	CreatedAt   time.Time
 	// Bound is true while a binding is prepared or confirmed (IMPL-044 §8; a
 	// work file holds its object by a binding of the origin workfile, IMPL-071
-	// П7): the file is then pinned like an attached one. Conversations are the
+	// P7): the file is then pinned like an attached one. Conversations are the
 	// scopes of confirmed Messenger bindings only; readers outside the owner
 	// are decided by Messenger for those conversations, and a work file binding
 	// adds none.
 	Bound         bool
 	Conversations []string
 	// WorkFilePrivate is the permanent privacy mark of an object that was the
-	// root outbound file of a Work (IMPL-071 П7, D-144, table work_private_media).
+	// root outbound file of a Work (IMPL-071 P7, D-144, table work_private_media).
 	// It is an access rule, not a holder: set once and never removed while the
 	// object lives, whatever happens to the work files that held it. The generic
 	// media routes never serve a marked object by ownership; a conversation reads

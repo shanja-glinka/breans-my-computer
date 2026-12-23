@@ -106,7 +106,7 @@ func desktopAction(ctx context.Context, action string, args []string, layout per
 				ctx = personalupdate.WithDesktopRoleScope(ctx, personalupdate.DesktopRoleScope{ObserveOnly: mode == "observe"})
 			}
 
-			// Every command of a role goes through the role's range (D-187 п. 7); a refusal is answered as agent-desktop answers.
+			// Every command of a role goes through the role's range (D-187 item 7); a refusal is answered as agent-desktop answers.
 			if role == clisupport.ManagedDesktopCooperator && len(args) != 0 && args[0] == "screenshot" {
 				err = desktoptool.ErrRoleCommand
 			} else {

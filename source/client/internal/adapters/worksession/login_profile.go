@@ -21,7 +21,7 @@ const profileProbeTimeout = 5 * time.Second
 // profileProbeOutput caps what a probe may print; the answer of claude auth status is a few hundred bytes.
 const profileProbeOutput = 64 << 10
 
-// LoginProfiles implements [ports.LoginProfileProber] with the login command itself (IMPL-087 sessions v1, D-192 п. 13). Claude: the
+// LoginProfiles implements [ports.LoginProfileProber] with the login command itself (IMPL-087 sessions v1, D-192 item 13). Claude: the
 // command runs "auth status", whose answer names configDirectory and projectsDirectory as the CLI chose them, whatever the wrapper did with
 // CLAUDE_CONFIG_DIR (sample S7a). Codex has no offline probe: the command runs "--version" with a private stub named codex first on PATH,
 // and the stub writes the CODEX_HOME and HOME the wrapper gives it and exits (S7b, S9b); a wrapper that runs Codex by an absolute path

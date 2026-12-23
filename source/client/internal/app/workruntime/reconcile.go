@@ -67,7 +67,7 @@ type AttemptPoints struct {
 	Published chan struct{}
 }
 
-// ExecuteAttempts asks the executor about the named attempts only (IMPL-083 Ф2, design D7): the attempts whose run Core reported as
+// ExecuteAttempts asks the executor about the named attempts only (IMPL-083 phase 2, design D7): the attempts whose run Core reported as
 // changed, so a change does not wait for the full pass of the reconciliation tick. The same rules as [Reconcile.Execute] apply to
 // each attempt, and an attempt that is not open, or not accepted yet, is skipped.
 func (uc *Reconcile) ExecuteAttempts(ctx context.Context, refs []AttemptRef) (ReconcileResult, error) {
@@ -201,7 +201,7 @@ func checkAttempt(ctx context.Context, executor workstate.Executor, results *Rec
 	return nil, nil
 }
 
-// dispatchFastSlots is how many fast status or cancel calls the computer runs at once (IMPL-083 Ф2, design fix C).
+// dispatchFastSlots is how many fast status or cancel calls the computer runs at once (IMPL-083 phase 2, design fix C).
 const dispatchFastSlots = 4
 
 // dispatchSafetySlots is how many of the fast slots the safety pass may fill; the last slot waits for point signals.
@@ -228,7 +228,7 @@ const dispatchPointQuiet = 500 * time.Millisecond
 // dispatchDefaultSafetyDeferral is the pilot bridge timeout and the fallback if no bridge timeout is supplied.
 const dispatchDefaultSafetyDeferral = 35 * time.Second
 
-// Dispatch is the reconciliation of the accepted attempts as one queue beside the scheduler (IMPL-083 Ф2, design fix C). Its owner
+// Dispatch is the reconciliation of the accepted attempts as one queue beside the scheduler (IMPL-083 phase 2, design fix C). Its owner
 // goroutine, [Dispatch.Run], keeps one pending record per execution request: the point signals of the runs wait and the safety
 // candidates of the reconciliation pass are merged into the same record, and workers ask the executor for it. Up to
 // dispatchFastSlots fast calls run at once, one per work, and the last slot is kept for point signals. A call that timed out twice
@@ -310,7 +310,7 @@ type DispatchTimingResult struct {
 // errDispatchStopped is returned by [Dispatch.Safety] once [Dispatch.Run] has returned.
 var errDispatchStopped = errors.New("reconciliation queue has stopped")
 
-// Safety adds the open accepted attempts of the named works to the queue as safety candidates (IMPL-083 Ф2, design fix C). The pass
+// Safety adds the open accepted attempts of the named works to the queue as safety candidates (IMPL-083 phase 2, design fix C). The pass
 // reads each work once, and an attempt whose record is already pending keeps its record: the safety pass only fills the gaps.
 func (d *Dispatch) Safety(ctx context.Context, workIDs []string) error {
 	return d.safety(ctx, workIDs, false)
@@ -514,7 +514,7 @@ func newDispatchQueue(maxSafetyDeferral time.Duration) *dispatchQueue {
 	}
 }
 
-// Run owns the queue until ctx ends (IMPL-083 Ф2, design fix C). It takes the point signals of the runs wait from points, and the
+// Run owns the queue until ctx ends (IMPL-083 phase 2, design fix C). It takes the point signals of the runs wait from points, and the
 // safety candidates of [Dispatch.Safety]; it returns when ctx ends, after its workers have stopped, or with the first store failure.
 func (d *Dispatch) Run(ctx context.Context, points <-chan AttemptPoints) error {
 	defer close(d.exited)

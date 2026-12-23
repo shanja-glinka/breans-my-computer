@@ -8,10 +8,10 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
 )
 
-// SecretBytes is the length of the bearer secret that authenticates Workcore to the Host socket (IMPL-083 Ф4 §4.2).
+// SecretBytes is the length of the bearer secret that authenticates Workcore to the Host socket (IMPL-083 phase 4 §4.2).
 const SecretBytes = 32
 
-// MaxBodyBytes bounds one request or answer body on the local lane (IMPL-083 Ф4 §4.2).
+// MaxBodyBytes bounds one request or answer body on the local lane (IMPL-083 phase 4 §4.2).
 const MaxBodyBytes = 1 << 20
 
 // Sentinel errors. The Host Ledger returns them, and the Workcore client receives the same errors for the

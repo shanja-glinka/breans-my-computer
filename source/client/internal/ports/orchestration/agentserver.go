@@ -29,7 +29,7 @@ type AgentServerLauncher interface {
 }
 
 // AgentServerSpec describes the process of an agent server: the resolved binary, the environment (CODEX_HOME and HOME of the
-// principal, PATH), the working directory and the principal of the launcher (D-92 п. 9). It never carries a service key.
+// principal, PATH), the working directory and the principal of the launcher (D-92 item 9). It never carries a service key.
 type AgentServerSpec struct {
 	// RequireTurnAcknowledgment keeps SDK work queued until the loop has durably saved the turn id.
 	RequireTurnAcknowledgment bool

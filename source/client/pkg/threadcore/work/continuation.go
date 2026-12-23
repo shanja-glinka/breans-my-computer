@@ -10,7 +10,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore"
 )
 
-// The continuation of a work (IMPL-071 step З7, D-141, D-143): a new work that the owner started "by the note of an earlier one" carries
+// The continuation of a work (IMPL-071 step Z7, D-141, D-143): a new work that the owner started "by the note of an earlier one" carries
 // that note as data. It is not a message of a person: it creates and assigns no task, restores no limit of mutual rounds and does not
 // enter the conversation. The representative and the cooperator are shown its first bytes in the data layer under a title that names its
 // origin, and read the rest page by page.

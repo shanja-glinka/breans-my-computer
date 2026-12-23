@@ -29,7 +29,7 @@ const (
 
 // QuotaCredentials is the part of the credential store a quota read runs in: the
 // active login version of each principal, its login folder, and the shared hold
-// on that folder while the probe runs in it (IMPL-059, D-92 п. 9). Credentials
+// on that folder while the probe runs in it (IMPL-059, D-92 item 9). Credentials
 // implements it; a probe runs in the same folder a turn of the principal uses.
 type QuotaCredentials interface {
 	Version(ctx context.Context, principalID string) (string, error)
@@ -55,9 +55,9 @@ type ClaudeLogin interface {
 }
 
 // Quota reads the limits of one principal's login for the principal checks (IMPL-059 B12,
-// D-92 п. 9; the reading itself is in quota_check.go). The host worker runs the isolated usage
+// D-92 item 9; the reading itself is in quota_check.go). The host worker runs the isolated usage
 // probe for Codex in its own probe root, with the principal's one login file bound from its login
-// folder (D-92 п. 9, B2b), so the limits come from the login the worker actually uses. While a
+// folder (D-92 item 9, B2b), so the limits come from the login the worker actually uses. While a
 // probe runs, its principal's folder is held shared, so an activation cannot replace the login
 // under it. The Claude limits need no probe: the host reads them with the access token of its
 // host-held login (IMPL-059 B2b-2). It keeps one reading per principal, reused for five minutes

@@ -38,7 +38,7 @@ const (
 	// host reads them for the participant.
 	NativeReadAttachment NativeReadOperation = "read_attachment"
 	// NativeReadContinuation reads the pages of the note of the previous work a work continues; the representative and the cooperator only
-	// (IMPL-071 З7).
+	// (IMPL-071 Z7).
 	NativeReadContinuation NativeReadOperation = "continuation"
 )
 

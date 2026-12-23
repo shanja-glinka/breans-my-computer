@@ -44,7 +44,7 @@ const workFilesDirName = "workfiles"
 
 // registrationGeneration is the registration generation of this process as the file calls of the computer carry it. The worker is built after
 // the files (its configuration takes them), so the generation is set once the worker exists; a call before that carries none (IMPL-084
-// Ф4-O4 C3). It is safe for concurrent use.
+// phase 4-O4 C3). It is safe for concurrent use.
 type registrationGeneration struct {
 	source atomic.Pointer[func() int64]
 }
@@ -63,7 +63,7 @@ func (g *registrationGeneration) value() int64 {
 }
 
 // newWorkFiles opens the store of the files of a Work of this computer and builds the transfer between it and Core
-// (IMPL-071 П7, stage 3). The store is exclusive to this process, its directory lies in the state root (outside every folder
+// (IMPL-071 P7, stage 3). The store is exclusive to this process, its directory lies in the state root (outside every folder
 // and session of a turn), and a loop sweeps it on the configured interval. The transfer is held for stage 4: no turn calls it
 // yet. A platform without the store, and a signer that cannot sign a stream, give no transfer and the host announces nothing.
 // The returned function closes the store and is called after every loop ended.
@@ -105,7 +105,7 @@ func newWorkFiles(cfg config.HostWorkerConfig, state, workCoreDir string, workCo
 		closeStore()
 		return nil, nil, err
 	}
-	// The file calls carry the registration generation of this process (IMPL-084 Ф4-O4 C3).
+	// The file calls carry the registration generation of this process (IMPL-084 phase 4-O4 C3).
 	client.BindGeneration(generation.value)
 	sweepRef := &sweepHandle{}
 	busy := &fileBusy{}
@@ -129,7 +129,7 @@ func newWorkFiles(cfg config.HostWorkerConfig, state, workCoreDir string, workCo
 	loops.Go(func(ctx context.Context) { sweepWorkFiles(ctx, sweeper, interval, logger) })
 	if workCoreOn && workCoreDir != "" {
 		// The inbound path: the work core keeps the state of each file of a message, this process the bytes, so this process drives the
-		// transfer of the pending ones, at start and then on a timer (IMPL-071 П7, stage 4).
+		// transfer of the pending ones, at start and then on a timer (IMPL-071 P7, stage 4).
 		core := workapi.NewClient(filepath.Join(workCoreDir, workSocketName), workFilesCoreTimeout)
 		inbox, err := hostworker.NewWorkFileInbox(workFileCore{client: core}, transfer, logger)
 		if err != nil {
@@ -259,7 +259,7 @@ type workFileStore struct {
 // its use is not seen, and an upload that retries opens the file again.
 const workFileOpenGrace = 5 * time.Minute
 
-// fileBusy counts the files that operations of this process hold, so the sweep leaves them alone (IMPL-071 П7: the files of the transfers
+// fileBusy counts the files that operations of this process hold, so the sweep leaves them alone (IMPL-071 P7: the files of the transfers
 // under way and the copies a turn opens are never given up). It is safe for concurrent use; a nil value marks and reports nothing.
 type fileBusy struct {
 	mu     sync.Mutex

@@ -433,7 +433,7 @@ func (cn *conn) markRead(ctx context.Context, peerRef string, maxID int) error {
 			return mapRPCError(err)
 		}
 		if !marked {
-			// Telegram answered without marking the channel read: the write is not confirmed, and nothing changed (IMPL-084 Ф7 R2-07).
+			// Telegram answered without marking the channel read: the write is not confirmed, and nothing changed (IMPL-084 phase 7 R2-07).
 			return fmt.Errorf("%w: telegram did not mark the channel read", orchestration.ErrTelegramForbidden)
 		}
 		return nil

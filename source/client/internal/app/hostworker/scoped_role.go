@@ -18,7 +18,7 @@ type ScopedRoleRunner interface {
 	RunScopedPersonalRole(context.Context, string, orchv1.PersonalRoleTool, map[string]string, ScopedRoleRun) (ports.PersonalRoleToolResult, error)
 }
 
-// SkillRoleRunner runs a command a skill gives a helper of a computer task as Work runs a role command (IMPL-085, D-195 п. 12): the
+// SkillRoleRunner runs a command a skill gives a helper of a computer task as Work runs a role command (IMPL-085, D-195 item 12): the
 // same no-shell runner in the helper's working folder, told the folder with write access and the helper's session area, with no
 // desktop scope. Only a command whose grant names its skill and only in a helper that has a working folder reaches it.
 type SkillRoleRunner interface {

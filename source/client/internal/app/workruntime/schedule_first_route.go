@@ -16,7 +16,7 @@ import (
 const firstBackoffCap = time.Minute
 
 // firstRoutes remembers, for each Work Workcore holds no route of, when Core may be asked for its first Bridge grant again, how many asks of
-// the Work went unanswered by a route, and whether the reason the Work gets no slot was logged already (IMPL-084 Ф2-2g-c, C1). Its zero value
+// the Work went unanswered by a route, and whether the reason the Work gets no slot was logged already (IMPL-084 phase 2-2g-c, C1). Its zero value
 // asks on every schedule and logs once per Work.
 type firstRoutes struct {
 	mu     sync.Mutex
@@ -96,7 +96,7 @@ func canStartRun(st work.State) bool {
 }
 
 // firstBridgeKeys gives a Work Workcore holds no route of its route: it asks Core for the Work's Bridge grant, as it does for the next
-// grant of a routed Work, and the grant it stores (SaveBridgeGrant) is the route from then on (IMPL-084 Ф2-2g-c). Core answers no grant
+// grant of a routed Work, and the grant it stores (SaveBridgeGrant) is the route from then on (IMPL-084 phase 2-2g-c). Core answers no grant
 // while the Work is not linked to its conversation; the Work gets no slot now, and Core is asked again no sooner than the backoff.
 // The local lane keeps its priority: a Work that has a local route is routed already and never reaches this call.
 func (uc *Schedule) firstBridgeKeys(ctx context.Context, routes workstate.BridgeRoutes, st work.State, n int) (keys []string, routed bool, err error) {

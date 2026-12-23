@@ -111,7 +111,7 @@ type PayloadResult struct {
 	// RoutineProjectUpdate marks an optional project review written with routine evidence.
 	// Older Core releases ignore the flag and publish the result as usual.
 	RoutineProjectUpdate bool `json:"routineProjectUpdate,omitempty"`
-	// Files are the files the result attaches, announced once with the text (IMPL-071 П7, stage 5); absent for a result without files
+	// Files are the files the result attaches, announced once with the text (IMPL-071 P7, stage 5); absent for a result without files
 	// and from the payload of a computer before them. Core reads their state from its own record, never from the payload.
 	Files []PayloadFile `json:"files,omitempty"`
 }
@@ -228,7 +228,7 @@ type PayloadQuestion struct {
 	// JSON object of at most work.MaxSheetBytes, sent with Text, once. Absent for a question that opens none. A Core that predates it
 	// decodes the payload without this field and shows no window.
 	Sheet json.RawMessage `json:"sheet,omitempty"`
-	// Files are the files the question attaches, announced once with the text (IMPL-071 П7, stage 5); see PayloadResult.Files.
+	// Files are the files the question attaches, announced once with the text (IMPL-071 P7, stage 5); see PayloadResult.Files.
 	Files []PayloadFile `json:"files,omitempty"`
 	// ServiceAction and ServiceParams are the service code of the question when it is a line of the representative for the owner (the
 	// question about an unknown Telegram write, IMPL-084): the word of the line and its named values, sent with Text, once. Absent for

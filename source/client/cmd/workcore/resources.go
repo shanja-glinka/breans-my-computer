@@ -36,7 +36,7 @@ func resourcesOf(store *worksqlite.Store, cfg config.WorkCoreConfig) *workruntim
 	}
 	git := gitbox.New(config.GitEnvironment())
 	hostClock := clock.NewSystem()
-	// The release writes the note of the work while its copy is still there (IMPL-071 З7, D-143).
+	// The release writes the note of the work while its copy is still there (IMPL-071 Z7, D-143).
 	notes := workruntime.NewWorkNoteWriter(store, worknote.New(git, hostClock.Now), git, folderPolicy(cfg), hostClock).WithBoxes(git)
 	uc := workruntime.NewBoxResources(store, git, idgen.NewRandom(), hostClock, nil).WithFinalNote(notes)
 	v, _ := boxResources.LoadOrStore(store, uc)

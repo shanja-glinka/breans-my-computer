@@ -43,7 +43,7 @@ type CandidateInput struct {
 	// Execution is the execution identity the candidate names; it must equal the one the handout of the attempt issued.
 	Execution discussionv1.Execution
 	// Expired reports that the grant had expired on the Orchestrator clock when the candidate arrived: an exact repeat of a stored
-	// candidate is still answered with its receipt, a new candidate is refused (IMPL-083 Ф5 F09).
+	// candidate is still answered with its receipt, a new candidate is refused (IMPL-083 phase 5 F09).
 	Expired bool
 }
 
@@ -63,11 +63,11 @@ type TerminalKey struct {
 
 // RelayClaim is one due terminal leased to the relay, with the number of its sends before this lease.
 type RelayClaim struct {
-	// Key is the key of the leased row; the relay sends Terminal only when it names the same key (IMPL-083 Ф5 R2-ORCH-11).
+	// Key is the key of the leased row; the relay sends Terminal only when it names the same key (IMPL-083 phase 5 R2-ORCH-11).
 	Key      TerminalKey
 	Terminal discussionv1.Terminal
 	// Digest is the digest column of the stored row, which never changes; the relay sends Terminal only when it carries this digest
-	// (IMPL-083 Ф5 R3-ORCH-09).
+	// (IMPL-083 phase 5 R3-ORCH-09).
 	Digest   string
 	Attempts int32
 }
@@ -96,7 +96,7 @@ type CandidateSubmitter interface {
 	SubmitCandidate(ctx context.Context, host string, cand discussionv1.Candidate) (discussionv1.CandidateReceipt, error)
 }
 
-// TerminalReader reads the terminal sealed for a Discussion run, which Core reads when the relay of that terminal did not arrive (IMPL-084 Ф4-D2).
+// TerminalReader reads the terminal sealed for a Discussion run, which Core reads when the relay of that terminal did not arrive (IMPL-084 phase 4-D2).
 type TerminalReader interface {
 	// SealedTerminal returns the terminal sealed last for runID, or ErrTerminalNotFound when none is sealed.
 	SealedTerminal(ctx context.Context, runID string) (discussionv1.Terminal, error)

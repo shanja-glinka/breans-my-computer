@@ -25,7 +25,7 @@ var errSkillsNeedFull = errors.New("the catalog asks for the whole list of skill
 // for a complete scan, since it would remove from the catalog every skill the scan could not verify (IMPL-085 review F09, round 4).
 var errSkillsScanIncomplete = errors.New("the catalog asks for the whole list of skills, and the scan did not see every skill folder; the whole list waits for a complete scan")
 
-// LocalSkillsSyncInterval is how often a personal computer looks for changed skills and reports them (D-195 п. 11).
+// LocalSkillsSyncInterval is how often a personal computer looks for changed skills and reports them (D-195 item 11).
 const LocalSkillsSyncInterval = 3 * time.Minute
 
 // LocalSkillsSink takes one part of the report of the skills of this computer: names, descriptions, tags and fingerprints, never a
@@ -53,7 +53,7 @@ type LocalSkillsConfig struct {
 }
 
 // LocalSkills finds the skills installed on a personal computer for every provider account, keeps the catalog's index of them current
-// and reads one from the disk for a turn of the owner (IMPL-085, D-195 п. 11). The text and the place of a skill never leave the
+// and reads one from the disk for a turn of the owner (IMPL-085, D-195 item 11). The text and the place of a skill never leave the
 // computer; Breans skills read in a turn are kept here by their digest.
 type LocalSkills struct {
 	cfg   LocalSkillsConfig

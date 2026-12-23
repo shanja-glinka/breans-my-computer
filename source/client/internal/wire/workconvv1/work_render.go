@@ -9,7 +9,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
 )
 
-// WorkTextKind selects the published representation and visibility rules. The type lives in workbridgev1 (IMPL-083 Ф4 P3).
+// WorkTextKind selects the published representation and visibility rules. The type lives in workbridgev1 (IMPL-083 phase 4 P3).
 type WorkTextKind = workbridgev1.WorkTextKind
 
 const (

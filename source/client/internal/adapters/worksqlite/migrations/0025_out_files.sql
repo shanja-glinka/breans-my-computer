@@ -1,4 +1,4 @@
--- The files an agent attached to its results and questions (IMPL-071 П7, stage 5). Only a table is added, and a local migration is never
+-- The files an agent attached to its results and questions (IMPL-071 P7, stage 5). Only a table is added, and a local migration is never
 -- undone: a build that predates this step refuses a database at version 25, so the host copies the database file before it applies the
 -- step (migrate.go). A work written before this step has no row here and loads the same state.
 

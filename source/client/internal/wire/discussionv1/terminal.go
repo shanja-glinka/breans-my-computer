@@ -46,7 +46,7 @@ type TerminalBody struct {
 	CompletedAt    time.Time     `json:"completedAt"`
 	Trace          string        `json:"trace,omitempty"`
 	Result         *Result       `json:"result,omitempty"`
-	// RawText, Usage and Model are the runner's report of the turn, as a loop result carries them (IMPL-084 Ф4-D). Core stores them on the
+	// RawText, Usage and Model are the runner's report of the turn, as a loop result carries them (IMPL-084 phase 4-D). Core stores them on the
 	// execution. An empty member is what the runner did not report; an absent member keeps the digest of an older terminal.
 	RawText string          `json:"rawText,omitempty"`
 	Usage   json.RawMessage `json:"usage,omitempty"`

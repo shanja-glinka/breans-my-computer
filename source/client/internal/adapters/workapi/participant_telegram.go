@@ -14,7 +14,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workv1"
 )
 
-// OpParticipantTelegram is the host callback of the Telegram write gate of a Work attempt (IMPL-084 Ф3-T4b): the host asks the work core to
+// OpParticipantTelegram is the host callback of the Telegram write gate of a Work attempt (IMPL-084 phase 3-T4b): the host asks the work core to
 // authorize one write of the bound attempt, and later reports its receipt. Like the other participant operations it is absent from
 // workv1.Request and from the owner command tool.
 const OpParticipantTelegram = "participant_telegram"

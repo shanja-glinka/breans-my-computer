@@ -2,7 +2,7 @@ package hostworker
 
 import "context"
 
-// The login folder store (IMPL-059, D-92 п. 9) is the filesystem adapter in
+// The login folder store (IMPL-059, D-92 item 9) is the filesystem adapter in
 // internal/adapters/loginfolder. This package depends on no adapter: the consumers
 // below declare the narrow interfaces they use, with plain-type signatures.
 // Credentials, which uses every login folder operation, composes them as
@@ -30,7 +30,7 @@ type LoginCandidates interface {
 	// Activate makes the candidate version the active login of principal. found is false
 	// when no complete candidate of that version exists for the principal. err reports a
 	// failed write: a failure before the record is cleared leaves the previous login
-	// unchanged; after it, the folder shows «нет входа» (no login).
+	// unchanged; after it, the folder shows «no login» (no login).
 	Activate(ctx context.Context, principal, version string) (found bool, err error)
 	// Discard removes the candidate version of principal. A candidate the host cannot remove
 	// is logged by the store and skipped: Discard returns nil, so it never blocks a login.
@@ -53,7 +53,7 @@ type LoginMigration interface {
 	Migrate(ctx context.Context, principal, version string, files map[string][]byte) (bool, error)
 }
 
-// LoginHolds keeps the durable recovery hold of a principal's folder (D-92 п. 9): the
+// LoginHolds keeps the durable recovery hold of a principal's folder (D-92 item 9): the
 // fact that a CLI which used it has not been proven stopped, with the launcher units
 // whose proof is owed. The hold survives a restart of the host worker.
 type LoginHolds interface {

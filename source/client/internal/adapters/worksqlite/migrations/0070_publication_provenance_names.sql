@@ -1,4 +1,4 @@
--- The provenance tables of migration 0066 lose the delivery phase prefix of IMPL-083 ("f5_") and get domain names (IMPL-084 Ф6, D-191).
+-- The provenance tables of migration 0066 lose the delivery phase prefix of IMPL-083 ("f5_") and get domain names (IMPL-084 phase 6, D-191).
 -- SQLite keeps the trigger names on a table rename, so the append-only and fixed-floor triggers are recreated under the new names
 -- with the same bodies. Only names change; no record moves.
 DROP TRIGGER IF EXISTS f5_publication_provenance_no_update;

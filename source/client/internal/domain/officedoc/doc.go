@@ -1,4 +1,4 @@
-// Package officedoc reads and writes the documents of the library skill "Документы и таблицы" (office-docs, D-179):
+// Package officedoc reads and writes the documents of the library skill "Documents and spreadsheets" (office-docs, D-179):
 // Word documents (.docx) by numbered paragraphs and table rows, their template fields {{name}} and their filling, Excel
 // workbooks (.xlsx) by sheets and addressed cells, the text of the slides of a presentation (.pptx), the text layer of PDF
 // files by pages, text files by lines and CSV or TSV files as tables of addressed cells, and new documents made from

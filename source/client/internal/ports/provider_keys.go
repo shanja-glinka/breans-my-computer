@@ -39,7 +39,7 @@ type ProviderKeySettings interface {
 }
 
 // ContainerOwnership answers who owns a thread or Messenger conversation: the
-// owner pays its runs and alone chooses «my computer» for it (D-92 п. 8). The
+// owner pays its runs and alone chooses «my computer» for it (D-92 item 8). The
 // actor must be able to read the container, otherwise the answer is
 // [pk.ErrNotFound]; an owner that cannot be read is [pk.ErrUnavailable], never
 // guessed.

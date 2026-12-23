@@ -22,7 +22,7 @@ type journalRow struct {
 
 // appendJournalRow writes one row of the journal of workID with its digest. The digest is the sha256 of the bytes
 // the push sends for the row, and it is stored with the row, so it never depends on a later rebuild. The provenance
-// record of the position is written in the same transaction (IMPL-083 Ф5).
+// record of the position is written in the same transaction (IMPL-083 phase 5).
 func appendJournalRow(ctx context.Context, tx *sql.Tx, workID string, row journalRow) error {
 	digest, err := eventDigest(eventBody{
 		Seq: row.Seq, Kind: row.Kind, ItemID: row.ItemID, CommandRef: row.CommandRef,

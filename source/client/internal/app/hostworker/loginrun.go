@@ -27,7 +27,7 @@ func (c *Credentials) LoginBound() bool { return c.binding != nil && c.folders !
 const attemptRootTimeout = 30 * time.Second
 
 // loginRefusal maps the verdict of the substitution check to the no_send reason of the turn: a
-// substituted login and a principal without a login read «нет входа», anything else is a login
+// substituted login and a principal without a login read «no login», anything else is a login
 // file that cannot be judged.
 func loginRefusal(err error) string {
 	if errors.Is(err, ErrLoginSubstituted) || errors.Is(err, ErrLoginMissing) {
@@ -37,7 +37,7 @@ func loginRefusal(err error) string {
 }
 
 // claudeSeedRefusal maps the failure of a Claude copy seed to the no_send reason: a login that
-// cannot outlive the run is repeatable, a missing login reads «нет входа».
+// cannot outlive the run is repeatable, a missing login reads «no login».
 func claudeSeedRefusal(err error) string {
 	switch {
 	case errors.Is(err, ErrClaudeTokenShort):

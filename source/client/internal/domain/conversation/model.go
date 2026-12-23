@@ -80,14 +80,14 @@ const (
 	EventComputerHelp SystemEventKind = "computer_help"
 	// EventComputerReady is readiness evidence; it starts no turn.
 	EventComputerReady SystemEventKind = "computer_ready"
-	// EventCommissionRun is the visible mark of a scheduled run of the commission of a personal conversation (D-158 п. 3).
+	// EventCommissionRun is the visible mark of a scheduled run of the commission of a personal conversation (D-158 item 3).
 	EventCommissionRun SystemEventKind = "commission_run"
 	// EventEffectAck asks the owner to check an unknown outcome of an external effect.
 	EventEffectAck SystemEventKind = "effect_ack"
-	// EventWorkSessionTask is the visible mark of a task a person started a parallel work session with (D-166 п. 3, IMPL-077 Г7);
+	// EventWorkSessionTask is the visible mark of a task a person started a parallel work session with (D-166 item 3, IMPL-077 G7);
 	// SubjectID is the session. The state of the card comes from the session itself.
 	EventWorkSessionTask SystemEventKind = "work_session_task"
-	// EventTelegramSent is the visible mark of a Telegram write the owner's grant confirmed; it shows the owner whom the agent wrote to and what (D-194 п. 1).
+	// EventTelegramSent is the visible mark of a Telegram write the owner's grant confirmed; it shows the owner whom the agent wrote to and what (D-194 item 1).
 	EventTelegramSent SystemEventKind = "telegram_sent"
 )
 
@@ -152,11 +152,11 @@ type Conversation struct {
 	UpdatedAt             time.Time
 	PhotoMediaID          string
 	ClosedAt              *time.Time
-	// SessionDrive is the switch «Сессия ведёт беседу» of a personal
+	// SessionDrive is the switch «The session leads the conversation» of a personal
 	// conversation with an agent (owner decision, 5 Oct 2026); nil is the
 	// default, see [Conversation.SessionDrives].
 	SessionDrive *bool
-	// ExecutionPolicy says how the agent turns of the conversation run (IMPL-083 Ф5); see [ExecutionPolicy].
+	// ExecutionPolicy says how the agent turns of the conversation run (IMPL-083 phase 5); see [ExecutionPolicy].
 	ExecutionPolicy ExecutionPolicy
 	// Purpose is chat or work; the empty value reads as chat (IMPL-067 B5).
 	Purpose Purpose
@@ -171,7 +171,7 @@ type Conversation struct {
 // conversation with an agent goes to the agent's main work session (owner
 // decision, 5 Oct 2026): the switch when it was set, otherwise on for an
 // administrator. Groups and conversations of two people never do. Only the
-// owner's own messages do (D-92 п. 8, 13 Oct 2026): a participant's message
+// owner's own messages do (D-92 item 8, 13 Oct 2026): a participant's message
 // is never typed into the owner's platform main session, so any other sender,
 // and an empty owner or sender, is false.
 func (c Conversation) SessionDrives(actor Actor) bool {
@@ -247,7 +247,7 @@ type Member struct {
 	// membership (IMPL-058); zero means not pinned yet.
 	BehaviorVersion int64
 	// WorkerEpoch counts the applied updates made while the agent's worker was
-	// unavailable (IMPL-059 B3, D-92 п.3); see [SessionEpoch].
+	// unavailable (IMPL-059 B3, D-92 item 3); see [SessionEpoch].
 	WorkerEpoch int64
 	// PersonalRoleGeneration is the compare-and-swap version of the owner's
 	// explicit role binding in a one-person agent conversation. It survives
@@ -271,7 +271,7 @@ type PersonalRoleBinding struct {
 	ToolNames      []string `json:"toolNames,omitempty"`
 }
 
-// PersonalRoleCard is what the owner sees of the role revision pinned to a personal agent conversation (IMPL-077, Г8): read from Core for that exact
+// PersonalRoleCard is what the owner sees of the role revision pinned to a personal agent conversation (IMPL-077, G8): read from Core for that exact
 // revision, never stored. Icon is a name of the closed set of role icons.
 type PersonalRoleCard struct {
 	RoleRevisionID string
@@ -289,7 +289,7 @@ type PersonalRoleBindingState struct {
 }
 
 // SessionEpoch is the session epoch Messenger sends with the member's session
-// key: "<pinned behaviour version>.<worker epoch>" (контракт B3).
+// key: "<pinned behaviour version>.<worker epoch>" (contract B3).
 func (m Member) SessionEpoch() string { return pc.SessionEpoch(m.BehaviorVersion, m.WorkerEpoch) }
 
 // Key is the opaque member id used by GraphQL: "h:<id>" or "a:<id>".
@@ -559,19 +559,19 @@ const (
 	TriggerCommission TaskTrigger = "commission"
 	// TriggerAgentRequest is a signed member agent note explicitly allowed to wake a single agent.
 	TriggerAgentRequest TaskTrigger = "agent_request"
-	// TriggerAssignment is a run of an assignment the agent planned itself (D-187 п. 4); its source is the owner's message the
+	// TriggerAssignment is a run of an assignment the agent planned itself (D-187 item 4); its source is the owner's message the
 	// assignment rests on.
 	TriggerAssignment TaskTrigger = "assignment"
 	// TriggerInitiative is a task accepted from an assistant initiative deadline.
 	TriggerInitiative TaskTrigger = "initiative"
 	// TriggerChoice is the loop input of an answer written by a choice button.
 	TriggerChoice TaskTrigger = "choice"
-	// TriggerLoopComputer is a helper run on the owner's computer that an assistant turn started with computer_task (IMPL-083 Ф1c §3).
+	// TriggerLoopComputer is a helper run on the owner's computer that an assistant turn started with computer_task (IMPL-083 phase 1c §3).
 	// It is never shown as a task of the conversation: the public projections leave it out.
 	TriggerLoopComputer TaskTrigger = "loop_computer"
 )
 
-// LoopBasis holds the three generations an assistant input was admitted at (IMPL-083 Ф1c §1): the erase generation of the
+// LoopBasis holds the three generations an assistant input was admitted at (IMPL-083 phase 1c §1): the erase generation of the
 // conversation's memory, the role binding generation of the owner's member (taken even when no role is bound), and the generation of
 // the agent's pair in the conversation.
 type LoopBasis struct {
@@ -637,7 +637,7 @@ type Task struct {
 	AnswerPassport *answerpassport.Passport
 	// BasisInvalidatedAt records a source mutation even after an earlier cancellation.
 	BasisInvalidatedAt *time.Time
-	// StartedAt is when the agent really took the turn (D-166 п. 3): Orchestrator's last check before the send admitted a chat turn,
+	// StartedAt is when the agent really took the turn (D-166 item 3): Orchestrator's last check before the send admitted a chat turn,
 	// or the session typed the message. It stays after the terminal outcome; nil while the turn only waits.
 	StartedAt *time.Time
 	// BasisStatus is a read projection of the immutable used sources.
@@ -693,7 +693,7 @@ type Task struct {
 	LoopVersion int64
 	// LoopOfferSent records that an intake call may have reached Orchestrator.
 	LoopOfferSent bool
-	// LoopBasis is the generations the input was admitted at (IMPL-083 Ф1c §1); nil for an input admitted before the basis existed.
+	// LoopBasis is the generations the input was admitted at (IMPL-083 phase 1c §1); nil for an input admitted before the basis existed.
 	LoopBasis *LoopBasis
 	// LoopFallbackReason records that a local fallback is waiting for withdrawal.
 	LoopFallbackReason string
@@ -714,18 +714,18 @@ type Task struct {
 	// PersonalRoleBindingGeneration is the owner binding the human message
 	// accepted for this task. Zero means the chat had no role binding then.
 	PersonalRoleBindingGeneration int64
-	// MemoryChanges are the outcomes of the memory operations of the result (D-157 п. 2), shown with the answer.
+	// MemoryChanges are the outcomes of the memory operations of the result (D-157 item 2), shown with the answer.
 	MemoryChanges []MemoryChange
-	// CommissionChange is the outcome of the change of the commission the result carried (D-158 п. 2); nil when it carried none.
+	// CommissionChange is the outcome of the change of the commission the result carried (D-158 item 2); nil when it carried none.
 	CommissionChange *CommissionChange
 	// MemoryGeneration is the erase generation of the conversation's memory when the task was accepted, fixed by the store under the
-	// lock of the conversation (D-157 п. 3): a result of a task whose generation is not the current one writes no memory.
+	// lock of the conversation (D-157 item 3): a result of a task whose generation is not the current one writes no memory.
 	MemoryGeneration int64
 	// Attempt numbers the runs of one source message by one agent: 1 is the first, 2 the run repeated once after a fault of the format of
 	// the first answer (D-183 item 9). Zero, as in rows and values before the column, is the first.
 	Attempt int
 	// Correction is what the repeated run is told: the reasons the first answer was not published as written and that answer itself. It
-	// is set only on a task of attempt 2, and it is also the answer the product publishes if that run cannot (IMPL-078 Р1k).
+	// is set only on a task of attempt 2, and it is also the answer the product publishes if that run cannot (IMPL-078 R1k).
 	Correction *TaskCorrection
 }
 
@@ -756,7 +756,7 @@ func (t Task) InSession() bool { return t.Route == RouteSession }
 
 // CanCancel reports whether viewer may stop the task (D-72): its requester
 // or the conversation owner, while the task is not terminal. A message in a
-// main session is stopped in its terminal («Прервать»), not here.
+// main session is stopped in its terminal («Interrupt»), not here.
 func (t Task) CanCancel(viewerID, ownerID string) bool {
 	if t.State.Terminal() || t.State == TaskCancelRequested || t.State == TaskOutcomeUnknown || t.InSession() {
 		return false

@@ -18,7 +18,7 @@ type AssistantIntakeJournal interface {
 	ApplyAssistantCommand(context.Context, workbridgev1.WorkInput, string, workstate.Transition) (workbridgev1.WorkInputAck, workstate.Receipt, error)
 }
 
-// AssistantClaimJournal applies an owner message and claims its item for the local lane in the same transaction (IMPL-083 Ф4 L4W).
+// AssistantClaimJournal applies an owner message and claims its item for the local lane in the same transaction (IMPL-083 phase 4 L4W).
 type AssistantClaimJournal interface {
 	ApplyAssistantClaim(context.Context, workbridgev1.WorkInput, string, workstate.Transition, workstate.LocalClaim) (workbridgev1.WorkInputAck, workstate.Receipt, error)
 }
@@ -31,7 +31,7 @@ type AssistantIntake struct {
 }
 
 // WithLocalClaims makes an accepted owner message of an item claim that item for the local lane, when the journal can, so the
-// general schedule does not start it before the route of the lane (IMPL-083 Ф4 L4W). Use it only where the route runs: a claim
+// general schedule does not start it before the route of the lane (IMPL-083 phase 4 L4W). Use it only where the route runs: a claim
 // nobody routes holds its item until the claim expires. It returns uc.
 func (uc *AssistantIntake) WithLocalClaims() *AssistantIntake {
 	if j, ok := uc.journal.(AssistantClaimJournal); ok {

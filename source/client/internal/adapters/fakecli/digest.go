@@ -12,7 +12,7 @@ import (
 // (internal/app/opinion/prompt.go) and a schema with a single digest string.
 // The block is read back and turned into a short Russian observation by a
 // template: who holds which stance, what the disagreement is about, what
-// changed, what stays unknown and who is in the minority (ALG-05 шаг 8,
+// changed, what stays unknown and who is in the minority (ALG-05 step 8,
 // D-60). The fake repeats the stored fields, says openly that no model wrote
 // the text (INV-13), never names a winner and never recommends anything
 // (INV-10).
@@ -113,7 +113,7 @@ func readParticipant(stance, rest string) (digestParticipant, bool) {
 	return digestParticipant{}, false
 }
 
-// fieldOf picks one "Название: значение" field of a participant line; ""
+// fieldOf picks one "Title: value" field of a participant line; ""
 // when it is absent or empty.
 func fieldOf(fields []string, name string) string {
 	prefix := name + ": "

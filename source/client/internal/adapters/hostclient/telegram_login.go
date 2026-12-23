@@ -13,7 +13,7 @@ import (
 var _ hostworker.TelegramLoginSink = (*Client)(nil)
 
 // PushTelegramLogin implements [hostworker.TelegramLoginSink]: the state of one QR login goes to Orchestrator on the host's own route over the
-// signed host channel, and the answer carries the password the owner gave for the login, if one waits (IMPL-084 Ф3 D6).
+// signed host channel, and the answer carries the password the owner gave for the login, if one waits (IMPL-084 phase 3 D6).
 func (c *Client) PushTelegramLogin(ctx context.Context, in hostworker.TelegramLoginPush) (hostworker.TelegramLoginReply, error) {
 	req := orchv1.TelegramLoginPush{Header: wire.V1()}
 	req.LoginID, req.Phase, req.Code, req.Token, req.Hint = in.LoginID, in.Phase, in.Code, in.Token, in.Hint

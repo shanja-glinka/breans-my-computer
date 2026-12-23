@@ -19,7 +19,7 @@ const wrapperConfigBytes = 64 << 10
 // wrapperConfigDir finds the config folder a CLI wrapper such as claude-work exports for its CLI.
 var wrapperConfigDir = regexp.MustCompile(`(?:CLAUDE_CONFIG_DIR|CODEX_HOME)=["']?([^"'\s;]+)`)
 
-// localSkillRoots returns the skill folders of every Claude and Codex account of this computer (IMPL-085, D-195 п. 11): the config
+// localSkillRoots returns the skill folders of every Claude and Codex account of this computer (IMPL-085, D-195 item 11): the config
 // folders in the home directory (.claude, .claude-work, .codex, .codex-work and the like, without backups), the shared
 // ~/.agents/skills, the folders the environment selects and the accounts of the provider logins registry, which is only read. Only
 // the skills folder inside each config folder is walked later; nothing else in it is opened. complete is false when a listing or a

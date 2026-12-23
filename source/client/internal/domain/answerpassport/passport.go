@@ -29,7 +29,7 @@ const (
 	LaunchConfigured Evidence = "launch_configured"
 )
 
-// RouteNotes is how the message of a conversation answer went (D-166 п. 2), read from the answer's task when the passport is
+// RouteNotes is how the message of a conversation answer went (D-166 item 2), read from the answer's task when the passport is
 // read and never stored: it is outside the retained JSON, so the stored evidence stays exactly what it was.
 type RouteNotes struct {
 	// Delivery is queued, typed, answering, answered, undelivered or input_outcome_unknown on the session route; empty on a chat turn.
@@ -44,7 +44,7 @@ type RouteNotes struct {
 	Basis string
 	// SummaryUsed reports that the turn went with the conversation summary instead of the long history (D-164).
 	SummaryUsed bool
-	// Compaction is the context compaction mode of the turn (D-164 пп. 3, 5): summary, native_unverified (a session whose CLI's own
+	// Compaction is the context compaction mode of the turn (D-164 item 3, 5): summary, native_unverified (a session whose CLI's own
 	// compaction is not verified for the pinned version), native_disabled (CLI compaction is disabled), or none; empty when unknown.
 	Compaction string
 }

@@ -33,7 +33,7 @@ var (
 
 type roleDesktopObservation func(context.Context, ...string) (json.RawMessage, error)
 
-// roleCommand reports the agent-desktop commands an agent may run through the signed role wrapper (D-187 п. 7): observation, input on
+// roleCommand reports the agent-desktop commands an agent may run through the signed role wrapper (D-187 item 7): observation, input on
 // a fresh element, keys, the mouse at screen coordinates with --headed, the clipboard and links. The agent chooses every step; the
 // command itself is checked by agent-desktop against its snapshot and the operating system's permissions (D-155).
 func roleCommand(name string) bool {
@@ -54,7 +54,7 @@ var (
 	roleLaunchOptions = regexp.MustCompile(`^\[("--activate"(,"--timeout(=|",")[0-9]{1,7}")?|"--timeout(=|",")[0-9]{1,7}"(,"--activate")?)?\]$`)
 	roleURL           = regexp.MustCompile(`^(https://|tg://)[^\x00-\x20\x7f]+$`)
 	// rolePrivacyPane names one pane of Privacy & Security in macOS System Settings: the agent opens it for the owner after the
-	// owner agreed to grant an access the agent was refused (D-187 п. 7); the owner flips the switch, the agent only shows the place.
+	// owner agreed to grant an access the agent was refused (D-187 item 7); the owner flips the switch, the agent only shows the place.
 	rolePrivacyPane   = regexp.MustCompile(`^x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_(Accessibility|Automation|ScreenCapture|AllFiles)$`)
 	roleCaptureFolder = regexp.MustCompile(`^cv-[A-Za-z0-9]{6}$`)
 )
@@ -163,7 +163,7 @@ func roleRemedyCommand(args []string) bool {
 	return len(args) > 0 && (args[0] == "launch" || args[0] == "focus-window" || args[0] == "list-windows" && slices.Contains(args, "--app"))
 }
 
-// roleRemedy is what an agent offers the owner when the computer refused a step only the owner can allow (D-187 п. 7): the choice to show,
+// roleRemedy is what an agent offers the owner when the computer refused a step only the owner can allow (D-187 item 7): the choice to show,
 // the place to open after the owner agreed, and what to tell the owner to switch on there.
 type roleRemedy struct {
 	Why string `json:"why"`

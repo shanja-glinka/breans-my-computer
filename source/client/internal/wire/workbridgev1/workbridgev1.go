@@ -338,7 +338,7 @@ func (r RegisterResponse) MatchesRegistration(req RegisterRequest, expected *wor
 // Protocol capabilities of the work bridge, announced by a host (hostv1 capabilities) or by Core (RegisterResponse).
 const (
 	// CapabilityWorkFilesOutV1 is announced by Core in the answer to a registration when it announces the files of the texts of agents from
-	// the projection and takes their bytes (IMPL-071 П7). The computer attaches files to a text of a work only when the answer to the
+	// the projection and takes their bytes (IMPL-071 P7). The computer attaches files to a text of a work only when the answer to the
 	// registration of that work named it; a Core that predates it names nothing, and such an action is refused to the agent.
 	CapabilityWorkFilesOutV1 = "work_files_out_v1"
 	// CapabilityWorkResourcesCoreV1 is announced by Core in the answer to a registration when it knows the action schema coop2 of the cooperator and

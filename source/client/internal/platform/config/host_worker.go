@@ -23,7 +23,7 @@ type HostWorkerConfig struct {
 	PersonalExecutor string `env:"HOST_PERSONAL_EXECUTOR"`
 	// PersonalMaxActive is a positive local cap; server admission may impose a lower scope/group limit.
 	PersonalMaxActive int `env:"HOST_PERSONAL_MAX_ACTIVE" envDefault:"1"`
-	// WorkLeasePublicKey is HOST_WORK_LEASE_PUBLIC_KEY: base64 of Core's Ed25519 lease key (IMPL-083 Ф4 §4.1). Without it the
+	// WorkLeasePublicKey is HOST_WORK_LEASE_PUBLIC_KEY: base64 of Core's Ed25519 lease key (IMPL-083 phase 4 §4.1). Without it the
 	// computer verifies no local lease and announces no local Work lane; the old Bridge path stays.
 	WorkLeasePublicKey string `env:"HOST_WORK_LEASE_PUBLIC_KEY"`
 	// SharedKeyRoot is HOST_SHARED_KEY_ROOT: the private directory of the sealed machine key that
@@ -36,7 +36,7 @@ type HostWorkerConfig struct {
 	// administrator allowed for the worker.
 	SharedProviders []string `env:"HOST_SHARED_PROVIDERS" envSeparator:","`
 	// VaultKey is HOST_PROVIDER_VAULT_KEY: a separate base64 AES-256 key, needed only to
-	// migrate a login the retired encrypted vault still holds (D-92 п. 9).
+	// migrate a login the retired encrypted vault still holds (D-92 item 9).
 	VaultKey string `env:"HOST_PROVIDER_VAULT_KEY"`
 	// VaultKeyID identifies the current independently managed vault key.
 	VaultKeyID string `env:"HOST_PROVIDER_VAULT_KEY_ID"`
@@ -58,7 +58,7 @@ type HostWorkerConfig struct {
 	// the cooperator prompt version a computer without them earns (before version 8) for the NEW works (variant B0). Any other value fails the start
 	// of the host (fail closed). Read it through the constants WorkBaselineNoTaskSession and WorkBaselineNoHandoff.
 	WorkExperimentBaseline string `env:"HOST_WORK_EXPERIMENT_BASELINE"`
-	// WorkFilesDir is HOST_WORK_FILES_DIR: the directory of the store of the files of a Work on this computer (IMPL-071 П7). Empty
+	// WorkFilesDir is HOST_WORK_FILES_DIR: the directory of the store of the files of a Work on this computer (IMPL-071 P7). Empty
 	// is the directory "workfiles" of the state root. It must lie outside every work folder and session.
 	WorkFilesDir string `env:"HOST_WORK_FILES_DIR"`
 	// WorkFilesMaxBytes is HOST_WORK_FILES_MAX_BYTES, the local bound of all the files the store holds; default 2 GiB.
@@ -69,7 +69,7 @@ type HostWorkerConfig struct {
 	// the files that outlived their purpose; default 15m.
 	WorkFilesSweepInterval time.Duration `env:"HOST_WORK_FILES_SWEEP_INTERVAL" envDefault:"15m"`
 	// WorkFilesDeliveryWait is HOST_WORK_FILES_DELIVERY_WAIT, the longest a turn of a Work waits at its start for the files of its messages
-	// that this computer has not received yet (IMPL-071 П7): the turn asks the inbox to receive them at once and waits for the outcome of each
+	// that this computer has not received yet (IMPL-071 P7): the turn asks the inbox to receive them at once and waits for the outcome of each
 	// no longer than this; a file that did not arrive is named as not delivered yet and the turn goes on with its text. Zero waits for nothing;
 	// default 20s.
 	WorkFilesDeliveryWait time.Duration `env:"HOST_WORK_FILES_DELIVERY_WAIT" envDefault:"20s"`
@@ -133,7 +133,7 @@ type HostWorkerConfig struct {
 	// AgentSudo is HOST_AGENT_SUDO; default /usr/bin/sudo.
 	AgentSudo string `env:"HOST_AGENT_SUDO" envDefault:"/usr/bin/sudo"`
 	// PrincipalsRoot is HOST_PRINCIPALS_ROOT: the directory of one login folder per
-	// principal (D-92 п. 9). Turns and work sessions run their CLI in the folder of
+	// principal (D-92 item 9). Turns and work sessions run their CLI in the folder of
 	// their principal; empty selects <HOST_STATE_ROOT>/principals.
 	PrincipalsRoot string `env:"HOST_PRINCIPALS_ROOT"`
 	// LogLevel is LOG_LEVEL; default info.

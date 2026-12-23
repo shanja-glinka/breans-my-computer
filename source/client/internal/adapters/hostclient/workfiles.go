@@ -52,7 +52,7 @@ type WorkFileSigner interface {
 }
 
 // WorkFiles moves the bytes of the files of a Work between this computer and Core over the host route of the Orchestrator
-// (IMPL-071 П7, stage 3). The base URL is the configured one; a command never names an address, and a request body never
+// (IMPL-071 P7, stage 3). The base URL is the configured one; a command never names an address, and a request body never
 // names an owner or a host: the Orchestrator adds the authority of the verified computer. It is safe for concurrent use when
 // its transport and signer are.
 type WorkFiles struct {
@@ -60,7 +60,7 @@ type WorkFiles struct {
 	hostID string
 	stream WorkFileTransport
 	signer WorkFileSigner
-	// generation is the registration generation the host holds now; a bound client carries it in the query of every file call (IMPL-084 Ф4-O4 C3).
+	// generation is the registration generation the host holds now; a bound client carries it in the query of every file call (IMPL-084 phase 4-O4 C3).
 	generation func() int64
 }
 
@@ -80,7 +80,7 @@ func (c *WorkFiles) url(fileID string) (string, error) {
 }
 
 // BindGeneration makes every file call carry the registration generation the host holds now, in the query of the call, which the
-// signature covers. The Orchestrator refuses the call of an older process of the host with the stale fence (IMPL-084 Ф4-O4 C3). A
+// signature covers. The Orchestrator refuses the call of an older process of the host with the stale fence (IMPL-084 phase 4-O4 C3). A
 // client that is not bound, or a generation below one, sends none, and the Orchestrator refuses that call.
 func (c *WorkFiles) BindGeneration(current func() int64) {
 	c.generation = current

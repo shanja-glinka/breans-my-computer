@@ -34,7 +34,7 @@ type AssistantSelectJournal interface {
 // The command stays accepted; nothing is started.
 var ErrAssistantNoRoute = errors.New("assistant route: the local lane cannot take this input")
 
-// AssistantSelector takes an accepted owner message of a managed Work to one local start of its representative (IMPL-083 Ф4 §4.4,
+// AssistantSelector takes an accepted owner message of a managed Work to one local start of its representative (IMPL-083 phase 4 §4.4,
 // §5.1): it reads the verified lease of the scope, keeps its grant in the journal and reserves the Start with its outbox.
 type AssistantSelector struct {
 	leases   AssistantLeases
@@ -46,7 +46,7 @@ type AssistantSelector struct {
 }
 
 // ScopeRefresh asks Core for the current route of the Work of scope, records it, and reports whether the Work moved to a later route
-// epoch (IMPL-083 Ф4 rotation).
+// epoch (IMPL-083 phase 4 rotation).
 type ScopeRefresh func(ctx context.Context, scope workleasev1.WorkScope) (bool, error)
 
 // WithScopeRefresh lets a claim whose lease the Host no longer gives ask Core whether the Work moved to a later route epoch; a claim of
@@ -93,7 +93,7 @@ func (s *AssistantSelector) EnsureScope(ctx context.Context, scope workleasev1.W
 	return s.journal.SaveAssistantGrant(ctx, l.Grant)
 }
 
-// AssistantClaims is the journal of the local claims (IMPL-083 Ф4 L4W): the claim of an owner message the route could not take is
+// AssistantClaims is the journal of the local claims (IMPL-083 phase 4 L4W): the claim of an owner message the route could not take is
 // retried later, and a claim the local lane cannot take goes back to the general schedule.
 type AssistantClaims interface {
 	DueLocalClaims(ctx context.Context, limit int) ([]workstate.LocalClaim, error)
@@ -153,7 +153,7 @@ func (s *AssistantSelector) settleClaim(ctx context.Context, claim workstate.Loc
 }
 
 // RouteClaim reserves one local start for the claim of an owner message. A message with files goes back to the general schedule at once:
-// the Bridge turn copies its files into the session of the turn and lets the model read them (IMPL-071 П7), the local turn does not yet.
+// the Bridge turn copies its files into the session of the turn and lets the model read them (IMPL-071 P7), the local turn does not yet.
 func (s *AssistantSelector) RouteClaim(ctx context.Context, claim workstate.LocalClaim) error {
 	text, itemID := claim.Text, claim.ItemID
 	if (text == "" && len(claim.Files) == 0) || itemID == "" {
@@ -234,7 +234,7 @@ func (s *AssistantSelector) RouteClaim(ctx context.Context, claim workstate.Loca
 }
 
 // ownerInputClaim is the claim of an accepted message of the owner that the local lane starts: its text, its files and the item it makes
-// ready, which is the item of the message for an owner's message and the item that asked the question for a linked reply (IMPL-083 Ф4 Q).
+// ready, which is the item of the message for an owner's message and the item that asked the question for a linked reply (IMPL-083 phase 4 Q).
 func ownerInputClaim(input workbridgev1.WorkInput, command workstate.SiteCommand) (workstate.LocalClaim, error) {
 	message, err := ownerMessage(command)
 	if err != nil {

@@ -17,7 +17,7 @@ const (
 type FolderRequest struct {
 	ID, WorkID, Kind                string
 	Input, Parent, Name, Path, Mode string
-	// Box asks, with the kind choose only, for a work in a box: a git worktree of the chosen repository (IMPL-071 step П4).
+	// Box asks, with the kind choose only, for a work in a box: a git worktree of the chosen repository (IMPL-071 step P4).
 	Box bool
 	// ContinueFrom is, with Box, the work whose note the box starts from, and StartFromCurrent the owner's word to start from the current branch when
 	// the branch of that note is missing (IMPL-071 step Z7).

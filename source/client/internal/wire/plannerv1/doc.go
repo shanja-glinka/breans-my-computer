@@ -1,4 +1,4 @@
-// Package plannerv1 defines the private schedule contract between Planner and Messenger (IMPL-083 Ф3).
+// Package plannerv1 defines the private schedule contract between Planner and Messenger (IMPL-083 phase 3).
 // Messenger verifies the method, path and body on each POST against issuer [ServicePlanner], route
 // class [RouteClass] and the pair key PLANNER_MESSENGER_KEY.
 //

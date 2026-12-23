@@ -223,7 +223,7 @@ func turnArgs(turn ports.Turn, systemPromptFile string, bare, webSearch bool) []
 		allowed = append(allowed, personalRoleAllowedTools(turn)...)
 		args = append(args, "--allowedTools", strings.Join(allowed, ","))
 	} else if turn.ProfileRequired {
-		// The personal deny profile (D-92 п. 8): the owner's setting sources are not loaded and every hook
+		// The personal deny profile (D-92 item 8): the owner's setting sources are not loaded and every hook
 		// is disabled by the profile file. --tools "" above leaves the turn no tool.
 		args = append(args, "--setting-sources", "", "--settings", turn.NativeSettingsFile)
 		if turn.PersonalRoleMCPAddress != "" {
@@ -322,7 +322,7 @@ func (e *Executor) Run(ctx context.Context, turn ports.Turn, events chan<- ports
 		return ports.TurnResult{}, errors.Join(ports.ErrNotStarted, errors.New("personal role tools require the personal task profile"))
 	}
 	if turn.CrossPerson && turn.Mode == ports.TurnResume && turn.Tools != "product-read-v1" {
-		// Another person's resume is refused without the catalogue: the deny profile applies to a fresh turn only (D-92 п. 8).
+		// Another person's resume is refused without the catalogue: the deny profile applies to a fresh turn only (D-92 item 8).
 		return ports.TurnResult{}, errors.Join(ports.ErrNotStarted, errors.New("cross-person resume requires the product catalogue"))
 	}
 	// The binary is resolved before any file is prepared or any managed setting is read: a missing CLI is reported first, as it
@@ -588,7 +588,7 @@ func Parse(out []byte, events chan<- ports.TurnEvent) (ports.TurnResult, error) 
 				kind = k
 			} else if assistantOverloaded(l.Error) {
 				// An overload (529) after a rejected limit is the newest state of the turn: it is no limit and no reason to leave the
-				// login (D-192 п. 3), so neither the earlier limit nor an earlier kind survives it.
+				// login (D-192 item 3), so neither the earlier limit nor an earlier kind survives it.
 				limit, kind = nil, ""
 			}
 		}
@@ -642,7 +642,7 @@ func Parse(out []byte, events chan<- ports.TurnEvent) (ports.TurnResult, error) 
 // refusedBeforeWork returns [ports.ErrRefusedBeforeWork] when the stream of a failed turn holds only lines the adapter knows to carry no
 // action: the start of the session, assistant messages without a tool call, the limit state and the result. A tool call or tool result
 // (a user line), a line of a type the adapter does not know, a nonblank line that is not a JSON object, or an empty stream proves nothing,
-// and it returns nil (D-192 п. 13).
+// and it returns nil (D-192 item 13).
 func refusedBeforeWork(out []byte) error {
 	seen := false
 	scanner := bufio.NewScanner(bytes.NewReader(out))

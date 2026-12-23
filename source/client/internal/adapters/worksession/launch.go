@@ -15,7 +15,7 @@ import (
 )
 
 // ErrUnverified refuses a provider CLI whose interactive start with the
-// pinned behavior and sandbox was not verified on this host (концепт 09 §9
+// pinned behavior and sandbox was not verified on this host (concept 09 §9
 // T0); the session is never started as a degraded substitute.
 var ErrUnverified = errors.New("interactive executor not verified on this host")
 

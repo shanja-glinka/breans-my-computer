@@ -13,7 +13,7 @@ import (
 var _ hostworker.TelegramWatchSink = (*Client)(nil)
 
 // SyncTelegramWatches implements [hostworker.TelegramWatchSink]: the reports of the chats this computer watches go to Orchestrator on the
-// host's own signed route, and the answer names the dialogs to watch (D-194 п. 2).
+// host's own signed route, and the answer names the dialogs to watch (D-194 item 2).
 func (c *Client) SyncTelegramWatches(ctx context.Context, reports []orchv1.TelegramWatchReport) (orchv1.TelegramWatchList, error) {
 	req := orchv1.TelegramWatchSync{Header: wire.V1(), Reports: reports}
 	if req.Reports == nil {

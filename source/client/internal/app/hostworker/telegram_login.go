@@ -33,7 +33,7 @@ type TelegramLoginSink interface {
 	PushTelegramLogin(ctx context.Context, in TelegramLoginPush) (TelegramLoginReply, error)
 }
 
-// Cadence of the login pushes (IMPL-084 Ф3 D6): every two seconds while the login is not terminal. The window outlasts the three minutes a
+// Cadence of the login pushes (IMPL-084 phase 3 D6): every two seconds while the login is not terminal. The window outlasts the three minutes a
 // login lives on the client, so the push of its end reaches the owner; with a window of the same length the login ended unseen and the
 // window kept a dead code for minutes (9.12, live check).
 const (
@@ -49,7 +49,7 @@ type telegramLoginStarter interface {
 	StartQRLoginAs(ctx context.Context, id string) error
 }
 
-// TelegramLoginCommands serves [ports.CommandTelegramLoginStart]: the owner's login window asked for a new code («Получить новый код»,
+// TelegramLoginCommands serves [ports.CommandTelegramLoginStart]: the owner's login window asked for a new code («Get a new code»,
 // IMPL-084 9.12). The login starts under the id of the command and its state goes to the owner by the pusher, like a login an assistant starts.
 type TelegramLoginCommands struct {
 	Client ports.TelegramClient
@@ -111,7 +111,7 @@ func NewTelegramLoginPusher(client ports.TelegramClient, sink TelegramLoginSink,
 }
 
 // Start begins the pushes of one login. A login that is already pushed is not pushed twice; a login started again while its earlier pushes
-// still run (the owner's «Получить новый код» right after the end was pushed) is pushed again once those end. A nil pusher does nothing.
+// still run (the owner's «Get a new code» right after the end was pushed) is pushed again once those end. A nil pusher does nothing.
 func (p *TelegramLoginPusher) Start(loginID string) {
 	if p == nil || p.client == nil || p.sink == nil || loginID == "" {
 		return

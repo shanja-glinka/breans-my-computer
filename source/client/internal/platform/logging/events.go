@@ -36,10 +36,10 @@ const (
 	// EventDBQueryFailed is a SQL query that failed (no rows and
 	// cancellation are not failures).
 	EventDBQueryFailed = "db_query_failed"
-	// EventTurnStage marks one stage of an agent turn on the way from a person's message to the agent's answer (IMPL-083 Ф0):
+	// EventTurnStage marks one stage of an agent turn on the way from a person's message to the agent's answer (IMPL-083 phase 0):
 	// fields surface, route, stage, task_id or job_id, since_accept_ms and the traceId of the person's request.
 	EventTurnStage = "turn_stage"
-	// EventStageBudgetExceeded marks a measured step of a Work publication that exceeded its budget (IMPL-083 Ф5 §9).
+	// EventStageBudgetExceeded marks a measured step of a Work publication that exceeded its budget (IMPL-083 phase 5 §9).
 	EventStageBudgetExceeded = "stage_budget_exceeded"
 	// EventRateLimited reports refusals of an edge rate limit policy.
 	EventRateLimited = "rate_limited"
@@ -65,7 +65,7 @@ const (
 	// EventToolKeyFilesRemoved reports key files of sessions without a live pane that were removed.
 	EventToolKeyFilesRemoved = "tool_key_files_removed"
 	// EventLoginSubstituted reports that the shared Codex login file of a principal changed to a
-	// different account than the one activated; the principal reads «нет входа» until an admin
+	// different account than the one activated; the principal reads «no login» until an admin
 	// logs in again (IMPL-059 B2b N11).
 	EventLoginSubstituted = "login_substituted"
 	// EventCLIFoldersNotSwept reports that leftover attempt or probe roots were kept at start: the

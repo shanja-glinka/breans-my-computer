@@ -1,6 +1,6 @@
 #!/bin/sh
 # BREANS_MANAGED_LAUNCHER=1
-# Breans — My Computer entry point on this computer (IMPL-059 B15b, IMPL-084 Ф5): ~/.local/share/breans-my-computer/bin/breans.
+# Breans — My Computer entry point on this computer (IMPL-059 B15b, IMPL-084 phase 5): ~/.local/share/breans-my-computer/bin/breans.
 #
 #   breans start          run the worker and keep it running: a restart after exit 75 (a release was switched),
 #                                a retry after 5 seconds while a new release is pending, and, after three starts that did

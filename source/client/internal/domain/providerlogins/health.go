@@ -28,7 +28,7 @@ const (
 const failingHold = 10 * time.Minute
 
 // failuresToFail is how many consecutive provider connection failures make a login failing. One: the turns leave a login on its first
-// silence, and D-192 п. 13 marks the login they left («Не отвечает», skipped for a while), so the window never shows a login the turns left
+// silence, and D-192 item 13 marks the login they left («Not responding», skipped for a while), so the window never shows a login the turns left
 // as ready or unchecked (IMPL-087 live r3).
 const failuresToFail = 1
 

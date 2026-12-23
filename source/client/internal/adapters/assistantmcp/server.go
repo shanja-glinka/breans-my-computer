@@ -1,5 +1,5 @@
 // Package assistantmcp serves the representative actions of one local assistant turn over an authenticated loopback Streamable HTTP
-// listener (IMPL-083 Ф4 L6). A call is checked against its schema, given a fresh call id and passed to the trusted host callback; the attempt
+// listener (IMPL-083 phase 4 L6). A call is checked against its schema, given a fresh call id and passed to the trusted host callback; the attempt
 // binding stays with the host and never appears in a tool argument.
 package assistantmcp
 

@@ -322,7 +322,7 @@ func (s State) readyFor(participantID string) []int {
 	}
 	// While an owner's follow-up waits for this participant, the item that serves its inbox goes first: the owner's word (an
 	// instruction about the work itself, such as taking questions down) must not queue behind an older assignment that keeps
-	// waking (D-187 п. 5). Otherwise the order of acceptance holds.
+	// waking (D-187 item 5). Otherwise the order of acceptance holds.
 	owner := s.ownerFollowupPending(participantID)
 	slices.SortStableFunc(idx, func(a, b int) int {
 		if sa, sb := owner && s.Items[a].serving(), owner && s.Items[b].serving(); sa != sb {

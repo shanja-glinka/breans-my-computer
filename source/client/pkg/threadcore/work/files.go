@@ -12,7 +12,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore"
 )
 
-// The files a message of a person carries (IMPL-071 П7, stage 4). Core issues their ids and the facts; the bytes live in the file store
+// The files a message of a person carries (IMPL-071 P7, stage 4). Core issues their ids and the facts; the bytes live in the file store
 // of the computer, apart from this state, which keeps only what the turn needs to say about them: the facts and whether the computer
 // holds the bytes yet.
 
@@ -69,7 +69,7 @@ type MessageFile struct {
 	SHA256      string
 	State       FileState
 	// Of is the id of the quoted message when the file is a reply resource: a file of the message the person replied to, which the
-	// computer holds for this message. It is empty for a file the message itself carries (IMPL-071 П8).
+	// computer holds for this message. It is empty for a file the message itself carries (IMPL-071 P8).
 	Of string `json:",omitempty"`
 	// Reason is a word of the closed list of the platform, set for a failed file.
 	Reason string `json:",omitempty"`

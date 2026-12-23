@@ -33,10 +33,10 @@ type Client struct {
 	// turnUnits lists the names of the host's live turn units for a poll that follows an answer with a listEpoch (IMPL-060); nil, or ok
 	// false, sends none.
 	turnUnits func() (units []string, ok bool)
-	// listEpoch is the listEpoch of the latest answer that carried one (IMPL-084 Ф4-O6): the listing of a poll starts after that answer and
+	// listEpoch is the listEpoch of the latest answer that carried one (IMPL-084 phase 4-O6): the listing of a poll starts after that answer and
 	// carries the epoch. Until an answer carries one, a poll sends no listing.
 	listEpoch atomic.Pointer[time.Time]
-	// generation is the registration generation the host holds now, which every poll carries once it is bound (IMPL-083 Ф5 FIN-ORCH-05);
+	// generation is the registration generation the host holds now, which every poll carries once it is bound (IMPL-083 phase 5 FIN-ORCH-05);
 	// nil, or a generation below one, sends none.
 	generation func() int64
 }
@@ -54,14 +54,14 @@ func (c *Client) WithProgram(program func() *ports.ProgramStatus) *Client {
 }
 
 // WithTurnUnits makes every poll that follows an answer with a listEpoch report the turn units of the launcher that are alive (IMPL-060,
-// IMPL-084 Ф4-O6).
+// IMPL-084 phase 4-O6).
 func (c *Client) WithTurnUnits(units func() (names []string, ok bool)) *Client {
 	c.turnUnits = units
 	return c
 }
 
 // BindGeneration makes every poll carry the registration generation the host holds now, so that the Orchestrator hands a Discussion
-// turn and settles attempts only for the process its row of the host names (IMPL-083 Ф5 FIN-ORCH-05). The host worker binds it when it runs
+// turn and settles attempts only for the process its row of the host names (IMPL-083 phase 5 FIN-ORCH-05). The host worker binds it when it runs
 // Discussion turns; a client that is not bound polls with the body it had before. It is called once, before the first poll.
 func (c *Client) BindGeneration(current func() int64) {
 	c.generation = current
@@ -150,7 +150,7 @@ func (c *Client) pollBody() hostv1.PollRequest {
 		in.Program = wireProgram(c.program())
 	}
 	if c.turnUnits != nil {
-		// The listing starts after the answer that carried the epoch (IMPL-084 Ф4-O6): a unit missing from it ended after every mark that
+		// The listing starts after the answer that carried the epoch (IMPL-084 phase 4-O6): a unit missing from it ended after every mark that
 		// epoch proves. A poll with no epoch yet sends no listing.
 		if epoch := c.listEpoch.Load(); epoch != nil {
 			if units, ok := c.turnUnits(); ok {
@@ -187,7 +187,7 @@ func (c *Client) UpdateCommand(ctx context.Context, id string, u ports.HostComma
 	return translate(c.http.Post(ctx, hostv1.CommandUpdatePath(id), hostv1.RouteClass, in, &wire.Header{}))
 }
 
-// noteEpoch keeps the listEpoch of an answer for the listing of the next poll; an answer without one keeps the last (IMPL-084 Ф4-O6).
+// noteEpoch keeps the listEpoch of an answer for the listing of the next poll; an answer without one keeps the last (IMPL-084 phase 4-O6).
 func (c *Client) noteEpoch(epoch *time.Time) {
 	if epoch != nil && !epoch.IsZero() {
 		c.listEpoch.Store(epoch)
@@ -270,7 +270,7 @@ func Envelope(in hostv1.DispatchEnvelope) ports.Envelope {
 }
 
 // Heartbeat implements [ports.HostLink]. The body names the traceparent of ctx, as the receipts do: the Orchestrator ignores the
-// traceparent header of an attempt route (IMPL-084 Ф4-F20).
+// traceparent header of an attempt route (IMPL-084 phase 4-F20).
 func (c *Client) Heartbeat(ctx context.Context, attemptID string, fence int64) (bool, error) {
 	var out hostv1.HeartbeatResponse
 	in := hostv1.HeartbeatRequest{Header: wire.V1(), Fence: fence, Trace: telemetry.Traceparent(ctx)}
@@ -280,7 +280,7 @@ func (c *Client) Heartbeat(ctx context.Context, attemptID string, fence int64) (
 	return out.Cancel, nil
 }
 
-// Dispatching implements [ports.HostLink]; its body names the traceparent of ctx, as [Client.Heartbeat] does (IMPL-084 Ф4-F20).
+// Dispatching implements [ports.HostLink]; its body names the traceparent of ctx, as [Client.Heartbeat] does (IMPL-084 phase 4-F20).
 func (c *Client) Dispatching(ctx context.Context, attemptID string, fence int64) error {
 	in := hostv1.DispatchingRequest{Header: wire.V1(), Fence: fence, Trace: telemetry.Traceparent(ctx)}
 	return translate(c.http.Post(ctx, hostv1.DispatchingPath(attemptID), hostv1.RouteClass, in, &wire.Header{}))

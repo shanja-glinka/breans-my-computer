@@ -61,7 +61,7 @@ type MessengerReservation struct {
 	AgentID        string
 	Executor       string
 	Model          string
-	// OwnerComputerOnly marks a task that runs on the owner's computer and nowhere else (D-158 п. 6, a scheduled commission
+	// OwnerComputerOnly marks a task that runs on the owner's computer and nowhere else (D-158 item 6, a scheduled commission
 	// run): it is funded as an own-computer run whatever the conversation's own choice is, so it holds no ordinary credits.
 	OwnerComputerOnly bool
 	PlatformSchedule  *providerconnection.PlatformSchedule

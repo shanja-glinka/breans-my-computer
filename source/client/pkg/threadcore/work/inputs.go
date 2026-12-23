@@ -44,10 +44,10 @@ type AcceptMessageInput struct {
 	// CoordinateOwnerFollowup is derived from the signed conversation ingress.
 	// It is outside the stored command fingerprint and cannot be set by local clients.
 	CoordinateOwnerFollowup bool `json:"-"`
-	// Files are the files the message carries (IMPL-071 П7); they are kept pending until the computer settles them. A message of
+	// Files are the files the message carries (IMPL-071 P7); they are kept pending until the computer settles them. A message of
 	// files alone has an empty Text.
 	Files []MessageFileFacts `json:",omitempty"`
-	// Reply is the context of the message the person replied to (IMPL-071 П8, D-145), kept with the message as it was given. ReplyFiles
+	// Reply is the context of the message the person replied to (IMPL-071 P8, D-145), kept with the message as it was given. ReplyFiles
 	// are the files of the replied message the computer is to fetch (the reply resources); they are numbered apart from Files and
 	// kept pending like them, and belong to the message in the sense that the data layer lists them beside it.
 	Reply      *ReplyContext      `json:",omitempty"`
@@ -114,7 +114,7 @@ type ScheduleInput struct {
 	// computer. An attempt this command starts is shown the note of its own role as data. Like RepoDocs they are not part
 	// of the command it repeats.
 	RoleTools []RoleToolsNote `json:"-"`
-	// Held are the ready items the local assistant lane claimed for its own start (IMPL-083 Ф4 L4W): the general schedule passes
+	// Held are the ready items the local assistant lane claimed for its own start (IMPL-083 phase 4 L4W): the general schedule passes
 	// them over, so only the route of the lane starts them, and a claim the lane releases makes them ordinary ready items again.
 	// The host reads them in the transaction of the schedule. They are not part of the command it repeats.
 	Held []string `json:"-"`

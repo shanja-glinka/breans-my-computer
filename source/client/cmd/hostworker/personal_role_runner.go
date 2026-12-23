@@ -100,7 +100,7 @@ func (personalRoleRunner) BindSkillCall(ctx context.Context, command string, par
 	return roletoolrun.BindMeetingCall(ctx, command, parent)
 }
 
-// RunSkillPersonalRole runs a command a skill gives a computer task's helper as Work runs a role command (IMPL-085, D-195 п. 12): the
+// RunSkillPersonalRole runs a command a skill gives a computer task's helper as Work runs a role command (IMPL-085, D-195 item 12): the
 // same executor in the helper's folder, which "workcore doc" is told it may write, without the desktop scope of a protected turn.
 func (personalRoleRunner) RunSkillPersonalRole(ctx context.Context, folder, turnDir string, tool orchv1.PersonalRoleTool, values map[string]string) (ports.PersonalRoleToolResult, error) {
 	if tool.ImageOutputVersion != 0 {

@@ -17,7 +17,7 @@ import (
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 )
 
-// claudeCheckFetcher is the Claude read of the principal checks (IMPL-059 B12, D-92 п. 9): the
+// claudeCheckFetcher is the Claude read of the principal checks (IMPL-059 B12, D-92 item 9): the
 // access token of the host-held login goes to the provider's usage endpoint and nowhere else, with
 // no CLI and no refresh token, through the one owner [opsprobe.ReadClaudeUsage]. The status of the
 // answer is kept, because a refusal (401, 403) and a failure are different findings.
@@ -40,7 +40,7 @@ func claudeCheckFetcherOver(client *http.Client) hostworker.ClaudeUsageFetcher {
 	})
 }
 
-// usageProbe runs the Codex quota probe as a turn of the root launcher (IMPL-058, D-92 п. 9). It
+// usageProbe runs the Codex quota probe as a turn of the root launcher (IMPL-058, D-92 item 9). It
 // is the cycle a provider turn takes: the probe runs, and only then does the completion proof
 // return. The probe answers for both providers; the quota keeps the entry of the provider it
 // probed. The Claude quota is not probed (no CLI runs for it): [claudeCheckFetcher] reads it.

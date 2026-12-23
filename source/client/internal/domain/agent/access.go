@@ -3,8 +3,8 @@ package agent
 import "github.com/shanja-glinka/agent-threads/services/main/internal/domain/user"
 
 // Access is the single owner of the agent ownership and visibility rules of
-// block E (IMPL-037, AGENTS.md «создатель и владелец агента, публичность и
-// включённость»): a private agent is visible only to its owner and
+// block E (IMPL-037, AGENTS.md «creator and owner of an agent, publicity and
+// enabled state»): a private agent is visible only to its owner and
 // administrators; a public agent is visible to every approved user but
 // editable only by its owner or an administrator; only a visible, enabled
 // agent may be connected to a thread. Visibility and Enabled never

@@ -180,7 +180,7 @@ type ReserveMessengerRequest struct {
 	AgentID        string `json:"agentId"`
 	Executor       string `json:"executor"`
 	Model          string `json:"model"`
-	// OwnerComputerOnly marks a scheduled commission task (D-158 п. 6): it runs on the owner's computer only, so it is
+	// OwnerComputerOnly marks a scheduled commission task (D-158 item 6): it runs on the owner's computer only, so it is
 	// reserved as an own-computer run and holds no ordinary credits; absent for every other task.
 	OwnerComputerOnly bool                   `json:"ownerComputerOnly,omitempty"`
 	PlatformSchedule  *wire.PlatformSchedule `json:"platformSchedule,omitempty"`

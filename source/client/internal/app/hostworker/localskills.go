@@ -17,7 +17,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/skillcatalogv1"
 )
 
-// The bounds of the discovery of the skills installed on a personal computer (IMPL-085, D-195 п. 11). The owner's Mac holds about
+// The bounds of the discovery of the skills installed on a personal computer (IMPL-085, D-195 item 11). The owner's Mac holds about
 // 5,000 skills today; the bounds leave room for four times that and keep one scan short.
 const (
 	// localSkillMaxRoots bounds the skill folders one scan walks.

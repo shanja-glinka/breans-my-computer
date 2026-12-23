@@ -15,7 +15,7 @@ import (
 // ErrDamaged reports a program of an installed version that does not match the signed release of that version: another
 // size or digest, a link or something else than a regular file, or a mode that lets another user change it. Nothing runs
 // it, and nothing replaces it in place, because the version may be running: the version is installed anew instead
-// (README, «Локальное ядро Work»).
+// (README, «Local Work core»).
 var ErrDamaged = errors.New("personal update: a program of the installed version does not match its release")
 
 // VerifyProgram checks the program plain (such as workcore) of the installed version directory named version for this

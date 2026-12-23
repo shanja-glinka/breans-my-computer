@@ -141,13 +141,13 @@ func siteInput(op, ref string, raw json.RawMessage) (any, error) {
 		if err := decodeSiteArgs(raw, &a); err != nil {
 			return nil, err
 		}
-		// A message of files alone has no text; the text of a message that has files is optional (IMPL-071 П7).
+		// A message of files alone has no text; the text of a message that has files is optional (IMPL-071 P7).
 		if err := errors.Join(checkSiteText("text", a.Text, len(a.Files) == 0), checkSiteID("addressedTo", a.AddressedTo, false),
 			checkSiteID("replyToQuestionId", a.ReplyToQuestionID, false), checkSiteID("authorId", a.AuthorID, false)); err != nil {
 			return nil, err
 		}
 		// The files of a message are kept pending in the journal of the work, with the text, and the computer fetches them afterwards
-		// (IMPL-071 П7, stage 4): the text is accepted whatever becomes of a file.
+		// (IMPL-071 P7, stage 4): the text is accepted whatever becomes of a file.
 		if len(a.Files) > workbridgev1.MaxMessageFiles {
 			return nil, invalidSite("argument files holds more than %d files", workbridgev1.MaxMessageFiles)
 		}

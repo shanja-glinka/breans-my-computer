@@ -1,4 +1,4 @@
-// Package hostfiles is the computer-side file store of a Work (IMPL-071, П7): the one canonical place of the bytes
+// Package hostfiles is the computer-side file store of a Work (IMPL-071, P7): the one canonical place of the bytes
 // of attached files on the host worker's computer, the safe reader of a source file an agent names, the materializer
 // that puts disposable copies into a turn's session, and the sweeper of the store.
 //

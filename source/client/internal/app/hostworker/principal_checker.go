@@ -13,7 +13,7 @@ import (
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 )
 
-// The login and limit check of the host's principals (IMPL-059 B12, D-92 п. 9). Every five minutes,
+// The login and limit check of the host's principals (IMPL-059 B12, D-92 item 9). Every five minutes,
 // and a moment after a login is activated, the host reads each principal it has registered, all of
 // them whether enabled or paused, and reports the raw outcome to the Orchestrator. The host only
 // reports what it saw: it decides no exhaustion (that is the Orchestrator's one rule) and it

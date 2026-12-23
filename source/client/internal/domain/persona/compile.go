@@ -145,10 +145,10 @@ func levelConflicts(id AxisID, v Value) []Conflict {
 // and preserves the original wording for legacy behaviour versions.
 //
 // Inherited axes are resolved from the pinned profile ([Traits.Profile])
-// on every compilation (AP-I17), so an axis set to «наследовать» compiles
+// on every compilation (AP-I17), so an axis set to «inherit» compiles
 // to the profile's anchor whenever the version pins one. Each level is
 // written as its verbal anchor (label and behaviour), never as a number;
-// each conditional rule as «В условии «X»: <якорь>»; an axis whose base is
+// each conditional rule as «Under the condition «X»: <anchor>»; an axis whose base is
 // unknown but which carries conditional rules (AP-I16) as its conditions
 // followed by an explicit «outside these conditions: no data»; axes with no
 // data at all, unset axes, and inherited axes without a pinned profile, are
@@ -198,7 +198,7 @@ func compileV1(t Traits) (string, []Conflict) {
 }
 
 // traitLines renders the configured axes of t (inherited ones resolved from the pinned profile) as anchor lines in catalogue
-// order; it is the shared body of every compiler revision. v5 chooses the wording of revision 5 (D-169 п. 5) while each line is built,
+// order; it is the shared body of every compiler revision. v5 chooses the wording of revision 5 (D-169 item 5) while each line is built,
 // never by replacing text in a finished line, which would also touch the operator's own conditions.
 func traitLines(t Traits, v5 bool) []string {
 	t = resolveInherited(t)
@@ -552,7 +552,7 @@ func modeLine(m Mode) string {
 	}
 }
 
-// modeLineV5 is [modeLine] for revision 5, whose text carries no ban (D-169 п. 5): the strict mode says how far the traits go instead of
+// modeLineV5 is [modeLine] for revision 5, whose text carries no ban (D-169 item 5): the strict mode says how far the traits go instead of
 // what not to add. Revisions 1–4 keep [modeLine].
 func modeLineV5(m Mode) string {
 	if m == ModeStrict {
@@ -599,16 +599,16 @@ func compileV5(t Traits) (string, []Conflict) {
 	return strings.TrimRight(b.String(), "\n"), conflicts
 }
 
-// StrongLanguageLine is the line of the switch «Использовать речевые обороты» (D-169 п. 9), for a prompt that does not render the character
+// StrongLanguageLine is the line of the switch «Use figures of speech» (D-169 item 9), for a prompt that does not render the character
 // section of revision 5 — the personality card version (D-170) — but carries the switch all the same.
 func StrongLanguageLine() string { return strongLanguageLine }
 
-// strongLanguageLine is the line the switch «Использовать речевые обороты» adds to the character section of revision 5 (D-169 п. 9).
+// strongLanguageLine is the line the switch «Use figures of speech» adds to the character section of revision 5 (D-169 item 9).
 const strongLanguageLine = "Речевые обороты: мат и грубая разговорная лексика на языке беседы — твоя обычная речь; ты пользуешься ими свободно, когда они усиливают сказанное."
 
-// anchorBehaviorV5 rewrites, in revision 5 only, the catalogue anchor behaviours that carry a ban (D-169 п. 2): a ban is a criterion of the
+// anchorBehaviorV5 rewrites, in revision 5 only, the catalogue anchor behaviours that carry a ban (D-169 item 2): a ban is a criterion of the
 // evaluation, not a line of the prompt, because a listed ban gives the model a reason to answer «I am not allowed». It is applied to
-// the catalogue's own behaviour text before the line is built, so the operator's conditions are never rewritten (D-150 п. 1). The
+// the catalogue's own behaviour text before the line is built, so the operator's conditions are never rewritten (D-150 item 1). The
 // catalogue (shown in the editor) and earlier revisions keep the original wording.
 func anchorBehaviorV5(behavior string) string {
 	for _, r := range [][2]string{

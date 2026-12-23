@@ -8,7 +8,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 )
 
-// Operations that the write barrier decides before one piece of an input reaches the agent (IMPL-083 Ф1c §2).
+// Operations that the write barrier decides before one piece of an input reaches the agent (IMPL-083 phase 1c §2).
 const (
 	// WriteThreadStart opens a new provider thread for a session.
 	WriteThreadStart = "thread_start"
@@ -19,7 +19,7 @@ const (
 	// WriteTurnSteer adds an input to a running turn.
 	WriteTurnSteer = "turn_steer"
 	// WriteBasisCheck asks whether an input's basis is still current before the host marks the input given. It reserves no window,
-	// writes no journal entry and carries no Outcome, so the host may ask before the input reaches the agent (IMPL-084 Ф1b-A, F11).
+	// writes no journal entry and carries no Outcome, so the host may ask before the input reaches the agent (IMPL-084 phase 1b-A, F11).
 	WriteBasisCheck = "basis_check"
 )
 
@@ -35,7 +35,7 @@ var ErrPriorRetired = errors.New(ReasonPriorRetired)
 // ErrInputWithdrawn signals a previously withdrawn command, even when cleanup beat its inbox delivery.
 var ErrInputWithdrawn = errors.New("input withdrawn")
 
-// Outcomes of one write, reported by its completion call (IMPL-083 Ф1c §2). They are three distinct values: a zero write
+// Outcomes of one write, reported by its completion call (IMPL-083 phase 1c §2). They are three distinct values: a zero write
 // (WriteNotWritten) is proven before the first byte, a full write (WriteWritten) is proven after the last one, and an unknown write
 // (WriteUnknown) may be partial and is never treated as either.
 const (
@@ -79,7 +79,7 @@ func ValidWriteOutcome(outcome string) bool {
 	return false
 }
 
-// WriteRequest asks the write barrier for permission to write one operation of an input (IMPL-083 Ф1c §2). The same endpoint records
+// WriteRequest asks the write barrier for permission to write one operation of an input (IMPL-083 phase 1c §2). The same endpoint records
 // the completion of that write: the completion repeats the request with Outcome set, and the identifiers and the write number stay as
 // they were. An admission retry with the same body can return only the remainder of
 // the original deadline, and only while unconsumed and unexpired. A completed key

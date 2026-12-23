@@ -34,7 +34,7 @@ type liveRun struct {
 
 // WithLogins gives the live loop the provider logins of this computer (IMPL-084 D-192 §8): a new Codex conversation starts on the login the
 // registry chooses, its server and its home are the login's own, and before every turn the conversation takes the first ready login in the
-// owner's order, as a turn of Work does (D-192 п. 13): on another login than its thread's it starts anew there, with the recap; with none, the
+// owner's order, as a turn of Work does (D-192 item 13): on another login than its thread's it starts anew there, with the recap; with none, the
 // input ends with the typed cause. A nil routes or server leaves the loop as it was. Call it before Start.
 func (l *AssistantLoops) WithLogins(routes LoginRoutes, server LoginServerFunc) *AssistantLoops {
 	if routes != nil && server != nil {
@@ -49,7 +49,7 @@ func (l *AssistantLoops) liveLogins(executor string) bool {
 }
 
 // chooseLive decides the login the next input of s runs on and keeps it as the session's choice. An input steered into a running turn stays
-// on the login of that turn. Before every other turn the registry chooses as for a turn of Work (D-192 п. 13, IMPL-087 live r6): the first
+// on the login of that turn. Before every other turn the registry chooses as for a turn of Work (D-192 item 13, IMPL-087 live r6): the first
 // login in the owner's order that is ready, after the login a carried turn left when the turn goes round its circle. A conversation therefore
 // leaves a login switched off, removed, signed out or limited, and comes back to a login above it in the order once that one is ready again.
 // rebound is true when the thread's login is not the one chosen: the caller then opens a new thread on the chosen one, with its bootstrap (the
@@ -82,7 +82,7 @@ func (l *AssistantLoops) chooseLive(s *loopSession, executor string, fresh bool)
 		// Every login waits: for its limit, a sign-in, a payment or an answer. A live turn is not started on the login whose limit ends first,
 		// as Select would choose for a turn of Work that waits for it: the provider would refuse it again at once. The input ends with the typed
 		// cause instead — when every login is limited, the limit with the earliest reset, which the chat shows as «limit until …» — and the next
-		// input after the reset runs as usual (D-192 п. 13, IMPL-087 R4-02). Nothing is chosen, so no switch is recorded.
+		// input after the reset runs as usual (D-192 item 13, IMPL-087 R4-02). Nothing is chosen, so no switch is recorded.
 	default:
 		route, ok = l.logins.Select(loopExecutorCodex, l.liveCapable, now)
 	}
@@ -101,7 +101,7 @@ func (l *AssistantLoops) chooseLive(s *loopSession, executor string, fresh bool)
 }
 
 // endWithoutLogin ends the input with id, which no login of the computer can run, with the typed cause of the closed circle of logins
-// (D-192 п. 13, IMPL-087 live r6): the person reads why and what to do in «Providers», not a silent wait. Nothing was sent, so the input ends
+// (D-192 item 13, IMPL-087 live r6): the person reads why and what to do in «Providers», not a silent wait. Nothing was sent, so the input ends
 // undelivered, not with an unknown outcome: Orchestrator holds every later strict input of the pair behind an earlier one whose outcome is
 // unknown and whose inbox receipt it never got (StrictOrderBlockingInput), and this input ends before its queued receipt is reported, so the
 // next message would wait until the deadline of this one (IMPL-087 live r7). The circle of the conversation is dropped, so the next input

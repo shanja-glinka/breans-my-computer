@@ -18,10 +18,10 @@ import (
 // ErrInvalid reports a value of this contract that breaks a bound or a format rule of it.
 var ErrInvalid = errors.New("invalid assistant loop contract")
 
-// Basis is the three generations an input was admitted at (IMPL-083 Ф1c §1). A new-format input and a new-format argument carry it
+// Basis is the three generations an input was admitted at (IMPL-083 phase 1c §1). A new-format input and a new-format argument carry it
 // with explicit zeros; a legacy input carries none and reads as nil.
 type Basis struct {
-	// MemoryGeneration is the erase generation of the conversation's memory when the input was admitted (D-157 п. 3).
+	// MemoryGeneration is the erase generation of the conversation's memory when the input was admitted (D-157 item 3).
 	MemoryGeneration int64 `json:"memoryGeneration"`
 	// BindingGeneration is the role binding generation of the owner's member, taken even when no role is bound.
 	BindingGeneration int64 `json:"bindingGeneration"`
@@ -82,7 +82,7 @@ type ManifestSkill struct {
 	Digest string `json:"digest"`
 }
 
-// ManifestRole is the owner's pinned role of a chat as the session's manifest freezes it (IMPL-083 Ф1c §1): the revision and its
+// ManifestRole is the owner's pinned role of a chat as the session's manifest freezes it (IMPL-083 phase 1c §1): the revision and its
 // digest, the binding generation the role was pinned at, its instructions and pinned skills, and the frozen grant of the same
 // snapshot that the chat's own turns use.
 type ManifestRole struct {
@@ -130,7 +130,7 @@ func (m Manifest) Validate() error {
 	return m.Role.Validate()
 }
 
-// CheckInput verifies the input against its explicit delivery kind (IMPL-083 Ф1c §1).
+// CheckInput verifies the input against its explicit delivery kind (IMPL-083 phase 1c §1).
 func CheckInput(kind string, m Manifest, basis *Basis) error {
 	if !UsesToolCatalogue(kind) {
 		return ErrInvalid
@@ -159,7 +159,7 @@ const (
 	// ToolProfileAssignmentComputer adds the computer helper to the Assignment tool catalogue.
 	ToolProfileAssignmentComputer = "f3_computer_v1"
 	// ToolProfileGroupText is the catalogue of a group turn: say, react, mood and the text reads. It holds no remember, assignments,
-	// computer or assignment_notice tool (IMPL-083 Ф5 G3).
+	// computer or assignment_notice tool (IMPL-083 phase 5 G3).
 	ToolProfileGroupText = "group_text_v1"
 )
 
@@ -240,12 +240,12 @@ func computerTextLimitBytes(maxRunes int) int {
 // maxSteerTurnID bounds the provider turn id a group reaction names.
 const maxSteerTurnID = 256
 
-// steerTurnValid reports whether the frozen turn of an input is absent, or names a turn for a reaction (IMPL-083 Ф5 M03). A reaction
+// steerTurnValid reports whether the frozen turn of an input is absent, or names a turn for a reaction (IMPL-083 phase 5 M03). A reaction
 // of a group turn (group_text_v1) must name its frozen turn and the thread of that turn: without the turn a host would take the reaction
-// for a new input and could start a turn (IMPL-083 Ф5 R2-ORCH-12), and a turn id alone does not prove the thread (R3-ORCH-10). Other
+// for a new input and could start a turn (IMPL-083 phase 5 R2-ORCH-12), and a turn id alone does not prove the thread (R3-ORCH-10). Other
 // reactions keep their bytes without one. The first input of the frozen turn is required for a group reaction too: without it a host could
 // not tell a turn that began with another input from the frozen one (FIN-MSG-08). A group reaction without a frozen turn is the idle
-// turn of a burst (D-200 п. 5): the host gives it a turn of its own and never steers it into a running one.
+// turn of a burst (D-200 item 5): the host gives it a turn of its own and never steers it into a running one.
 func (i Input) steerTurnValid(m Manifest) bool {
 	if i.SteerTurnID == "" {
 		return i.SteerThreadID == "" && i.SteerFirstOfTurn == ""
@@ -305,7 +305,7 @@ func (a InputArgs) ValidateClaim(kind, hostCommandID string) error {
 	return nil
 }
 
-// LegacyDigest reproduces the digest a manifest carried before the basis (IMPL-083 Ф1c): sha256 over the system prompt, the
+// LegacyDigest reproduces the digest a manifest carried before the basis (IMPL-083 phase 1c): sha256 over the system prompt, the
 // executor, the model, the effort and the five legacy tools, joined with NUL bytes. A frozen legacy input keeps the digest it was
 // written with, and this function only verifies it.
 func LegacyDigest(systemPrompt, executor, model, effort string) string {
@@ -352,7 +352,7 @@ func (m Manifest) ComputeDigest() (string, error) {
 	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
-// Operations of computer_task (IMPL-083 Ф1c §3). The two are mutually exclusive: start carries a goal, status carries the helper
+// Operations of computer_task (IMPL-083 phase 1c §3). The two are mutually exclusive: start carries a goal, status carries the helper
 // task id that an earlier start returned.
 const (
 	// ComputerOpStart hands a goal to a helper run on the owner's computer.
@@ -371,7 +371,7 @@ type ComputerTaskArgs struct {
 	Constraints string `json:"constraints,omitempty"`
 	// HelperTaskID names the helper run a status asks about; empty for start.
 	HelperTaskID string `json:"helperTaskId,omitempty"`
-	// Skills are the refs of the skills a start runs by, each one the turn read with skill_read in this session (D-195 п. 12).
+	// Skills are the refs of the skills a start runs by, each one the turn read with skill_read in this session (D-195 item 12).
 	Skills []string `json:"skills,omitempty"`
 	// SkillReads prove each of Skills was read in this session: the computer adds them from its own record of the skill_read calls
 	// of the thread, and refuses a model that writes them (IMPL-085).
@@ -495,7 +495,7 @@ func (a ComputerTaskArgs) validSkills() error {
 	return nil
 }
 
-// Statuses of a helper run as a receipt reports them (IMPL-083 Ф1c §3). A first receipt fixes the helper task id; its status may move
+// Statuses of a helper run as a receipt reports them (IMPL-083 phase 1c §3). A first receipt fixes the helper task id; its status may move
 // from pending to a terminal one.
 const (
 	// HelperPending means the host's bounded wait ended before the helper run finished.
@@ -508,7 +508,7 @@ const (
 	HelperFailed = "failed"
 )
 
-// Pilot limits of the helper runs (IMPL-083 Ф1c §3).
+// Pilot limits of the helper runs (IMPL-083 phase 1c §3).
 const (
 	// ComputerTasksActivePerTurn is the concurrent limit. Another helper can start when its predecessor finishes.
 	ComputerTasksActivePerTurn = 1
@@ -596,7 +596,7 @@ func (r *ActReceipt) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// ToolSummary is the tool an asked turn hands its conversation summary over by (D-164 п. 2). A catalogue offers it only to a turn whose
+// ToolSummary is the tool an asked turn hands its conversation summary over by (D-164 item 2). A catalogue offers it only to a turn whose
 // frozen spec asks for the summary; it is never required, and it publishes nothing.
 const ToolSummary = "summary"
 
@@ -614,7 +614,7 @@ func (a SummaryArgs) Validate() error {
 }
 
 // SummaryToolAllowed reports whether a catalogue profile may carry the summary tool: the ordinary personal profiles only. A group turn
-// and an assignment catalogue never get it (D-164 п. 4).
+// and an assignment catalogue never get it (D-164 item 4).
 func SummaryToolAllowed(profile string) bool {
 	return profile == ToolProfileText || profile == ToolProfileComputer
 }

@@ -425,7 +425,7 @@ func marshalOperations(ops []memoryOperation) (json.RawMessage, error) {
 // retry that comes after another call gets a new name. An add of the text and source an active entry already holds names that entry
 // (conversation.PlanMemory), and a delete of a deleted entry changes nothing, so those stay single; a revise retried after another
 // revise of the same entry (E→A, E→B, then E→A again after a lost answer) applies again and leaves A — an accepted limitation
-// (coordinator's decision on review F25(б)), since nothing tells such a retry from a new intent. Two adjacent independent calls with
+// (coordinator's decision on review F25(b)), since nothing tells such a retry from a new intent. Two adjacent independent calls with
 // the same operations share one name, which is the same outcome for the same reason.
 type memoryCallNames struct {
 	mu    sync.Mutex

@@ -6,7 +6,7 @@ import (
 )
 
 // LegacyVault is the narrow port the one-time migration reads the retired
-// encrypted vault through (IMPL-059, D-92 п. 9). The adapter is
+// encrypted vault through (IMPL-059, D-92 item 9). The adapter is
 // internal/adapters/credentialvault; it opens the sealed state and its keys only
 // when Active is first asked for a principal, so a host whose logins are already
 // in their folders never needs a key.
@@ -21,7 +21,7 @@ type LegacyVault interface {
 }
 
 // MigrateLegacyLogins moves each retired login into its principal's folder, once
-// (IMPL-059, D-92 п. 9). It asks the vault only for principals whose folder still
+// (IMPL-059, D-92 item 9). It asks the vault only for principals whose folder still
 // has no login record. A principal that cannot be checked or migrated (an unreadable
 // folder, no key, an unreadable generation, a failed write) is logged with a fixed
 // reason and skipped: that principal shows "no login" and the rest of the start goes

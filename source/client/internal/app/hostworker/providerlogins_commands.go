@@ -425,7 +425,7 @@ func (r *LoginRegistry) Report() wire.ProviderLogins {
 
 // invokedByLogin reports whether candidate c is invoked by the same path as a login of its executor that is already in the list: a command
 // login added from that path, or the default login when the program was started with that command (IMPL-087 live r3: claude-work-2 as the
-// primary command was offered again as «Добавить claude-work-2»). Only the invoked paths are compared, never the targets of links: two
+// primary command was offered again as «Add claude-work-2»). Only the invoked paths are compared, never the targets of links: two
 // names of one wrapper are two accounts.
 func (r *LoginRegistry) invokedByLogin(c Candidate, logins []providerlogins.Login) bool {
 	if c.invoked == "" {

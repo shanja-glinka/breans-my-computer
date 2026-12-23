@@ -4,8 +4,8 @@
   "goVersion": "go1.27.2",
   "inventoryGeneratorSha256": "f49fd7796b031f540c72041a1348f768c925d21bb97361a3c97d9ff33fb87ba8",
   "kind": "clean-monorepo-snapshot",
-  "monorepoCommit": "c07857d50153ce8faaa505dec882e04f780e7167",
-  "monorepoTree": "366409fd2c98bb88d446376181a6877c8c8ebfda",
+  "monorepoCommit": "8af84f1f0289dfd50316ee1b56fd713ecc5f8fef",
+  "monorepoTree": "ef18c34ac43728fb1aa6401a3f7337b75fbaf1f8",
   "sourceOperationManifestSha256": "bed1701a264128e01cca640726aaea8cf401a532a1e96df4d8126d19d87f1fdf",
   "targets": [
     "darwin/arm64",

@@ -46,7 +46,7 @@ func (w *Worker) personalRoleCapability(env ports.Envelope, caps ports.Capabilit
 		return "personal_role_binding_invalid"
 	}
 	// A role without tools asks nothing of this host: its instructions are already part of the frozen prompt, and no command of
-	// it runs here. Only a role with tools needs the owner's own computer and the role-tool capability (D-156 п. 3, IMPL-077 Г9).
+	// it runs here. Only a role with tools needs the owner's own computer and the role-tool capability (D-156 item 3, IMPL-077 G9).
 	if len(grant.Tools) == 0 {
 		return ""
 	}

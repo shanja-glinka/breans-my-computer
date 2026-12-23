@@ -8,11 +8,11 @@ import (
 
 // CrossPersonFeature is the executor capability a personal machine announces only when its CLI
 // runs the deny profile of a run that needs it (see [ProfileRequired]). The Orchestrator hands
-// such a run out only to a host that announces it (D-92 п. 8, IMPL-059 B13-1).
+// such a run out only to a host that announces it (D-92 item 8, IMPL-059 B13-1).
 const CrossPersonFeature = "cross_person_safe_v1"
 
 // CrossPersonSafeVersion reports whether the deny profile applies to version of executor: any stable version of
-// the supported range of the registry (D-172 п. 4) and the older versions it lists. A host announces
+// the supported range of the registry (D-172 item 4) and the older versions it lists. A host announces
 // [CrossPersonFeature] only for the binary it actually runs, and the Orchestrator accepts the feature
 // only together with such a registered version.
 func CrossPersonSafeVersion(executor, version string) bool {
@@ -49,7 +49,7 @@ func ProfileRequired(a *ProviderAuthority, executor, tools string) bool {
 // CrossPersonRun reports whether a is another person's run served on the canonical synthetic route of
 // its personal machine (see [PersonalWorker.AdmitsRoute]). Only such a run is gated: it is handed out and
 // started only by a host that announces [CrossPersonFeature] for its executor at an allow-listed version
-// (D-92 п. 8). The owner's own runs, and runs on any other route, are never gated for it.
+// (D-92 item 8). The owner's own runs, and runs on any other route, are never gated for it.
 func CrossPersonRun(a *ProviderAuthority, route *ProviderRoute) bool {
 	return a != nil && route != nil && a.CrossPerson() && route.ConnectionID == personalRoutePrefix+a.PersonalHostID
 }

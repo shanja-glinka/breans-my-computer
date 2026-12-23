@@ -19,7 +19,7 @@ const (
 	proofDomain = "breans.work-lease.v1"
 )
 
-// FreshnessClaim binds a signed start window to its exact committed sync (IMPL-083 Ф4 §4.1).
+// FreshnessClaim binds a signed start window to its exact committed sync (IMPL-083 phase 4 §4.1).
 type FreshnessClaim struct {
 	OperationID string     `json:"operationId"`
 	Host        HostScope  `json:"host"`

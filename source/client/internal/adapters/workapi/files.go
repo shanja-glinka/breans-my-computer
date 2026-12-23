@@ -11,7 +11,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
 
-// The two operations of the files of the messages of a work (IMPL-071 П7, stage 4). The host worker of this computer, which holds the
+// The two operations of the files of the messages of a work (IMPL-071 P7, stage 4). The host worker of this computer, which holds the
 // file store, asks which files the core still waits for and tells it the outcome of each; the core keeps the state of the file in the
 // journal of the work, and the bytes stay in the store.
 const (
@@ -22,7 +22,7 @@ const (
 	// payload the file and the outcome.
 	OpSettleFile = "settle_file"
 	// OpPendingOutFiles lists the files agents attached to their own texts that Core has not confirmed yet, with the facts the upload
-	// must match; it takes no arguments (IMPL-071 П7, stage 5).
+	// must match; it takes no arguments (IMPL-071 P7, stage 5).
 	OpPendingOutFiles = "pending_out_files"
 	// OpSettleOutFile records whether Core holds the bytes of one file of an agent's text: the payload names the file and the outcome.
 	OpSettleOutFile = "settle_out_file"

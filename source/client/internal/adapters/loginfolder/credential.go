@@ -273,7 +273,7 @@ func readRecordFull(ctx context.Context, dir *safefile.Dir) (record, error) {
 	return rec, nil
 }
 
-// ClearLogin records «нет входа» for principal, but only for the login that was judged: version
+// ClearLogin records «no login» for principal, but only for the login that was judged: version
 // and hash are the record version and the file hash of the substitution ([substitutionError]).
 // Under the principal's exclusive lock it reads the record and the login file again, and clears
 // only if both are still the ones seen. An activation that finished after the last read

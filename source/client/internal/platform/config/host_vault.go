@@ -56,7 +56,7 @@ func decodeKeyring(n keyringNames, currentID, current, previous string) (map[str
 
 // ValidateVault checks the shared-host auth configuration: an isolated agent user,
 // the pinned tmpfs runtime for own keys, and configured vault keys that are valid and
-// independent of the machine pair keys. The vault keys are optional (D-92 п. 9): they
+// independent of the machine pair keys. The vault keys are optional (D-92 item 9): they
 // are needed only to migrate a login the retired encrypted vault still holds, and that
 // migration reads them per principal, so a host with nothing to migrate starts without
 // them. A personal worker (HOST_PERSONAL_KEY_ROOT) runs its owner's own login instead;

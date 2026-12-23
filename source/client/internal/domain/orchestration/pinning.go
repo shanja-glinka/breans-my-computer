@@ -6,7 +6,7 @@ import (
 )
 
 // PersonalBindingSeparator joins a session key and the personal host of a
-// personal route; the binding of that route is a separate row (D-92 п. 8).
+// personal route; the binding of that route is a separate row (D-92 item 8).
 const PersonalBindingSeparator = "@"
 
 // MaxSessionEpochBytes bounds the opaque epoch a submission may carry.
@@ -18,11 +18,11 @@ const MaxSessionBindingKeys = 200
 // PausedCredentialGrace bounds how long a paused principal without a credential
 // (a cli_login awaiting its credential) keeps its worker waiting, counted from its
 // last state change. After it the worker has no login and a pinned turn is lost
-// (D-92 п. 4). Draining (a credential activation) is never bounded: it waits.
+// (D-92 item 4). Draining (a credential activation) is never bounded: it waits.
 const PausedCredentialGrace = 30 * time.Minute
 
 // ReasonWorkerUnavailable is the failure code of a job whose pinned worker
-// can no longer serve its session (D-92 п. 4). It is a safe code for users.
+// can no longer serve its session (D-92 item 4). It is a safe code for users.
 const ReasonWorkerUnavailable = "worker_unavailable"
 
 // Availability reasons of a pinned worker, as the session binding read reports
@@ -37,7 +37,7 @@ const (
 
 // BindingKey is the key of the session binding row a job uses. A job of a
 // personal route keys its row by "<session>@<personal host>", so the platform
-// worker session of the same agent session keeps its own row and pin (D-92 п. 8).
+// worker session of the same agent session keeps its own row and pin (D-92 item 8).
 // Without a session key, or without a personal host, the key is the session key.
 func BindingKey(sessionKey, personalHostID string) string {
 	if sessionKey == "" || personalHostID == "" {
@@ -46,7 +46,7 @@ func BindingKey(sessionKey, personalHostID string) string {
 	return sessionKey + PersonalBindingSeparator + personalHostID
 }
 
-// EpochStep is what a turn's epoch does to the stored epoch of its session (D-92 п. 3).
+// EpochStep is what a turn's epoch does to the stored epoch of its session (D-92 item 3).
 type EpochStep int
 
 // Epoch steps.
@@ -85,7 +85,7 @@ func ParseSessionEpoch(epoch string) (behavior, worker uint64, ok bool) {
 	return behavior, worker, true
 }
 
-// EpochStepOf decides what incoming does to stored (D-92 п. 3). Epochs compare
+// EpochStepOf decides what incoming does to stored (D-92 item 3). Epochs compare
 // numerically, component by component, so 1.10 is newer than 1.9. An incoming
 // epoch that is not the same as, or newer than, the stored one keeps the session
 // as it is. Submission.Validate refuses any other format, so only validated
@@ -106,7 +106,7 @@ func EpochStepOf(stored, incoming string) EpochStep {
 }
 
 // CarriesWorkerReset reports whether epoch names an applied worker reset: its
-// worker component is above zero (D-92 п. 3: applying an update to an agent whose
+// worker component is above zero (D-92 item 3: applying an update to an agent whose
 // worker is unavailable raises it). A binding of an older release stores no epoch;
 // such an epoch is still taken as a newer one there, whatever the standing of the
 // pinned worker, so the applied reset is never lost. An epoch with worker
@@ -122,7 +122,7 @@ func CarriesWorkerReset(epoch string) bool {
 // its provider as the executor, the same way), so a login of any of them keeps the
 // worker; no such group is no login. A login is a principal in state active or
 // draining, or paused with a credential, or paused without one for at most
-// PausedCredentialGrace from its last state change (D-92 п. 4).
+// PausedCredentialGrace from its last state change (D-92 item 4).
 type HostStanding struct {
 	Found           bool
 	State           string
@@ -144,7 +144,7 @@ type HostStanding struct {
 // Lost reports whether the pinned worker is definitively unusable for the job:
 // missing, deleted, revoked, disabled, not allowed for the provider, or without
 // any login of the serving groups (see HostStanding). Only such a job fails at once
-// (D-92 п. 4); silence, a draining login and a bounded paused login wait.
+// (D-92 item 4); silence, a draining login and a bounded paused login wait.
 func (h HostStanding) Lost() bool {
 	return !h.Found || h.Deleted || h.Revoked || !h.Enabled || h.State == "disabled" || !h.ProviderAllowed || !h.HasLogin
 }

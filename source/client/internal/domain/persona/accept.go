@@ -10,8 +10,8 @@ import "slices"
 //
 //   - the result pins the profile: [Traits.Profile] holds derived's value
 //     for every catalogue axis, and an axis derived does not describe is
-//     unknown — «нет данных», never a guess;
-//   - an axis absent from existing (unset — «не настроено») stays absent:
+//     unknown — «no data», never a guess;
+//   - an axis absent from existing (unset — «not configured») stays absent:
 //     accepting a profile never starts characterizing an axis the operator
 //     never opted into;
 //   - an axis the operator set to [StateInherit], or one already
@@ -36,7 +36,7 @@ func MergeAcceptedTraits(existing, derived Traits) Traits {
 	explicit := existing.Mode == ModeHybrid || existing.Mode == ModeStrict
 	out := Traits{CatalogVersion: CatalogVersion, Mode: existing.Mode, Axes: map[AxisID]Value{}, Profile: map[AxisID]Value{}, StrongLanguage: existing.StrongLanguage, compilerRevision: existing.compilerRevision}
 	for _, a := range NewCatalog().Axes {
-		// A profile never carries the additional axes (D-169 п. 3); the owner's own values of them stay in Axes.
+		// A profile never carries the additional axes (D-169 item 3); the owner's own values of them stay in Axes.
 		if a.Group != GroupExtra {
 			out.Profile[a.ID] = profileValue(derived.Axes[a.ID])
 		}
@@ -61,7 +61,7 @@ func MergeAcceptedTraits(existing, derived Traits) Traits {
 // the editor — with the server-owned part of the current behaviour version
 // carried over (AP-I17): current's pinned [Traits.Profile] replaces
 // whatever edited carried, and every inheriting axis is resolved from it,
-// so saving the form with an axis set to «наследовать» yields the pinned
+// so saving the form with an axis set to «inherit» yields the pinned
 // profile's value at once rather than only at the next acceptance. An axis
 // edited echoes back with [OriginDerived] (the editor never authors that
 // origin: a hand edit turns it into [OriginDerivedEdited]) whose current
@@ -94,7 +94,7 @@ func ApplyPinnedProfile(edited, current Traits) Traits {
 // resolveInherited returns t with every inheriting axis — [StateInherit]
 // or [Value.Inherited] — replaced by the pinned profile's value for that
 // axis, marked [Value.Inherited] with [OriginDerived]; an axis the profile
-// does not describe resolves to unknown, except the additional axes (D-169 п. 3), which a profile never describes and which keep the
+// does not describe resolves to unknown, except the additional axes (D-169 item 3), which a profile never describes and which keep the
 // state the operator sent for [Normalize] to refuse. Without a pinned profile t is
 // returned unchanged. It is the single resolution rule behind
 // [MergeAcceptedTraits], [ApplyPinnedProfile], [Conflicts] and [Compile],

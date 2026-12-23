@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// The login and limit check of a principal (IMPL-059 B12, D-92 п. 9). Each host checks the
+// The login and limit check of a principal (IMPL-059 B12, D-92 item 9). Each host checks the
 // principals it owns and reports the raw outcome; the Orchestrator keeps the latest check of every
 // principal, decides exhaustion by one rule of its own (H3), and the balancer skips a principal
 // whose current login is known to be unusable for a while.

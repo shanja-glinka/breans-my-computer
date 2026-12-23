@@ -12,7 +12,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/producttools"
 )
 
-// Work session errors (концепт 08 §7–8, 09 §5–8).
+// Work session errors (concept 08 §7–8, 09 §5–8).
 var (
 	// ErrWorkSessionForbidden refuses an actor without the scoped right: a
 	// non-administrator without an own machine, someone else's personal
@@ -171,7 +171,7 @@ type WorkSession struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	EndedAt   *time.Time
-	// Kind is [WorkKindAgent] or [WorkKindShell]: a shell is the read-only terminal of a work (IMPL-071 З5). It has no principal, no
+	// Kind is [WorkKindAgent] or [WorkKindShell]: a shell is the read-only terminal of a work (IMPL-071 Z5). It has no principal, no
 	// agent and no CLI; WorkID names its work and BindingGeneration and FolderGeneration the binding it was opened for.
 	Kind              string
 	WorkID            string
@@ -216,7 +216,7 @@ func (s WorkSession) Dismissible() bool {
 }
 
 // Display is the state shown to people: an active session the host has not
-// reported within stale is unreachable ("Нет связи с сервером"), never
+// reported within stale is unreachable ("No connection to the server"), never
 // silently "running".
 func (s WorkSession) Display(now time.Time, stale time.Duration) WorkSessionState {
 	if !s.State.Active() {
@@ -255,7 +255,7 @@ func MayStartOn(actor WorkSessionActor, personal bool, machineOwner string) bool
 }
 
 // MayStartConversationOn reports whether a conversation's main work session may
-// start on a host the person named (IMPL-059 B3, D-92 п. 2): only the actor's
+// start on a host the person named (IMPL-059 B3, D-92 item 2): only the actor's
 // own computer. An administrator may not name a shared host for a conversation;
 // a platform start names no host and the balancer picks the worker.
 func MayStartConversationOn(actor WorkSessionActor, personal bool, machineOwner string) bool {

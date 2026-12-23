@@ -38,7 +38,7 @@ type Document struct {
 }
 
 // ReadDocx reads the body of a Word document (word/document.xml) as numbered blocks. Headings are found by the style of the
-// paragraph (Heading N, Заголовок N, Title, or an outline level). Footnotes, headers, footers, comments, text boxes of the
+// paragraph (Heading N, its Russian name with N, Title, or an outline level). Footnotes, headers, footers, comments, text boxes of the
 // fallback form and deleted text of tracked changes are not read.
 func ReadDocx(data []byte) (Document, error) {
 	a, err := openArchive(data)

@@ -19,7 +19,7 @@ import (
 // workPermissions is the name of the permission profile of a Work turn and of its probe.
 const workPermissions = "work"
 
-// WorkNetwork is the network setting of the tools of a Work turn, pinned explicitly (D-113 п. 1, "as the CLI's default"):
+// WorkNetwork is the network setting of the tools of a Work turn, pinned explicitly (D-113 item 1, "as the CLI's default"):
 // Codex's default for a sandboxed command is no network, so the value is false. The model's own requests are made by the
 // CLI process outside the sandbox and are not affected. Measured on 0.166.0: a loopback connection from the sandbox is refused.
 const WorkNetwork = "false"

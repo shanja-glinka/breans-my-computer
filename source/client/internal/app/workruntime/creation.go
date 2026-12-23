@@ -55,7 +55,7 @@ type ProcessCreation struct {
 	registrar workstate.Registrar
 	reporter  ports.WorkCreationReporter
 	locks     keyedLock
-	// book, noteFolders and noteClock read and attach the note a creation continues (IMPL-071 З7); nil without WithContinuations.
+	// book, noteFolders and noteClock read and attach the note a creation continues (IMPL-071 Z7); nil without WithContinuations.
 	book        workstate.NoteBook
 	noteFolders FolderReader
 	noteClock   ports.Clock

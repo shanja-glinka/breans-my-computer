@@ -65,7 +65,7 @@ const (
 	EventReauthorized     Event = "reauthorized"
 	EventDeadlineExpired  Event = "deadline_expired"
 	// EventWorkerUnavailable ends a job whose pinned worker is definitively
-	// unusable before any attempt exists (D-92 п. 4); nothing is held.
+	// unusable before any attempt exists (D-92 item 4); nothing is held.
 	EventWorkerUnavailable Event = "worker_unavailable"
 )
 

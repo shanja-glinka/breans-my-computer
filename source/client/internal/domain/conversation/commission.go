@@ -235,7 +235,7 @@ func (c Commission) ScheduleNext(deadline, now time.Time) (Commission, Commissio
 }
 
 // ActivationDue is when a commission that is turned on is due: at once, but never sooner than one interval after its last run, so
-// pausing and turning it on again does not shorten the interval (D-158 п. 4).
+// pausing and turning it on again does not shorten the interval (D-158 item 4).
 func (c Commission) ActivationDue(now time.Time) time.Time {
 	if c.RunOnceAt != nil {
 		if c.RunOnceAt.After(now) {

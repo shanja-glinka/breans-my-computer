@@ -21,13 +21,13 @@ type Client struct{ http Transport }
 func New(transport Transport) *Client { return &Client{http: transport} }
 
 // Prove builds the exact one-use enrollment signature; neither the private key nor its seed is sent. It carries no answer to
-// «use my sign-in in Claude/Codex», which is no consent (D-165 п. 1, review r4-computer U01); a consent is given only through
+// «use my sign-in in Claude/Codex», which is no consent (D-165 item 1, review r4-computer U01); a consent is given only through
 // [ProveAnswer].
 func Prove(challenge personalv1.ChallengeResponse, public []byte, key ed25519.PrivateKey) (personalv1.EnrollRequest, error) {
 	return ProveAnswer(challenge, public, key, false)
 }
 
-// ProveAnswer builds the enrollment signature with the owner's answer to «use my sign-in in Claude/Codex» (D-165 п. 1): the
+// ProveAnswer builds the enrollment signature with the owner's answer to «use my sign-in in Claude/Codex» (D-165 item 1): the
 // answer is signed with the rest, so the Orchestrator stores exactly what the machine's program was told.
 func ProveAnswer(challenge personalv1.ChallengeResponse, public []byte, key ed25519.PrivateKey, ownLogin bool) (personalv1.EnrollRequest, error) {
 	if len(key) != ed25519.PrivateKeySize || len(public) != ed25519.PublicKeySize || !ed25519.PublicKey(public).Equal(key.Public()) {

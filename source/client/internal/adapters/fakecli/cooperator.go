@@ -68,7 +68,7 @@ var (
 // fakeDescription is the description the fake writes for a pool without one.
 const fakeDescription = "Команда выполняет работу пула по ролям своих участников."
 
-// describedTeam answers a turn of a draft that has a team and no description (the prompt says "Описание пула: не выбран.")
+// describedTeam answers a turn of a draft that has a team and no description (the prompt says "Pool description: not selected.")
 // with that very team and a description. It reads the roles of the composition and never guesses: a member with more than one
 // role (the default role is not in the prompt) or a team without a representative is left alone, so the fake never changes
 // the team of a draft.

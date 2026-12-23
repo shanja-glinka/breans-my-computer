@@ -65,7 +65,7 @@ func (Factory) Start(ctx context.Context, call func(context.Context, orchestrati
 }
 
 // StartWithFiles opens the listener of the catalog of version 1 or 2 (roleTool nil or not) with work_prepare accepting the files an
-// action attaches (IMPL-071 П7, stage 5). The host asks for it only while its work core and its file store take files.
+// action attaches (IMPL-071 P7, stage 5). The host asks for it only while its work core and its file store take files.
 func (Factory) StartWithFiles(ctx context.Context, call func(context.Context, orchestration.WorkParticipantCall) (orchestration.WorkParticipantResponse, error), roleTool func(context.Context, orchestration.WorkRoleToolCall) (orchestration.WorkParticipantResponse, error)) (orchestration.WorkParticipantToolSession, error) {
 	return start(ctx, call, roleTool, orchestration.WorkToolOptions{Files: true})
 }

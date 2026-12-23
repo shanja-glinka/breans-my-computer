@@ -17,7 +17,7 @@ const circleTTL = 24 * time.Hour
 const circleIdle = time.Hour
 
 // Circle is the circle of logins of one turn under way: the logins it already left, in the order it left them, and the time of the
-// last visit. The last visited login is where the circle goes on from (D-192 п. 13).
+// last visit. The last visited login is where the circle goes on from (D-192 item 13).
 type Circle struct {
 	Visited []string
 	// Reason is the switch reason (a Reason word) the last visited login was left for, so the switch the next login records names the real

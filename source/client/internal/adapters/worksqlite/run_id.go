@@ -15,7 +15,7 @@ type OpenRun struct {
 	RunID string
 }
 
-// RecordRunID keeps the run that Core reported for the execution request of an attempt (IMPL-083 Ф2, design D6). An empty run id
+// RecordRunID keeps the run that Core reported for the execution request of an attempt (IMPL-083 phase 2, design D6). An empty run id
 // or an unknown request writes nothing, and a run id that differs from the stored one replaces it and wakes the run waiter.
 func (s *Store) RecordRunID(ctx context.Context, executionRequestID, runID string) error {
 	if executionRequestID == "" || runID == "" {

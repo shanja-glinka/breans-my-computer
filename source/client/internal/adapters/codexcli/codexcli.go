@@ -232,7 +232,7 @@ func args(turn ports.Turn, schemaPath string, overrides []string, ws *orch.Works
 
 // argsWith builds the argv of one turn; ws, when set, replaces the personal deny profile with the Work folder profile and makes
 // the folder the CLI's directory (IMPL-067 B4). search is the host's permission for public web search
-// ([clipolicy.WebSearchAllowed]); a product-catalogue turn gets live search with it and none without it (IMPL-083 Ф3 final
+// ([clipolicy.WebSearchAllowed]); a product-catalogue turn gets live search with it and none without it (IMPL-083 phase 3 final
 // review F11).
 func argsWith(turn ports.Turn, schemaPath string, overrides []string, ws *orch.WorkspaceProfile, search bool) []string {
 	common := []string{"--json", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules"}
@@ -281,7 +281,7 @@ func argsWith(turn ports.Turn, schemaPath string, overrides []string, ws *orch.W
 		}
 		common = append(common, "--strict-config")
 	case profile(turn):
-		// The personal deny profile replaces the read-only sandbox of a non-catalogue turn (D-92 п. 8).
+		// The personal deny profile replaces the read-only sandbox of a non-catalogue turn (D-92 item 8).
 		settings := append(profileSettings(turn), personalRoleSettings(turn)...)
 		for _, setting := range settings {
 			common = append(common, "-c", setting)
@@ -447,7 +447,7 @@ func (e *Executor) run(ctx context.Context, turn ports.Turn, ws *orch.WorkspaceP
 		return ports.TurnResult{}, errors.Join(ports.ErrNotStarted, errors.New("product tools require a fresh scoped turn"))
 	}
 	if turn.CrossPerson && turn.Mode == ports.TurnResume && turn.Tools != "product-read-v1" {
-		// Another person's resume is refused without the catalogue: the deny profile applies to a fresh turn only (D-92 п. 8).
+		// Another person's resume is refused without the catalogue: the deny profile applies to a fresh turn only (D-92 item 8).
 		return ports.TurnResult{}, errors.Join(ports.ErrNotStarted, errors.New("cross-person resume requires the product catalogue"))
 	}
 	overrides := append([]string(nil), e.cfg.Overrides...)
@@ -487,7 +487,7 @@ func (e *Executor) run(ctx context.Context, turn ports.Turn, ws *orch.WorkspaceP
 	}
 	processEnv := e.env(turn)
 	// A fresh deny-profile turn of an owner's computer takes the same private login home as a catalogue turn:
-	// the owner's global instructions live in CODEX_HOME, which the profile's permissions do not cover (D-92 п. 8).
+	// the owner's global instructions live in CODEX_HOME, which the profile's permissions do not cover (D-92 item 8).
 	// A resume keeps its native history home, because the thread it continues lives there.
 	// The turn of a task session (IMPL-072 A1) keeps its private home in the persistent session home, for its start and every resume: the thread it
 	// goes on in lives there, and the owner's global home is never its history.
@@ -689,7 +689,7 @@ func turnBegan(out []byte) bool {
 // refusedBeforeWork returns [ports.ErrRefusedBeforeWork] when the stream of a failed turn holds only events the adapter knows to carry no
 // action: the thread and turn starts, the failure and its error, and reasoning items. Any other item (a command, a change, a tool call, a
 // message), an event of a type the adapter does not know, a nonblank line that is not a JSON object, or an empty stream proves nothing,
-// and it returns nil (D-192 п. 13).
+// and it returns nil (D-192 item 13).
 func refusedBeforeWork(out []byte) error {
 	seen := false
 	scanner := bufio.NewScanner(bytes.NewReader(out))
@@ -807,7 +807,7 @@ var serverStatus = regexp.MustCompile(`\b(?:status|status code|http)\s*:?\s*5\d\
 // connection failure are a [ports.ProviderFailure] of their kind. An overload or another server error, and any other message, is returned as
 // it is, so it never moves the turn to another login.
 func classify(cause *Error, message string) error {
-	// Markers of the terminal refusals Codex exec writes as text only (D-192 п. 3, 13), matched in lower case. A lost sign-in names the
+	// Markers of the terminal refusals Codex exec writes as text only (D-192 item 3, 13), matched in lower case. A lost sign-in names the
 	// refused token or asks to log in again; a billing refusal names the billing or the exhausted quota of the account; a connection failure
 	// names the transport, never an HTTP status: an overload (529) or another server error is no reason to leave the login.
 	signInMarkers := []string{"401 unauthorized", "unauthorized:", "token_expired", "refresh token", "refresh_token", "log in again", "please log in", "not logged in", "codex login"}

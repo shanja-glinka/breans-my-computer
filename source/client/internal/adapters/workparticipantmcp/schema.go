@@ -54,7 +54,7 @@ func conditionSchema() map[string]any {
 
 func prepareSchema() map[string]any { return prepareSchemaWith(false) }
 
-// prepareSchemaWith is the schema of work_prepare; files says whether the action may attach files (IMPL-071 П7, stage 5). Without it the
+// prepareSchemaWith is the schema of work_prepare; files says whether the action may attach files (IMPL-071 P7, stage 5). Without it the
 // schema is exactly the one of before, so a computer or a work core that does not take files offers none.
 func prepareSchemaWith(files bool) map[string]any { return prepareSchemaFor(files, false) }
 
@@ -91,7 +91,7 @@ func cancelSchema() map[string]any { return baseSchema(map[string]any{}) }
 
 func actionObjectSchema() map[string]any { return actionObjectSchemaWith(false) }
 
-// filesSchema is the optional "files" of a submit and an ask (IMPL-071 П7, stage 5): files to attach to the text of the action. An entry
+// filesSchema is the optional "files" of a submit and an ask (IMPL-071 P7, stage 5): files to attach to the text of the action. An entry
 // names a file by path (inside the work folder or the session of the turn) or by the id of a file that already belongs to the work; the
 // computer reads, measures and stores the file itself, so no size or digest is accepted from the agent.
 func filesSchema() map[string]any {

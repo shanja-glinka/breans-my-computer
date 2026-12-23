@@ -8,9 +8,9 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 )
 
-// The computer help contract of D-155 (IMPL-072-2 Б7, design G1–G21): an agent on the owner's computer signals the
+// The computer help contract of D-155 (IMPL-072-2 B7, design G1–G21): an agent on the owner's computer signals the
 // computer cooperator, the Orchestrator checks liveness and attaches the computer's state snapshot, the origin owner
-// resolves the source, Messenger keeps the request. Б7a2 produces HostState; Б7a1 consumes it.
+// resolves the source, Messenger keeps the request. B7a2 produces HostState; B7a1 consumes it.
 const (
 	// ComputerStateTopic is the Orchestrator outbox topic that carries a changed HostState to Messenger (G12, G16).
 	ComputerStateTopic = "messenger.computer.state"
@@ -26,7 +26,7 @@ const (
 	ComputerHelpRouteClass = "computer_help"
 )
 
-// Help needs: the closed list of D-155 п. 2 (design G5).
+// Help needs: the closed list of D-155 item 2 (design G5).
 const (
 	NeedDesktopTool       = "desktop_tool"
 	NeedDesktopPermission = "desktop_permission"
@@ -57,7 +57,7 @@ type DesktopCheck struct {
 	At     time.Time `json:"at"`
 }
 
-// DesktopState is what the computer reports about the desktop tool (D-155 п. 5, G8–G11, G17–G18).
+// DesktopState is what the computer reports about the desktop tool (D-155 item 5, G8–G11, G17–G18).
 type DesktopState struct {
 	// PermissionsChangedAt invalidates earlier capability checks, including after a tool replacement.
 	PermissionsChangedAt time.Time `json:"permissionsChangedAt,omitzero"`
@@ -84,7 +84,7 @@ type HostState struct {
 	Revoked    bool   `json:"revoked,omitempty"`
 	// Desktop is nil while the computer reported nothing about the desktop tool.
 	Desktop *DesktopState `json:"desktop,omitempty"`
-	// CLIReady lists, per executor, whether the managed CLI copy is ready (from the program status of Б2).
+	// CLIReady lists, per executor, whether the managed CLI copy is ready (from the program status of B2).
 	CLIReady map[string]bool `json:"cliReady,omitempty"`
 	// LoginReady requires a current binding and, on hosts with a login registry, a ready login.
 	LoginReady map[string]bool `json:"loginReady,omitempty"`

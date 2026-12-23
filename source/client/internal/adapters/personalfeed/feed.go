@@ -1,4 +1,4 @@
-// Package personalfeed reads the signed release feed of the «Мой компьютер» program over HTTP(S) for the updater of the
+// Package personalfeed reads the signed release feed of the «My Computer» program over HTTP(S) for the updater of the
 // program (IMPL-059 B15b). It implements personalupdate.Source: the files are read from the origin under /personal/,
 // with no cookies, no credentials and no query, and a redirect is followed only to the same origin. The package holds
 // the transport; the rules of the feed (what a file means, what it verifies) stay in the app and domain layers.

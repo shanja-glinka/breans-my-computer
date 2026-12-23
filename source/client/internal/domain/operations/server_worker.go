@@ -15,7 +15,7 @@ import (
 const HostTTL = 60 * time.Second
 
 // Kinds of a server worker the panel manages. A personal machine is the owner's
-// own and is never listed (D-92 п. 7).
+// own and is never listed (D-92 item 7).
 const (
 	ServerWorkerMain   = "main"
 	ServerWorkerShared = "shared"

@@ -99,7 +99,7 @@ type TelegramWriteGrant struct {
 	// RandomID is the Telegram random id of the call; it is never zero.
 	RandomID int64
 	// Signer is the name the signature of a Work attempt's sends carries: the read-scope probe of the work core returns the role of the attempt
-	// (IMPL-084 Ф7 A12). Empty elsewhere.
+	// (IMPL-084 phase 7 A12). Empty elsewhere.
 	Signer string
 	// Prior is the recorded outcome of an earlier run of this same grant, set by a gate that keeps the outcomes of its grants. A grant with a
 	// Prior is never run again, because an edit, a reaction, a read mark or a delete carries no random id and would change the chat once more: the

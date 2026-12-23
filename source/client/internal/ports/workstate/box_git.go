@@ -3,7 +3,7 @@ package workstate
 import "context"
 
 // BoxGit is what the work core asks of git to work in a box: a separate git worktree of the repository the owner chose, on a
-// branch of its own, so the owner's checkout is never touched (IMPL-071 step П4). The adapter runs the git program of this computer
+// branch of its own, so the owner's checkout is never touched (IMPL-071 step P4). The adapter runs the git program of this computer
 // with the hooks of the repository turned off; its output and its error text never leave the computer, because they can name paths.
 type BoxGit interface {
 	// HasCommit reports whether dir is the root of a git repository with at least one commit. A directory that is not one, a

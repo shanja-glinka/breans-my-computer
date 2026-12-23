@@ -9,7 +9,7 @@ import (
 )
 
 // Limits of the reply context an agent gets before the message that answers
-// another one (D-145, IMPL-071 П8). The block is data: the quoted messages are
+// another one (D-145, IMPL-071 P8). The block is data: the quoted messages are
 // shown attributed to their authors and never act as instructions.
 const (
 	// ReplyBlockBytes bounds the whole rendered block.

@@ -39,7 +39,7 @@ type AssistantRender struct {
 	Publication workconvv1.PublicationScope
 }
 
-// AssistantPreview is the Messenger side of the visible preview (IMPL-083 Ф4 §5.3). Render builds the canonical message of a reply
+// AssistantPreview is the Messenger side of the visible preview (IMPL-083 phase 4 §5.3). Render builds the canonical message of a reply
 // from the action's input set, its text and the render facts of the Work. Receipt binds that exact message to its input set and
 // policy. The default UnavailableAssistantPreview refuses both, so no visible action is accepted without a receipt.
 type AssistantPreview interface {
@@ -50,7 +50,7 @@ type AssistantPreview interface {
 }
 
 // AssistantExpression applies an expression of the representative, a reaction, in the conversation and returns the receipt of the
-// conversation (IMPL-083 Ф4 R1). A preview that implements it delivers reactions; without it a reaction is refused as unavailable.
+// conversation (IMPL-083 phase 4 R1). A preview that implements it delivers reactions; without it a reaction is refused as unavailable.
 type AssistantExpression interface {
 	Expression(ctx context.Context, req workconvv1.ActRequest) (workconvv1.ActReceipt, error)
 }
@@ -69,7 +69,7 @@ func (UnavailableAssistantPreview) Receipt(context.Context, workconvv1.ActReques
 }
 
 // AssistantAct applies one native representative action of a live attempt: the semantic transition, its staged candidate and the
-// receipt of the action (IMPL-083 Ф4 §4.6, §5.3). Its arguments are checked before any write, and the journal commits the action.
+// receipt of the action (IMPL-083 phase 4 §4.6, §5.3). Its arguments are checked before any write, and the journal commits the action.
 type AssistantAct struct {
 	attempts AssistantActAttempts
 	journal  AssistantFinalJournal
@@ -271,7 +271,7 @@ func (uc *AssistantAct) visibleAction(ctx context.Context, req workconvv1.ActReq
 		return assistantDenied(req, digest, "denied", "preview_required"), nil
 	}
 	// The visible message carries the input set of the call that previewed it, so a say of another call renders the bytes the preview
-	// covered (IMPL-083 Ф4 §5.3). The identity of the preview must still name this attempt, checked after the render, as before.
+	// covered (IMPL-083 phase 4 §5.3). The identity of the preview must still name this attempt, checked after the render, as before.
 	renderReq := req
 	if req.Preview.ActionKey.Valid() {
 		renderReq.InputSet.ActionKey = req.Preview.ActionKey
@@ -393,7 +393,7 @@ func assistantDenied(req workconvv1.ActRequest, digest, outcome, reason string) 
 }
 
 // reactAction puts the reaction on its message in the conversation first and then closes the semantic step, as a silent turn does
-// (IMPL-083 Ф4 R1): a reaction can be the whole answer. The conversation keeps the receipt of the action under its key, so a repeated
+// (IMPL-083 phase 4 R1): a reaction can be the whole answer. The conversation keeps the receipt of the action under its key, so a repeated
 // call finds the same receipt there, and a reaction the conversation refuses closes nothing. A reaction the conversation applied stays
 // when the step cannot close, such as after a newer input: it marks the message it answered, and the representative goes on.
 func (uc *AssistantAct) reactAction(ctx context.Context, req workconvv1.ActRequest, digest string, env settleEnv) (workconvv1.ActReceipt, error) {

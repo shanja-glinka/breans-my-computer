@@ -2,7 +2,7 @@ package workconvv1
 
 import "github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
 
-// PublicationGrant is the publication binding Core grants with a message it ordered onto a local route (IMPL-083 Ф4 L10): the route
+// PublicationGrant is the publication binding Core grants with a message it ordered onto a local route (IMPL-083 phase 4 L10): the route
 // scope, the publication scope its candidates are staged under, the representative that may publish, the policy and the generations
 // of the right and of the writer. Messenger installs it before the turn of the message can preview a reply.
 type PublicationGrant struct {

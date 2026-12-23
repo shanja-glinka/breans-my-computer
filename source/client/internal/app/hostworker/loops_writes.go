@@ -235,7 +235,7 @@ func (c loopWriteContext) unsend(operation string) {
 	}
 }
 
-// checkBasis asks the write barrier whether the input's basis is still current before the input is marked given (IMPL-084 Ф1b-A,
+// checkBasis asks the write barrier whether the input's basis is still current before the input is marked given (IMPL-084 phase 1b-A,
 // F11). The barrier reserves no window for it. It returns loopv1.WriteCurrent or the refusal reason; err means no answer came.
 func (l *AssistantLoops) checkBasis(ctx context.Context, a loopv1.InputArgs) (verdict, reason string, err error) {
 	return l.queryBasis(ctx, a, "")
@@ -289,7 +289,7 @@ func (l *AssistantLoops) queryBasis(ctx context.Context, a loopv1.InputArgs, mis
 	return response.Verdict, response.Reason, nil
 }
 
-// confirmBasis asks the barrier whether the input's basis is still current before the input is given (IMPL-084 Ф1b-A, F11). It returns
+// confirmBasis asks the barrier whether the input's basis is still current before the input is given (IMPL-084 phase 1b-A, F11). It returns
 // proceed when the input may be given. A stale basis withdraws the input undelivered and more reports that giveNext goes on with the
 // next input; any other unconfirmed answer keeps the input queued for the next step, and nothing is sent.
 func (l *AssistantLoops) confirmBasis(ctx context.Context, s *loopSession, in *loopInput, args loopv1.InputArgs) (proceed, more bool) {

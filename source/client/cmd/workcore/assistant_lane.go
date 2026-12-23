@@ -29,7 +29,7 @@ const (
 	assistantLanePause = time.Second
 )
 
-// assistantLaneStore lists the executions of the local lane that the dispatcher drives (IMPL-083 Ф4).
+// assistantLaneStore lists the executions of the local lane that the dispatcher drives (IMPL-083 phase 4).
 type assistantLaneStore interface {
 	PendingAssistantStarts(ctx context.Context, limit int) ([]string, error)
 	ActiveAssistantStarts(ctx context.Context, limit int) ([]string, error)
@@ -97,7 +97,7 @@ func brokerState(st worklocalbroker.State) workruntime.AssistantBrokerState {
 }
 
 // assistantLane is the local assistant lane of this work core: the ordered intake of its commands and the dispatcher
-// that offers the representative's Starts to the Host and watches their attempts (IMPL-083 Ф4).
+// that offers the representative's Starts to the Host and watches their attempts (IMPL-083 phase 4).
 type assistantLane struct {
 	store    assistantLaneStore
 	dispatch assistantLaneDispatch
@@ -107,7 +107,7 @@ type assistantLane struct {
 	// relay answers the visible preview of this work core through the same client as the broker port.
 	relay assistantRelayClient
 	// route takes an accepted owner message to the local start of the representative and retries the claims it could not take
-	// (IMPL-083 Ф4 L4W).
+	// (IMPL-083 phase 4 L4W).
 	route *workruntime.AssistantSelector
 }
 
@@ -222,7 +222,7 @@ func runAssistantLane(ctx context.Context, lane *assistantLane, logger *slog.Log
 }
 
 // assistantLanes holds the lane of each store of this process, as boxResources does, so that the commands of the site and
-// the lane loop reach one intake (IMPL-083 Ф4). Only openAssistantLane stores into it.
+// the lane loop reach one intake (IMPL-083 phase 4). Only openAssistantLane stores into it.
 var assistantLanes sync.Map //nolint:gochecknoglobals // one lane per store of this process, set once at start
 
 // assistantLaneOf returns the lane of the store, or nil when the store has none.
@@ -234,7 +234,7 @@ func assistantLaneOf(store *worksqlite.Store) *assistantLane {
 	return v.(*assistantLane) //nolint:forcetypeassert // only openAssistantLane stores into the map
 }
 
-// assistantActsOf returns the representative action use case of the store when its lane is on (IMPL-083 Ф4 L6), and nil otherwise, so
+// assistantActsOf returns the representative action use case of the store when its lane is on (IMPL-083 phase 4 L6), and nil otherwise, so
 // the host callback is refused without the lane. The preview renders and receipts the visible messages through the host's relay to
 // Messenger; a neighbour that does not answer refuses a visible action with preview_unavailable.
 func assistantActsOf(store *worksqlite.Store, github workruntime.GitHubReader) workapi.AssistantActs {
@@ -270,7 +270,7 @@ func openAssistantLane(store *worksqlite.Store, timeout time.Duration) error {
 }
 
 // scopeRefresh asks Core for the next Bridge grant of the Work of scope and records it when it names a later route epoch, which moves the
-// Work to the scope Core rotated it to once its local attempts are closed (IMPL-083 Ф4).
+// Work to the scope Core rotated it to once its local attempts are closed (IMPL-083 phase 4).
 func scopeRefresh(store *worksqlite.Store, grants workruntime.BridgeGrants) workruntime.ScopeRefresh {
 	return func(ctx context.Context, scope workleasev1.WorkScope) (bool, error) {
 		st, err := store.Load(ctx, scope.WorkID)

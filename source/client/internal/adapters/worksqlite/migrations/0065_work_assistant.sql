@@ -117,7 +117,7 @@ CREATE TABLE assistant_wakes (
     UNIQUE (assignment_id, run_seq)
 );
 
--- An owner message whose item the local lane takes is claimed in the transaction of its intake (IMPL-083 Ф4 L4W): the general
+-- An owner message whose item the local lane takes is claimed in the transaction of its intake (IMPL-083 phase 4 L4W): the general
 -- schedule passes a pending claim over until hold_until, the route marks it routed in the transaction of its Start, and a route
 -- that cannot take it releases it to the general schedule.
 CREATE TABLE assistant_local_claims (

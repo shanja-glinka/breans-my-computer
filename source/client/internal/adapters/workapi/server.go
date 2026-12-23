@@ -117,9 +117,9 @@ type Deps struct {
 	// ParticipantTools answers the callback of work_tool, which runs a tool of a role (IMPL-070 B5a, D-129); nil leaves it
 	// unavailable.
 	ParticipantTools ParticipantTools
-	// ParticipantTelegram answers the host callback of the Telegram write gate of an attempt (IMPL-084 Ф3-T4b); nil refuses every write.
+	// ParticipantTelegram answers the host callback of the Telegram write gate of an attempt (IMPL-084 phase 3-T4b); nil refuses every write.
 	ParticipantTelegram TelegramWrites
-	// AssistantActs answers the host callback of one representative action of a local Work (IMPL-083 Ф4 L6); nil refuses it.
+	// AssistantActs answers the host callback of one representative action of a local Work (IMPL-083 phase 4 L6); nil refuses it.
 	AssistantActs AssistantActs
 	// Shells answers the operation that takes the folder of a work for the terminal (D-143); WorkFolders resolves the container id the host
 	// names to the work. Either nil leaves the operation unavailable.

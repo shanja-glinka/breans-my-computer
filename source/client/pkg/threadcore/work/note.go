@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-// The note of a work (IMPL-071 step З7, D-141, D-143): one Markdown text with a machine header, made from the state of a work and kept
+// The note of a work (IMPL-071 step Z7, D-141, D-143): one Markdown text with a machine header, made from the state of a work and kept
 // by the computer of the owner in the folder of the project, outside git, so that a new work can continue what an earlier one did.
 // It is derived from the journal and is never read back into a state: a reader treats it as untrusted data.
 const (

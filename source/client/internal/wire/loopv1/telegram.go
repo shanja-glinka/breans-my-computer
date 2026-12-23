@@ -2,7 +2,7 @@ package loopv1
 
 import "slices"
 
-// The Telegram tools of the owner's personal assistant (IMPL-084 Ф3). They join the frozen catalogue of the computer profiles only: a
+// The Telegram tools of the owner's personal assistant (IMPL-084 phase 3). They join the frozen catalogue of the computer profiles only: a
 // group turn and a profile without the owner's computer never see them. Their input schemas are the strict schemas of the host's
 // Telegram service; the names here are the same strings as the host's tool names.
 const (

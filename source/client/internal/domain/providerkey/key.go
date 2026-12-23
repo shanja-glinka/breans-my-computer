@@ -108,7 +108,7 @@ type ResourcePreview struct {
 
 // PoolDraftResource is the resource a turn of the pool-setup cooperator really
 // runs on, given the draft's owner and the paying person's effective choice (K64,
-// D-116 п. 5). Only the owner of a draft may use their own computer on it: any
+// D-116 item 5). Only the owner of a draft may use their own computer on it: any
 // other person (an administrator working on someone else's draft) runs on the
 // system or on their own key, so the choice «my computer» falls back to the
 // system and fellBack says so. An unknown choice is the system.

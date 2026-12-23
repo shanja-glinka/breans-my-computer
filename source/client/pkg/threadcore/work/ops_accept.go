@@ -348,7 +348,7 @@ func (s State) Ask(cmd AskInput) (State, []Event, []Outgoing, error) {
 	questionItem := att.ItemID
 	if !internal {
 		// A question to the person asked while the participant reads its inbox belongs to the owner's assignment it is about
-		// (D-187 п. 5): that assignment waits for the answer and the answer continues it, with its authority, instead of an
+		// (D-187 item 5): that assignment waits for the answer and the answer continues it, with its authority, instead of an
 		// inbox turn that may neither act on the assignment nor report to the owner. The inbox item settles as a submitted one.
 		if ii := next.itemIndex(att.ItemID); next.Items[ii].kind() == ItemKindInbox {
 			if oi, ok := next.ownerTaskAwaitingAsker(att.ParticipantID); ok {

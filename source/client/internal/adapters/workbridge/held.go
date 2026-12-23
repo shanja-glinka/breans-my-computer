@@ -52,12 +52,12 @@ func (b *Bridge) pollCommands(ctx context.Context, limit, waitMS int) (workbridg
 }
 
 // WithTypedWork asks the command poll of this bridge for typed Work deliveries and checks their answer. It is set only when the
-// local assistant lane takes typed commands; without it the poll sends the body it always sent (IMPL-083 Ф4).
+// local assistant lane takes typed commands; without it the poll sends the body it always sent (IMPL-083 phase 4).
 func WithTypedWork() Option {
 	return func(b *Bridge) { b.typedWork = true }
 }
 
-// WaitRuns holds the request of a local core for a change of its runs (IMPL-083 Ф2, design D6): runs names each execution
+// WaitRuns holds the request of a local core for a change of its runs (IMPL-083 phase 2, design D6): runs names each execution
 // run the core knows with the token it last saw, and the answer lists the runs whose token changed, each with its current token.
 // Core answers at once when a token is empty, and otherwise holds the request up to waitMS. The list holds at most
 // workbridgev1.MaxRunsPerWait runs. A refusal by Core returns ErrWaitUnsupported; only a disabled wait (too short a bridge timeout)

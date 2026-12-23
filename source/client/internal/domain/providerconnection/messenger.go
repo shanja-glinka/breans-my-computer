@@ -25,7 +25,7 @@ type MessengerOriginPassport struct {
 	PayloadDigest                                         string
 	Deadline                                              time.Time
 	DurationMS                                            int64
-	// OwnerComputerOnly requires the run on the owner's computer and nowhere else (D-158 п. 6, a scheduled commission run): the
+	// OwnerComputerOnly requires the run on the owner's computer and nowhere else (D-158 item 6, a scheduled commission run): the
 	// route choice is the computer whatever the conversation's other choices are, so no platform or other connection is authorized,
 	// and a computer that cannot take it ends the task without sending.
 	// The key is absent for every other task, so the digest of an ordinary passport stays what it was before the field existed.

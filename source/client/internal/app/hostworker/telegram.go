@@ -75,15 +75,15 @@ type TelegramTools struct {
 	// agent is the name the signature of a send carries; empty signs as the agent of Breans without a name.
 	agent string
 	// account is the Telegram account the calls must run under, 0 for any: a run of a Telegram dialog of an assignment is bound to the
-	// account that watches its chat (D-194 п. 2).
+	// account that watches its chat (D-194 item 2).
 	account int64
-	// readCheck runs before every read tool; a Work attempt asks its work core again whether it may still read (IMPL-084 Ф7 A13). Nil checks nothing.
+	// readCheck runs before every read tool; a Work attempt asks its work core again whether it may still read (IMPL-084 phase 7 A13). Nil checks nothing.
 	readCheck func(context.Context) error
 	// readWindow, when set, runs before every read tool after readCheck: an error refuses the read, and the context it gives bounds the read
 	// and its repeat after a flood wait (a run of a Telegram dialog, see TelegramWatcher.ReadContext). Nil bounds nothing.
 	readWindow func(context.Context) (context.Context, context.CancelFunc, error)
 	// until is the time limit of the correspondence a run of a Telegram dialog serves: no read starts and nothing is sent at or after it, checked
-	// after the waits on Telegram that come before (D-194 п. 2). Nil has none.
+	// after the waits on Telegram that come before (D-194 item 2). Nil has none.
 	until *time.Time
 	now   func() time.Time
 }
@@ -220,7 +220,7 @@ func (t *TelegramTools) Call(ctx context.Context, tool, scope string, args json.
 		ctx, cancel = context.WithDeadline(ctx, *t.until)
 		defer cancel()
 	}
-	// The status names the account too, so it asks the Work read check like every read (IMPL-084 Ф7 R3-05).
+	// The status names the account too, so it asks the Work read check like every read (IMPL-084 phase 7 R3-05).
 	if !spec.Write && t.readCheck != nil {
 		if err := t.readCheck(ctx); err != nil {
 			return "", err
@@ -570,7 +570,7 @@ func (t *TelegramTools) write(ctx context.Context, tool, actionKey, digest strin
 		}
 		// A forward the owner asked to sign (D-194) is followed by a signed line, so the chat sees who forwarded the messages; without the signature
 		// only the messages go. The line follows the accepted forward, so a forward Telegram refuses (a source gone, forwarding closed) leaves the chat
-		// unchanged (IMPL-084 Ф7 R3-06).
+		// unchanged (IMPL-084 phase 7 R3-06).
 		note := ""
 		if in.Sign {
 			signedNote, err := t.signed(fmt.Sprintf("пересылает сообщений: %d", len(in.MessageIDs)), true)
@@ -700,7 +700,7 @@ type telegramRun func(ctx context.Context, grant ports.TelegramWriteGrant) (ids 
 // to the gate. cost is how many messages the call counts for in the bucket. shown is the text the owner sees in the mark of the write; it is not part of the digest. A refusal before the grant sends nothing. A grant that already has a
 // recorded outcome is not run again and takes nothing from the bucket: the outcome is replayed (see telegramReplay). The bucket is waited for
 // before the grant is asked for, so no grant is held while the bucket refills and the authority a grant reflects is the one in force when the
-// write runs, for the live loop and the Work alike (IMPL-084 Ф7 R3-03, R5-01). A wait that cannot end before the call's deadline is given up at
+// write runs, for the live loop and the Work alike (IMPL-084 phase 7 R3-03, R5-01). A wait that cannot end before the call's deadline is given up at
 // once and the grant is still asked for, so a recorded outcome is replayed on any bucket with a live context (A09, R4-02); a fresh grant that
 // could not wait, or that lost the bucket to another call, is reported as failed before anything was sent. A failure Telegram reports before it changes
 // anything is reported as failed; a duplicate is confirmed without ids; any other error, after the call may have reached Telegram, is reported

@@ -133,7 +133,7 @@ type ExecutionReport struct {
 	Result             string
 	Evidence           []string
 	Reason             string
-	// RunID is the run of the job Core started for the request, once the executor knows it (IMPL-083 Ф2); empty before. The local core
+	// RunID is the run of the job Core started for the request, once the executor knows it (IMPL-083 phase 2); empty before. The local core
 	// keeps it per open attempt, so a change of the run wakes the reconciliation of that attempt alone.
 	RunID string
 	// Continuation is how the turn of a succeeded run of a task session began (work.ContinuationResumed or ContinuationReconstructed); empty when
@@ -156,10 +156,10 @@ type ExecutionReport struct {
 // a stop of the attempt is answered by a cancel of the same request, and the execute is not started again.
 var ErrNotAccepted = errors.New("execute request not accepted yet")
 
-// ErrAssistantScope reports that an assistant Work operation has no matching active local scope in the journal (IMPL-083 Ф4).
+// ErrAssistantScope reports that an assistant Work operation has no matching active local scope in the journal (IMPL-083 phase 4).
 var ErrAssistantScope = errors.New("assistant Work scope is not active")
 
-// LocalClaim is an owner message whose item the local assistant lane claimed for its own start (IMPL-083 Ф4 L4W): the item, the
+// LocalClaim is an owner message whose item the local assistant lane claimed for its own start (IMPL-083 phase 4 L4W): the item, the
 // ordered input that made it ready, its text and its files, and the scope of the Work.
 type LocalClaim struct {
 	Scope   workleasev1.WorkScope
@@ -167,12 +167,12 @@ type LocalClaim struct {
 	InputID string
 	WorkSeq int64
 	Text    string
-	// Files are the files the message carries, in the order of the message (IMPL-071 П7); empty for a message of text alone. A
+	// Files are the files the message carries, in the order of the message (IMPL-071 P7); empty for a message of text alone. A
 	// message with files is not claimed: it stays with the general schedule, whose Bridge turn stages the files.
 	Files []work.MessageFileFacts
 }
 
-// ErrAssistantConflict reports data that conflicts with what the assistant journal accepted under the same key (IMPL-083 Ф4).
+// ErrAssistantConflict reports data that conflicts with what the assistant journal accepted under the same key (IMPL-083 phase 4).
 var ErrAssistantConflict = errors.New("assistant Work operation conflicts with its journal")
 
 // Executor runs attempts. Every method is idempotent by the execution request
@@ -359,14 +359,14 @@ type SiteCommand struct {
 	DeliveryCount  int
 	NativeNotAfter time.Time
 
-	// WorkInput is the ordered provenance of a typed v4 command, or the exact gap tombstone of an input (IMPL-083 Ф4).
+	// WorkInput is the ordered provenance of a typed v4 command, or the exact gap tombstone of an input (IMPL-083 phase 4).
 	// It is nil for an ordinary command, which is applied as before.
 	WorkInput *workbridgev1.WorkInput
 
-	// PublicationRejection is the rejected publication that Core delivers outside WorkSeq (IMPL-083 Ф4 L7). It is nil for every other command.
+	// PublicationRejection is the rejected publication that Core delivers outside WorkSeq (IMPL-083 phase 4 L7). It is nil for every other command.
 	PublicationRejection *workbridgev1.RejectedReceipt
 
-	// PublicationVisible is the visible publication that Core delivers outside WorkSeq (IMPL-083 Ф4 P3). It is nil for every other command.
+	// PublicationVisible is the visible publication that Core delivers outside WorkSeq (IMPL-083 phase 4 P3). It is nil for every other command.
 	PublicationVisible *workbridgev1.VisibleReceipt
 }
 
@@ -386,15 +386,15 @@ type CommandAck struct {
 	Code      string
 	Reason    string
 
-	// Input is the receipt of the typed input of an accepted typed command; Core advances the input only with it (IMPL-083 Ф4).
+	// Input is the receipt of the typed input of an accepted typed command; Core advances the input only with it (IMPL-083 phase 4).
 	// It is nil for an ordinary command.
 	Input *workbridgev1.WorkInputAck
 
-	// Publication is the receipt of a rejected publication that Workcore applied; Core clears its outbox only with it (IMPL-083 Ф4 L7).
+	// Publication is the receipt of a rejected publication that Workcore applied; Core clears its outbox only with it (IMPL-083 phase 4 L7).
 	// It is nil for any other command.
 	Publication *workbridgev1.WorkPublicationAck
 
-	// Visible is the receipt of a visible publication that Workcore applied; Core clears its forward only with it (IMPL-083 Ф4 P3).
+	// Visible is the receipt of a visible publication that Workcore applied; Core clears its forward only with it (IMPL-083 phase 4 P3).
 	// It is nil for any other command.
 	Visible *workbridgev1.WorkVisibleAck
 }

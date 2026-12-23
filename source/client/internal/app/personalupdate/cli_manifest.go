@@ -30,7 +30,7 @@ type CLIManifest struct {
 // CLISpec pins an executor's install version and native npm packages by GOOS-GOARCH.
 type CLISpec struct {
 	// Version is the exact version the release build resolved: the newest stable one inside the supported range of
-	// clisupport (D-172 п. 2). The installer takes it from this signed list, never from the registry.
+	// clisupport (D-172 item 2). The installer takes it from this signed list, never from the registry.
 	Version string `json:"version"`
 	// Targets maps GOOS-GOARCH to its native npm package.
 	Targets map[string]CLITarget `json:"targets"`

@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// The host as the single refresher of Claude's login (IMPL-059 B2b-2, D-92 п. 9, redaction 5).
+// The host as the single refresher of Claude's login (IMPL-059 B2b-2, D-92 item 9, redaction 5).
 // The full login, with its refresh token, lives in the principal's host folder and never enters
 // a unit. The host refreshes it with a direct request to the provider's token endpoint and gives
 // every session a copy without the refresh token ([ClaudeSessionCopy]), rewritten after each
@@ -48,7 +48,7 @@ var (
 	ErrClaudeLoginChanging = errors.New("claude login is being replaced")
 )
 
-// noLoginError is returned from the refresh callback so that the store records «нет входа».
+// noLoginError is returned from the refresh callback so that the store records «no login».
 type noLoginRefused struct{}
 
 func (noLoginRefused) Error() string { return ErrClaudeInvalidGrant.Error() }
@@ -157,7 +157,7 @@ func (r *ClaudeRefresher) now() time.Time {
 
 // Refresh refreshes principal's login when its access token expires within the lead time. The
 // principal's exclusive lock is held across the request. An answer without a refresh token keeps
-// the old one; invalid_grant records «нет входа» and keeps the file; a timeout, a transport error
+// the old one; invalid_grant records «no login» and keeps the file; a timeout, a transport error
 // or a 5xx is [ErrClaudeRefreshRetry] and leaves the file unchanged. After a write the live copies
 // are rewritten.
 func (r *ClaudeRefresher) Refresh(ctx context.Context, principal string) error {

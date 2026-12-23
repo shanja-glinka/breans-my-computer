@@ -19,7 +19,7 @@ import (
 // was, as with every doc command: the result is always a new file. It is one command of the skill, not two, because a role holds at
 // most workrole.MaxTools tools with its skills, and the skill beside git-read already took them all.
 
-// docChange runs "change <путь> <правки> <новый> [лист] [ячейка]": the kind of the file chooses the change.
+// docChange runs "change <path> <edits> <new> [sheet] [cell]": the kind of the file chooses the change.
 func docChange(place docPlace, a []string, out *docOut) error {
 	switch lowerExt(a[0]) {
 	case ".docx":
@@ -80,8 +80,8 @@ type docEditWire struct {
 	Text  *string `json:"text"`
 }
 
-// readEdits reads the edits, given in the argument or in a file: a JSON list of objects {"block": номер, "find": "текст", "text":
-// "новый текст"}, where text is required and at least one of block and find is given.
+// readEdits reads the edits, given in the argument or in a file: a JSON list of objects {"block": number, "find": "text", "text":
+// "new text"}, where text is required and at least one of block and find is given.
 func readEdits(place docPlace, arg string) ([]officedoc.DocxEdit, error) {
 	data, name, _, err := changesSource(place, arg, []string{".json"})
 	if err != nil {
@@ -195,7 +195,7 @@ func editRefusal(name string, e *officedoc.EditError, edit officedoc.DocxEdit) e
 	return refused("правка %d: нужен block — номер абзаца, или find — заменяемый текст; файл не создан", n)
 }
 
-// readCellValues reads the values to write: a JSON object {"B7": "значение", "C7": 12} — every value a string or a number, an
+// readCellValues reads the values to write: a JSON object {"B7": "value", "C7": 12} — every value a string or a number, an
 // empty string clears the cell — or a CSV table written into the sheet from the cell start on, an empty value of it leaving the
 // cell as it is.
 func readCellValues(place docPlace, arg, start string) ([]officedoc.CellWrite, error) {

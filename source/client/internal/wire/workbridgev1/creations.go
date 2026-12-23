@@ -44,7 +44,7 @@ const (
 	// CreationFailWorkspaceRequired: the assembly needs a work folder the owner has not chosen locally.
 	CreationFailWorkspaceRequired = "workspace_required"
 	// CreationFailContinuation: the note the owner asked to continue could not be read in the folder of the work, or it fails the checks of
-	// reading (IMPL-071 З7). Nothing is built.
+	// reading (IMPL-071 Z7). Nothing is built.
 	CreationFailContinuation = "continuation_note_unavailable"
 )
 
@@ -94,10 +94,10 @@ type Creation struct {
 	RequiredProviders []string `json:"requiredProviders,omitempty"`
 	LoggedInProviders []string `json:"loggedInProviders,omitempty"`
 	// Cooperation is the switch "Cooperation" the work was created with, as Core froze it in the attempt (IMPL-067 10G-S,
-	// В3). False tells the host to build the work with no service participants, whatever the assembly answer lists. Absent
+	// V3). False tells the host to build the work with no service participants, whatever the assembly answer lists. Absent
 	// (a Core that predates it) is the previous behaviour: the assembly answer decides.
 	Cooperation *bool `json:"cooperation,omitempty"`
-	// ContinueFromWorkID is the work whose note in the folder of this work the owner asked to continue (IMPL-071 З7); empty for an ordinary
+	// ContinueFromWorkID is the work whose note in the folder of this work the owner asked to continue (IMPL-071 Z7); empty for an ordinary
 	// creation. Only a computer that announced CapabilityWorkNoteV1 is handed an attempt that carries it.
 	ContinueFromWorkID string `json:"continueFromWorkId,omitempty"`
 }

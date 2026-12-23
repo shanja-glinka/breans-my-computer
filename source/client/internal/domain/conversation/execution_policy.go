@@ -1,6 +1,6 @@
 package conversation
 
-// ExecutionPolicy names how a conversation runs its agent turns (IMPL-083 Ф5, Ф2-2c). It is written once when the conversation is
+// ExecutionPolicy names how a conversation runs its agent turns (IMPL-083 phase 5, phase 2-2c). It is written once when the conversation is
 // created and is not recomputed. There are exactly three named policies; the empty value and any other value are invalid, and
 // [ParseExecutionPolicy] refuses them.
 type ExecutionPolicy string

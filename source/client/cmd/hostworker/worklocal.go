@@ -30,7 +30,7 @@ import (
 // localLaneSecretFD is the descriptor number of the secret in the work core: the first of exec.Cmd.ExtraFiles.
 const localLaneSecretFD = 3
 
-// localLane is the protected local Work lane of this computer (IMPL-083 Ф4 §4.2): the broker socket served to the
+// localLane is the protected local Work lane of this computer (IMPL-083 phase 4 §4.2): the broker socket served to the
 // supervised work core, its secret handed over an inherited pipe, and the runtime that keeps the leases fresh. The
 // socket answers "unavailable" until the runtime is built after the worker's registration.
 type localLane struct {
@@ -39,7 +39,7 @@ type localLane struct {
 	runtime    atomic.Pointer[hostworker.LocalWorkRuntime]
 	// finals keeps the final action each local attempt committed; the relay of the assistant tools records it and the runtime's turns read it.
 	finals *hostworker.LocalFinals
-	// relay passes the work core's representative relay to the Orchestrator through the host link (IMPL-083 Ф4 L6); nil until main
+	// relay passes the work core's representative relay to the Orchestrator through the host link (IMPL-083 phase 4 L6); nil until main
 	// wires the link, and then every relay is unavailable.
 	relay func(context.Context, workconvv1.AssistantRelayRequest) (workconvv1.AssistantRelayResponse, error)
 }
@@ -169,7 +169,7 @@ func (l *localLane) assistantActs(workCoreDir string) (*hostworker.LocalAssistan
 }
 
 // brokerInstance returns the identity of this computer's broker, kept beside its ledger: a restart reloads the same ledger under
-// the same identity, so the leases and close fences of the ledger stay its own and are reconciled from its journal (Ф4 §4.2).
+// the same identity, so the leases and close fences of the ledger stay its own and are reconciled from its journal (phase 4 §4.2).
 func brokerInstance(dir string) (string, error) {
 	path := filepath.Join(dir, "broker-instance")
 	if b, err := os.ReadFile(path); err == nil { //nolint:gosec // a file of this worker's own state directory

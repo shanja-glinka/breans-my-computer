@@ -244,7 +244,7 @@ func (c *Client) StartQRLogin(ctx context.Context) (string, error) {
 	return id, nil
 }
 
-// StartQRLoginAs starts a QR login again under the id of the owner's login window («Получить новый код», IMPL-084 9.12): an ended login of
+// StartQRLoginAs starts a QR login again under the id of the owner's login window («Get a new code», IMPL-084 9.12): an ended login of
 // the id is replaced. An account that is already logged in gets a login that is done at once, so the window reads «connected» instead of
 // waiting for a code; a login of the id that still runs is the same request delivered again and starts nothing.
 func (c *Client) StartQRLoginAs(ctx context.Context, id string) error {

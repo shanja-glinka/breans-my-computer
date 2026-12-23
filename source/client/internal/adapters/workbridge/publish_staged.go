@@ -16,7 +16,7 @@ type stagedRecorder interface {
 	ConfirmAssistantCandidate(context.Context, workconvv1.Candidate) error
 }
 
-// confirmStaged applies the receipts Core answered to one push (IMPL-083 Ф4 P1). Every candidate event with a seq up to the position Core
+// confirmStaged applies the receipts Core answered to one push (IMPL-083 phase 4 P1). Every candidate event with a seq up to the position Core
 // confirmed must have exactly one receipt that names its scope, its source seq, its text and its digest. A receipt that is missing, repeated, names
 // no candidate of the push, or does not match its candidate refuses the push: the position does not advance, and the event is sent again. The
 // receipts are recorded before the push returns its position, so the position never runs ahead of the candidates Workcore holds.

@@ -14,7 +14,7 @@ import (
 )
 
 // appendCandidateEvent writes the journal event that carries a staged candidate at seq, the next seq of its work, and moves the sequence past it.
-// It runs in the transaction of the final, so the event, the candidate and the transition are one commit (design §4.6, IMPL-083 Ф4 P1).
+// It runs in the transaction of the final, so the event, the candidate and the transition are one commit (design §4.6, IMPL-083 phase 4 P1).
 func appendCandidateEvent(ctx context.Context, tx *sql.Tx, c workconvv1.Candidate, seq int64, now time.Time) error {
 	payload, err := workconvv1.EncodeJournalCandidate(c)
 	if err != nil {

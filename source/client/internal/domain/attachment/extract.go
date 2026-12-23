@@ -165,7 +165,7 @@ func extractOOXMLText(data []byte, names []string, textLocal, breakLocal string)
 }
 
 // extractPptxText reads every ppt/slides/slideN.xml part in slide order
-// and joins their text runs under a "--- слайд N ---" heading each.
+// and joins their text runs under a "--- slide N ---" heading each.
 func extractPptxText(data []byte) (string, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -203,7 +203,7 @@ func extractPptxText(data []byte) (string, error) {
 }
 
 // extractPDFText reads the text layer of a PDF page by page under a
-// "--- страница N ---" heading each, within the bounds of officedoc (the
+// "--- page N ---" heading each, within the bounds of officedoc (the
 // unpacked streams within 64 MiB, the same bound as [maxXMLPartBytes]); a
 // page without text says so. A scan, an encrypted file or a file without
 // text is an error [UnreadableReason] names.

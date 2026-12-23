@@ -226,7 +226,7 @@ type WorkspaceRequest struct {
 type WorkspaceResult struct {
 	RealPath string
 	Mode     string
-	// Generation is the generation of the folder binding (IMPL-071 З5): it grows with every write of the folder, so a reader that
+	// Generation is the generation of the folder binding (IMPL-071 Z5): it grows with every write of the folder, so a reader that
 	// saw the same value before and after an action knows the folder was not rebound meanwhile. Zero when the store keeps none.
 	Generation int64
 }

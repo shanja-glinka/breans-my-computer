@@ -68,13 +68,13 @@ var (
 	ErrWorkOnlyOwner = errors.New("only the owner of the work may do this")
 	// ErrNotWorkMember: the person is not an active human member of the work conversation.
 	ErrNotWorkMember = errors.New("the person is not a member of the work conversation")
-	// ErrWorkAssignLimit: the person has too many unfinished hand-overs to the work (D-114 п. 7).
+	// ErrWorkAssignLimit: the person has too many unfinished hand-overs to the work (D-114 item 7).
 	ErrWorkAssignLimit = errors.New("too many unfinished assignments to the work")
 	// ErrWorkCreateRate reports that the owner reached the public work-creation rate.
 	ErrWorkCreateRate = errors.New("too many work conversations created")
 )
 
-// Limits of the right to assign work (D-114 п. 7).
+// Limits of the right to assign work (D-114 item 7).
 const (
 	// DefaultWorkAssignLimit is how many unfinished hand-overs one assigner may have by default.
 	DefaultWorkAssignLimit = 8
@@ -140,7 +140,7 @@ const (
 	ReasonDeleted = "deleted"
 	// ReasonAccessRevoked: the author left, was removed or banned before the message was first offered (D-114).
 	ReasonAccessRevoked = "access_revoked"
-	// ReasonFilesUnsupported: the message carries files and Core does not serve the files of a work (IMPL-071 П7, stage 4); the
+	// ReasonFilesUnsupported: the message carries files and Core does not serve the files of a work (IMPL-071 P7, stage 4); the
 	// message is refused, the text is not handed over without them.
 	ReasonFilesUnsupported = "files_unsupported"
 	// ReasonComputerOutdated: the message carries files and the work's computer does not announce them (work_files_v1); the
@@ -151,14 +151,14 @@ const (
 	// ReasonFilesRefused: Core refused the files of the message (a file it does not know, one held by another place, a conflict).
 	ReasonFilesRefused = "files_refused"
 	// ReasonReplySourceChanged: a message the person replied to was edited or deleted, or lost a file, before the message was first offered to
-	// Core, so nothing was handed over; the person may send the message again (IMPL-071 П8, D-145).
+	// Core, so nothing was handed over; the person may send the message again (IMPL-071 P8, D-145).
 	ReasonReplySourceChanged = "reply_source_changed"
 	// ReasonDeliveryStoppedReceiptUnknown: a message quoted by the reply block changed after an offer began and Core's receipt is not known;
-	// the delivery is stopped, and Core's own answer, when it comes, says what became of the command (IMPL-071 П8, D-145).
+	// the delivery is stopped, and Core's own answer, when it comes, says what became of the command (IMPL-071 P8, D-145).
 	ReasonDeliveryStoppedReceiptUnknown = "delivery_stopped_receipt_unknown"
 	// ReasonReplyNotSeen is the note of a message handed over without its reply block: the computer of the work cannot take it yet (it does
 	// not announce work_reply_v1) or Core does not know the route. The conversation says that the agent does not see what the person
-	// replied to; the client words it (IMPL-071 П8).
+	// replied to; the client words it (IMPL-071 P8).
 	ReasonReplyNotSeen = "reply_not_seen"
 	// ReasonHostOutdated is a hold, not a terminal reason: the work's computer cannot record the author of a
 	// delegated message yet; the message stays queued and is offered again (D-114).
@@ -187,7 +187,7 @@ type WorkDelivery struct {
 	Delegated bool
 	// ReplyBlock is the reply block frozen with the message: the bytes of the encoded chain of quoted messages (workbridgev1.ReplyBlock), nil
 	// for a message that is no reply or whose replied message the agent may not be given. ReplyUnseen says that the message was handed over
-	// without the block because the work's computer or Core cannot take it (IMPL-071 П8).
+	// without the block because the work's computer or Core cannot take it (IMPL-071 P8).
 	ReplyBlock  []byte
 	ReplyUnseen bool
 	CreatedAt   time.Time
@@ -280,7 +280,7 @@ func WorkQuestionText(label, text string) string {
 	return head + "\n\n" + text
 }
 
-// workQuestionHead is the words that say who asks: «Вопрос (label):». The label is the name of a participant, text that the
+// workQuestionHead is the words that say who asks: «Question (label):». The label is the name of a participant, text that the
 // participant chose, so a line break or another control character in it becomes a space and nothing else is read in it.
 func workQuestionHead(label string) string { return "Вопрос (" + workQuestionLabel(label) + "):" }
 
@@ -300,7 +300,7 @@ func workQuestionLabel(label string) string {
 // span stays where the author put it, and a heading underlined with dashes stays the heading.
 //
 // A question whose first block is a paragraph that starts as one (see [WorkQuestionText]) gets the label as a text node before
-// the words of that paragraph, so the one line of a list reads «Вопрос (name): words»; any other question gets a paragraph of the
+// the words of that paragraph, so the one line of a list reads «Question (name): words»; any other question gets a paragraph of the
 // label before its blocks. The returned source is the text of the message: the label with every mark escaped, then the source
 // of the question, joined by the same rule as the tree. c is not changed.
 func WorkQuestionContent(label, text string, c Content) (content Content, source string) {

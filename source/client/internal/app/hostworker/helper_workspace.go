@@ -23,7 +23,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 )
 
-// The working folder of a helper of a computer task (IMPL-085, D-195 п. 12): the shell of the helper works in a folder of its own run
+// The working folder of a helper of a computer task (IMPL-085, D-195 item 12): the shell of the helper works in a folder of its own run
 // under the Work folder profile (D-113: write in the folder, network off, the CLI homes and the owner's secrets closed). The folder lies
 // under the state directory of this computer, never in the owner's home or a project; the files the helper leaves in its out folder go
 // to the owner's chat, and the folder is removed when the run's end is proven.

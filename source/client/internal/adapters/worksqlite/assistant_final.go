@@ -68,7 +68,7 @@ func checkAssistantCandidate(req workconvv1.ActRequest, candidate *workconvv1.Ca
 		!sameAssistantSet(candidate.Payload.InputSet, req.InputSet) || candidate.Preview != *req.Preview {
 		return workleasev1.ErrInvalid
 	}
-	// The journal event that carries the candidate must fit one event that Core accepts (IMPL-083 Ф4 P1).
+	// The journal event that carries the candidate must fit one event that Core accepts (IMPL-083 phase 4 P1).
 	raw, err := workconvv1.EncodeJournalCandidate(*candidate)
 	if err != nil || len(raw) > workbridgev1.MaxEventPayloadBytes {
 		return workleasev1.ErrInvalid
@@ -92,7 +92,7 @@ func checkAssistantCandidate(req workconvv1.ActRequest, candidate *workconvv1.Ca
 
 // sameAssistantSet reports whether a visible message names the input set of its action. The identity is the work, the execution, the
 // native turn, the revision and the set digest, which does not depend on the call that carried the set: the message of a say carries
-// the input set of the call that previewed it (IMPL-083 Ф4 §5.3), so the call ids of the two may differ.
+// the input set of the call that previewed it (IMPL-083 phase 4 §5.3), so the call ids of the two may differ.
 func sameAssistantSet(a, b workleasev1.InputSetReceipt) bool {
 	return a.Valid() && b.Valid() && a.ActionKey.WorkID == b.ActionKey.WorkID &&
 		a.ActionKey.ExecutionRequestID == b.ActionKey.ExecutionRequestID && a.ActionKey.NativeTurnID == b.ActionKey.NativeTurnID &&
@@ -108,7 +108,7 @@ func (s *Store) commitAssistantFinal(ctx context.Context, tx *sql.Tx, req workco
 	if a.finalKey != nil {
 		if *a.finalKey != receipt.ActionKey {
 			// The semantic step of the attempt closed with another action, such as a call the model repeated under a new call id
-			// after its answer was lost: the representative gets a refusal it can read, and nothing is written (IMPL-083 Ф4).
+			// after its answer was lost: the representative gets a refusal it can read, and nothing is written (IMPL-083 phase 4).
 			receipt.Outcome, receipt.Reason = "stale", "final_already_applied"
 			return noWorkChange, receipt, nil
 		}
@@ -139,7 +139,7 @@ func (s *Store) commitAssistantFinal(ctx context.Context, tx *sql.Tx, req workco
 		if err := insertAssistantPublication(ctx, tx, *candidate); err != nil {
 			return noWorkChange, receipt, err
 		}
-		// The event carrying the candidate takes the next seq of the work, in this transaction, and Core stages it from the push (IMPL-083 Ф4 P1).
+		// The event carrying the candidate takes the next seq of the work, in this transaction, and Core stages it from the push (IMPL-083 phase 4 P1).
 		if err := appendCandidateEvent(ctx, tx, *candidate, step.state.NextSeq, s.clock.Now()); err != nil {
 			return noWorkChange, receipt, err
 		}

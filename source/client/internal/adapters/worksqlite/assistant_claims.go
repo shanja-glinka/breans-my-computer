@@ -25,7 +25,7 @@ const (
 	localClaimBackoffMax = 2 * time.Minute
 )
 
-// ApplyAssistantClaim is ApplyAssistantCommand for an owner message whose item the local lane takes (IMPL-083 Ф4 L4W): when the
+// ApplyAssistantClaim is ApplyAssistantCommand for an owner message whose item the local lane takes (IMPL-083 phase 4 L4W): when the
 // command makes the item of the claim ready for the representative and the current route epoch of the Work has a local grant, the
 // same transaction claims the item, so the general schedule never starts it before the route of the lane does.
 func (s *Store) ApplyAssistantClaim(ctx context.Context, input workbridgev1.WorkInput, fingerprint string, transition workstate.Transition, claim workstate.LocalClaim) (workbridgev1.WorkInputAck, workstate.Receipt, error) {

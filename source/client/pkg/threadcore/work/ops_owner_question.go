@@ -265,7 +265,7 @@ type DismissQuestionInput struct {
 	// and stops the otherwise independent duplicate assignment. When it names a pending owner message instead of a
 	// question, it is read as OwnerMessageID.
 	KeepQuestionID string
-	// OwnerMessageID names the pending owner follow-up that ordered the dismissal (D-187 п. 5): the representative that
+	// OwnerMessageID names the pending owner follow-up that ordered the dismissal (D-187 item 5): the representative that
 	// received it takes down the named open question to the owner, or every one with QuestionID AllOwnerQuestions,
 	// whoever asked it, and the message is settled with it.
 	OwnerMessageID string
@@ -339,7 +339,7 @@ func (s State) ownerFollowupDelivered(att Attempt, messageID string) bool {
 	})
 }
 
-// dismissByOwnerWord carries out the owner's instruction to take questions down (D-187 п. 5): the representative that
+// dismissByOwnerWord carries out the owner's instruction to take questions down (D-187 item 5): the representative that
 // received the owner's pending follow-up takes down the named open question to the owner, or all of them, whoever asked
 // it. Each waiting assignment goes on without an answer and its asker is told; the owner's message settles into the first
 // of them, so the asker reads the owner's own words.

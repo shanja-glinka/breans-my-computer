@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// NoteStatus is what became of the writing of the note of a work (IMPL-071 step З7): the sequence of the journal the last note rests on
+// NoteStatus is what became of the writing of the note of a work (IMPL-071 step Z7): the sequence of the journal the last note rests on
 // and when it was written, and the last failure with its time. A failure is a word of the platform and never a path.
 type NoteStatus struct {
 	WrittenSeq, WrittenAtMs int64
@@ -41,7 +41,7 @@ type RepoGit interface {
 }
 
 // BoxStarter is the part of the box adapter that makes the worktree of a box on a new branch that starts at a given commit instead of at
-// the HEAD of the repository (IMPL-071 step З7: a work that continues the note of an earlier one starts from its branch).
+// the HEAD of the repository (IMPL-071 step Z7: a work that continues the note of an earlier one starts from its branch).
 type BoxStarter interface {
 	// AddWorktreeFrom is AddWorktree of BoxGit with the commit the new branch starts at; start is a commit name (hexadecimal digits).
 	AddWorktreeFrom(ctx context.Context, repo, path, branch, start string) error

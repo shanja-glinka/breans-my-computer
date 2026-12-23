@@ -20,7 +20,7 @@ type RequestSigner interface {
 }
 
 // TerminalLink dials the host's single outbound terminal link to
-// Orchestrator (work sessions, концепт 09 §4). The host needs no inbound
+// Orchestrator (work sessions, concept 09 §4). The host needs no inbound
 // port: browsers reach its terminals only through this link.
 type TerminalLink struct {
 	url    string

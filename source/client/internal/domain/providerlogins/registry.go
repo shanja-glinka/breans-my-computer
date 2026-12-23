@@ -60,7 +60,7 @@ type Registry struct {
 	// Attempts are the attempt IDs of the outcomes this registry applied, the last maxAttempts of them, so that an outcome is applied
 	// once also across a restart of the host.
 	Attempts []string
-	// Circles are the circles of logins of the turns under way, keyed by [CircleKey]: the logins each turn already left (D-192 п. 13).
+	// Circles are the circles of logins of the turns under way, keyed by [CircleKey]: the logins each turn already left (D-192 item 13).
 	// They live in the registry file, so a restart of the host does not send a turn back to a login it left.
 	Circles map[string]Circle `json:",omitempty"`
 }
@@ -210,7 +210,7 @@ func applyList(logins []Login, op Op) ([]Login, []string, error) {
 	}
 	removeSet := make(map[string]bool, len(op.Remove))
 	for _, id := range op.Remove {
-		// The default login, the program's own command, is the primary one: the owner may switch it off, never delete it (D-192 п. 9).
+		// The default login, the program's own command, is the primary one: the owner may switch it off, never delete it (D-192 item 9).
 		if i := indexOf(mine, id); i < 0 || removeSet[id] || mine[i].Kind == KindDefault {
 			return nil, nil, errInvalid
 		}

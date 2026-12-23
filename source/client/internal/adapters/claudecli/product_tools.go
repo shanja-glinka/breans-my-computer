@@ -81,7 +81,7 @@ func prepareProductTools(t *ports.Turn, webSearch bool) (func(), error) {
 	return cleanup, nil
 }
 
-// prepareProfile writes the personal deny profile file of a non-catalogue turn (D-92 п. 8). Its
+// prepareProfile writes the personal deny profile file of a non-catalogue turn (D-92 item 8). Its
 // disableAllHooks setting is loaded with --settings, while --setting-sources "" keeps the owner's
 // user, project and local settings out of the run. The file lives in the turn workdir and is removed
 // with the turn. The disableAllHooks setting does not reach managed (policy) hooks of Claude 2.1.293
