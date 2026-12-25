@@ -245,7 +245,7 @@ func errorKindOf(info codexErrorInfo, message string, willRetry bool) ports.Erro
 // Codex writes for a login without credentials or with a refused token (as codexcli.classify reads them from exec).
 func signInMessage(message string) bool {
 	lower := strings.ToLower(message)
-	for _, m := range [...]string{"401 unauthorized", "not logged in", "please log in", "log in again", "codex login", "token_expired", "missing bearer", "no auth credentials", "authentication required"} {
+	for _, m := range [...]string{"401 unauthorized", "unauthorized (401)", "not logged in", "please log in", "log in again", "codex login", "token_expired", "missing bearer", "no auth credentials", "authentication required"} {
 		if strings.Contains(lower, m) {
 			return true
 		}

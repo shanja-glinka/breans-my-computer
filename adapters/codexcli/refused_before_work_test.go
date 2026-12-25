@@ -57,6 +57,7 @@ func TestClassifyNamesTheTerminalRefusals(t *testing.T) {
 	}{
 		"usage limit":     {message: "You’ve hit your usage limit. Try again later.", limit: true},
 		"sign-in":         {message: "unexpected status 401 Unauthorized: Your authentication token has expired. Please log in again.", kind: ports.ErrorKindAuthLost},
+		"expired sign-in": {message: "workspace routing discovery unauthorized (401)", kind: ports.ErrorKindAuthLost},
 		"billing":         {message: "You exceeded your current quota, please check your plan and billing details.", kind: ports.ErrorKindBilling},
 		"network":         {message: "stream disconnected before completion: error sending request for url (https://chatgpt.com/backend-api/codex/responses)", kind: ports.ErrorKindProviderNetwork},
 		"overload":        {message: "unexpected status 529: overloaded_error"},

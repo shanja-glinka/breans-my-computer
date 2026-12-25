@@ -810,7 +810,7 @@ func classify(cause *Error, message string) error {
 	// Markers of the terminal refusals Codex exec writes as text only (D-192 item 3, 13), matched in lower case. A lost sign-in names the
 	// refused token or asks to log in again; a billing refusal names the billing or the exhausted quota of the account; a connection failure
 	// names the transport, never an HTTP status: an overload (529) or another server error is no reason to leave the login.
-	signInMarkers := []string{"401 unauthorized", "unauthorized:", "token_expired", "refresh token", "refresh_token", "log in again", "please log in", "not logged in", "codex login"}
+	signInMarkers := []string{"401 unauthorized", "unauthorized (401)", "unauthorized:", "token_expired", "refresh token", "refresh_token", "log in again", "please log in", "not logged in", "codex login"}
 	billingMarkers := []string{"billing", "insufficient_quota", "exceeded your current quota", "payment required", "402 payment"}
 	networkMarkers := []string{"stream disconnected before completion", "error sending request", "connection refused", "connection reset", "dns error", "failed to lookup address", "network is unreachable", "timed out"}
 	// A server refusal is named by its HTTP status (a 5xx after "status", or a status with its reason phrase) or by its error code, never by

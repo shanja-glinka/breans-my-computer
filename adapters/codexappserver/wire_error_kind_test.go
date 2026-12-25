@@ -89,6 +89,7 @@ func TestMissingSignInIsALostLoginWhateverTheVariant(t *testing.T) {
 	}{
 		"not logged in, connection variant": {"Not logged in. Run codex login.", `{"responseStreamConnectionFailed":{"httpStatusCode":null}}`, ports.ErrorKindAuthLost},
 		"401 without a variant":             {"unexpected status 401 Unauthorized: Missing bearer authentication in header", "", ports.ErrorKindAuthLost},
+		"expired login that nothing renews": {"workspace routing discovery unauthorized (401)", `"other"`, ports.ErrorKindAuthLost},
 		"token expired, retried":            {"token_expired: please log in again", `{"httpConnectionFailed":{"httpStatusCode":null}}`, ports.ErrorKindAuthLost},
 		"plain connection failure":          {"stream disconnected before completion", `{"responseStreamDisconnected":{"httpStatusCode":null}}`, ports.ErrorKindProviderNetwork},
 		"a word that only resembles":        {"the login page is slow", `"serverOverloaded"`, ""},
