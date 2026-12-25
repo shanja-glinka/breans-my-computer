@@ -26,11 +26,11 @@ func parseFlags(fs *flag.FlagSet, args []string) error {
 }
 
 func loadTrust(path string) (personalrelease.KeySet, error) {
-	file, err := os.Open(path)
+	file, err := os.Open(path) //nolint:gosec // the trust list that the caller names
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	data, err := io.ReadAll(io.LimitReader(file, personalrelease.MaxKeyFileBytes+1))
 	if err != nil {
 		return nil, err

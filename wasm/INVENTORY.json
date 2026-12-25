@@ -1393,27 +1393,22 @@
       "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.25.0/text/MIT.txt"
     }
   ],
-  "schemaVersion": 1,
-  "sourceCommit": "8af84f1f0289dfd50316ee1b56fd713ecc5f8fef",
+  "schemaVersion": 2,
   "sourceFiles": [
     {
-      "mode": "100644",
-      "path": "resvgwasm/Cargo.lock",
+      "path": "adapters/videoengine/resvgwasm/Cargo.lock",
       "sha256": "9638ce1b7c977fe5a4e03f9cdbfae4de53736ec3df9171be8f9641c3dd7440e3"
     },
     {
-      "mode": "100644",
-      "path": "resvgwasm/Cargo.toml",
+      "path": "adapters/videoengine/resvgwasm/Cargo.toml",
       "sha256": "1793bde5ed0596125feaf0ae051d314a41d4319563bd11204eec97348246e709"
     },
     {
-      "mode": "100755",
-      "path": "resvgwasm/build.sh",
+      "path": "adapters/videoengine/resvgwasm/build.sh",
       "sha256": "ca799df82accdf54fbf79be82d01c3467878e56470de146832c51fe3028545e2"
     },
     {
-      "mode": "100644",
-      "path": "resvgwasm/src/lib.rs",
+      "path": "adapters/videoengine/resvgwasm/src/lib.rs",
       "sha256": "112dc28e05b2d1c2acd93b6d150d9a97b99fccb97867e2c43b9c98f80619c398"
     }
   ]

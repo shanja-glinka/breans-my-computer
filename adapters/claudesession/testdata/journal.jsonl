@@ -1,0 +1,8 @@
+{"type":"user","uuid":"u1","promptId":"p1","turnAttributionKey":"u1","message":{"role":"user","content":[{"type":"text","text":"hello"}]}}
+{"type":"assistant","uuid":"a1","parentUuid":"u1","promptId":"p1","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"tool_use","id":"toolu_1","name":"mcp__breans_loop__say","input":{}}]}}
+{"type":"user","uuid":"r1","parentUuid":"a1","promptId":"p1","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1"}]}}
+{"type":"queue-operation","operation":"remove","reason":"absorbed_mid_turn","commandUuid":"u2"}
+{"parentUuid":"r1","type":"attachment","attachment":{"type":"queued_command","source_uuid":"u2"}}
+{"type":"assistant","uuid":"a2","parentUuid":"r1","promptId":"p1","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"done"}]}}
+{"type":"user","uuid":"u3","promptId":"p3","turnAttributionKey":"u3","message":{"role":"user","content":[{"type":"text","text":"second"}]}}
+{"type":"assistant","uuid":"a3","parentUuid":"u3","promptId":"p3","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"text","text":"working"}]}}

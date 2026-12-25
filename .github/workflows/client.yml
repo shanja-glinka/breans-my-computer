@@ -41,6 +41,9 @@ jobs:
           cache: false
       - name: Check packaging and signature boundary
         run: python3 -B -m unittest discover -s ci -p 'test_*.py' -v
+      - name: Check the notices of the embedded rasterizer
+        working-directory: release
+        run: python3 -B -m unittest -v test_wasm_notices
       - name: Check inputs, compile and exercise WorkCore
         env:
           TARGET: ${{ matrix.target }}

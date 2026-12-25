@@ -1,0 +1,1886 @@
+[
+  {
+    "name": "Start with cap and slot hint",
+    "type": "StartRequest",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2",
+      "grant": {
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "route": "l",
+        "firstCounter": 1,
+        "lastCounter": 4,
+        "proof": "fixture-core-route-attestation"
+      },
+      "turnId": "turn-1",
+      "itemId": "item-1",
+      "inputId": "input-a",
+      "workSeq": 1,
+      "stopEpoch": 0,
+      "pauseEpoch": 0,
+      "participant": {
+        "participantId": "participant-1",
+        "agentId": "agent-2",
+        "agentPolicyGeneration": 9,
+        "roleRevision": "role-3",
+        "executor": "codex",
+        "model": "model-1",
+        "effort": "low",
+        "manifestDigest": "sha256:9944cf6afa02152557c96a4e9cbf6e7ac054c203e95c7c1bc807d3e7ca4ff59c"
+      },
+      "context": {
+        "workId": "work-2",
+        "itemId": "item-1",
+        "participantId": "participant-1",
+        "principalId": "principal-7",
+        "workspaceId": "workspace-1",
+        "manifestDigest": "sha256:9944cf6afa02152557c96a4e9cbf6e7ac054c203e95c7c1bc807d3e7ca4ff59c",
+        "contextClass": "owner_dialogue",
+        "moodEpoch": 4,
+        "moodSetDigest": "sha256:e746dd5cc30fc03a3f2de697f5e97633c702d1dfd0cddc37e24fbb8d4582e746",
+        "moodValidUntil": "2026-12-12T11:00:00Z"
+      },
+      "tokenCap": 1000,
+      "slotHint": "slot-1",
+      "resourceIds": []
+    },
+    "valid": true
+  },
+  {
+    "name": "Status",
+    "type": "StatusRequest",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2"
+    },
+    "valid": true
+  },
+  {
+    "name": "Cancel",
+    "type": "CancelRequest",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2",
+      "operationId": "cancel-1",
+      "cancelEpoch": 1
+    },
+    "valid": true
+  },
+  {
+    "name": "Cancel exact response zero bytes",
+    "type": "CancelResponse",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2",
+      "version": 2,
+      "stage": "terminal",
+      "terminal": {
+        "v": 1,
+        "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+        "reportRevision": 1,
+        "endState": "not_started",
+        "observedUsage": {
+          "known": false
+        },
+        "noSendProof": {
+          "kind": "no_send",
+          "brokerInstance": "broker-6",
+          "writerGeneration": 1,
+          "digest": "sha256:827a8c1759a0d9ff0ca3e11e6a7daeaff14e77de5da4dbc87b61bd30ddd099e1"
+        }
+      },
+      "operationId": "cancel-1",
+      "cancelEpoch": 1,
+      "cancelDigest": "sha256:be17ecc93ee96c1e217bff63c5071164be70e67dc553ebff86ac43809394e5a6"
+    },
+    "valid": true,
+    "against": "Cancel",
+    "matches": true
+  },
+  {
+    "name": "WaitChanges",
+    "type": "WaitChangesRequest",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2",
+      "afterVersion": 1,
+      "waitMs": 20000
+    },
+    "valid": true
+  },
+  {
+    "name": "StopFence",
+    "type": "StopFence",
+    "body": {
+      "v": 1,
+      "operationId": "stop-1",
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "policy": "stop",
+      "oldGeneration": 0,
+      "newGeneration": 1,
+      "closeMode": "process_closed"
+    },
+    "valid": true
+  },
+  {
+    "name": "ProducerClose",
+    "type": "ProducerClose",
+    "body": {
+      "v": 1,
+      "operationId": "rotate-1",
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "policy": "credential",
+      "oldGeneration": 5,
+      "newGeneration": 6,
+      "closeMode": "process_closed",
+      "producerSlotId": "slot-1",
+      "leaseId": "lease-1"
+    },
+    "valid": true
+  },
+  {
+    "name": "ProducerCloseAck",
+    "type": "ProducerCloseAck",
+    "body": {
+      "v": 1,
+      "operationId": "rotate-1",
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "policy": "credential",
+      "oldGeneration": 5,
+      "newGeneration": 6,
+      "closeMode": "process_closed",
+      "digest": "sha256:440d4dc8a795f83c16269f52f62a4879b65da5c2b186e8f8e0d96822ab78096d",
+      "closedWriters": [
+        "stdin-1",
+        "process-group-2"
+      ],
+      "attempts": [
+        "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1"
+      ],
+      "producerSlotId": "slot-1",
+      "leaseId": "lease-1",
+      "producerDigest": "sha256:9ad2d8baefbdc8b9ac3a2449ccdeafd3014075ae44cbfa26643198c4d92c936c"
+    },
+    "valid": true,
+    "against": "ProducerClose",
+    "matches": true
+  },
+  {
+    "name": "durable start intent",
+    "type": "LocalState",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2",
+      "version": 2,
+      "stage": "starting",
+      "startIntent": {
+        "inputId": "input-a",
+        "operationId": "writer-1",
+        "writerGeneration": 1,
+        "deadline": "2026-12-06T11:01:00Z",
+        "digest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "running",
+    "type": "LocalState",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2",
+      "version": 3,
+      "stage": "running",
+      "startIntent": {
+        "inputId": "input-a",
+        "operationId": "writer-1",
+        "writerGeneration": 1,
+        "deadline": "2026-12-06T11:01:00Z",
+        "digest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "starting without intent",
+    "type": "LocalState",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2",
+      "version": 2,
+      "stage": "starting"
+    },
+    "valid": false
+  },
+  {
+    "name": "zero bytes verified",
+    "type": "LocalTerminalV1",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "reportRevision": 1,
+      "endState": "not_started",
+      "observedUsage": {
+        "known": false
+      },
+      "noSendProof": {
+        "kind": "no_send",
+        "brokerInstance": "broker-6",
+        "writerGeneration": 1,
+        "digest": "sha256:827a8c1759a0d9ff0ca3e11e6a7daeaff14e77de5da4dbc87b61bd30ddd099e1"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "unknown after partial write",
+    "type": "LocalTerminalV1",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "nativeTurnId": "native-1",
+      "reportRevision": 1,
+      "endState": "outcome_unknown",
+      "observedUsage": {
+        "known": false
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "success requires committed action",
+    "type": "LocalTerminalV1",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "nativeTurnId": "native-1",
+      "reportRevision": 1,
+      "endState": "completed",
+      "observedUsage": {
+        "known": false
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "bound final",
+    "type": "LocalTerminalV1",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "nativeTurnId": "native-1",
+      "reportRevision": 1,
+      "endState": "completed",
+      "finalActionKey": {
+        "workId": "work-2",
+        "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+        "nativeTurnId": "native-1",
+        "callId": "call-a"
+      },
+      "finalDigest": "sha256:eaa25c327f22b7b002b224771775c9fad7cc0d1dbc30acdd0dfb2b44c2f6755b",
+      "observedUsage": {
+        "known": false
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "no_final_action",
+    "type": "LocalTerminalV1",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "nativeTurnId": "native-1",
+      "reportRevision": 1,
+      "endState": "no_final_action",
+      "observedUsage": {
+        "known": false
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "stdout is never semantic result",
+    "type": "LocalTerminalV1",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "nativeTurnId": "native-1",
+      "reportRevision": 1,
+      "endState": "no_final_action",
+      "observedUsage": {
+        "known": false
+      },
+      "stdout": "{\"result\":\"hello\"}"
+    },
+    "valid": false
+  },
+  {
+    "name": "terminal cannot carry late rejection",
+    "type": "LocalTerminalV1",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "nativeTurnId": "native-1",
+      "reportRevision": 1,
+      "endState": "no_final_action",
+      "observedUsage": {
+        "known": false
+      },
+      "rejectedReceipt": {
+        "v": 1
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "steer B before semantic final",
+    "type": "SteerIntent",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2",
+      "input": {
+        "inputId": "input-b",
+        "sourceKind": "linked_reply",
+        "sourceMessageId": "message-b",
+        "originalAuthor": "owner-1",
+        "ownerId": "owner-1",
+        "workSeq": 2,
+        "rightGeneration": 4,
+        "traceparent": "00-00000000000000000000000000000001-0000000000000001-01"
+      },
+      "nativeTurnId": "native-1",
+      "inputSetRevision": 1,
+      "writeGeneration": 1,
+      "context": {
+        "workId": "work-2",
+        "itemId": "item-1",
+        "participantId": "participant-1",
+        "principalId": "principal-7",
+        "workspaceId": "workspace-1",
+        "manifestDigest": "sha256:9944cf6afa02152557c96a4e9cbf6e7ac054c203e95c7c1bc807d3e7ca4ff59c",
+        "contextClass": "owner_dialogue",
+        "moodEpoch": 4,
+        "moodSetDigest": "sha256:e746dd5cc30fc03a3f2de697f5e97633c702d1dfd0cddc37e24fbb8d4582e746",
+        "moodValidUntil": "2026-12-12T11:00:00Z"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "reserved steer wins",
+    "type": "InputDisposition",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2",
+      "input": {
+        "inputId": "input-b",
+        "sourceKind": "linked_reply",
+        "sourceMessageId": "message-b",
+        "originalAuthor": "owner-1",
+        "ownerId": "owner-1",
+        "workSeq": 2,
+        "rightGeneration": 4,
+        "traceparent": "00-00000000000000000000000000000001-0000000000000001-01"
+      },
+      "route": "steer",
+      "steerDigest": "sha256:f2b1978820e9f9750fb5915456470038bf60d0ebb7ff86a2f989dc2cf58e9756",
+      "version": 2
+    },
+    "valid": true
+  },
+  {
+    "name": "semantic final wins before native terminal",
+    "type": "InputDisposition",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2",
+      "input": {
+        "inputId": "input-b",
+        "sourceKind": "linked_reply",
+        "sourceMessageId": "message-b",
+        "originalAuthor": "owner-1",
+        "ownerId": "owner-1",
+        "workSeq": 2,
+        "rightGeneration": 4,
+        "traceparent": "00-00000000000000000000000000000001-0000000000000001-01"
+      },
+      "route": "next_turn",
+      "finalActionKey": {
+        "workId": "work-2",
+        "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+        "nativeTurnId": "native-1",
+        "callId": "call-a"
+      },
+      "version": 2
+    },
+    "valid": true
+  },
+  {
+    "name": "final winner prohibits writing steer",
+    "type": "InputDisposition",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2",
+      "input": {
+        "inputId": "input-b",
+        "sourceKind": "linked_reply",
+        "sourceMessageId": "message-b",
+        "originalAuthor": "owner-1",
+        "ownerId": "owner-1",
+        "workSeq": 2,
+        "rightGeneration": 4,
+        "traceparent": "00-00000000000000000000000000000001-0000000000000001-01"
+      },
+      "route": "next_turn",
+      "steerDigest": "sha256:f2b1978820e9f9750fb5915456470038bf60d0ebb7ff86a2f989dc2cf58e9756",
+      "finalActionKey": {
+        "workId": "work-2",
+        "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+        "nativeTurnId": "native-1",
+        "callId": "call-a"
+      },
+      "version": 2
+    },
+    "valid": false
+  },
+  {
+    "name": "Codex raw live order",
+    "type": "SteerReceipt",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "inputId": "input-b",
+      "nativeTurnId": "native-1",
+      "intentDigest": "sha256:f2b1978820e9f9750fb5915456470038bf60d0ebb7ff86a2f989dc2cf58e9756",
+      "revision": 2,
+      "outcome": "steered_in_turn",
+      "rawOrder": {
+        "provider": "codex",
+        "processGeneration": 1,
+        "sessionId": "session-1",
+        "requestId": "request-b",
+        "inputId": "input-b",
+        "nativeTurnId": "native-1",
+        "acceptedOrdinal": 3,
+        "acceptedFrame": "turn/steer",
+        "usedOrdinal": 4,
+        "usedFrame": "assistant",
+        "boundaryOrdinal": 5,
+        "boundaryFrame": "turn/completed"
+      }
+    },
+    "valid": true,
+    "against": "steer B before semantic final",
+    "matches": true
+  },
+  {
+    "name": "Claude raw live order",
+    "type": "SteerReceipt",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "inputId": "input-b",
+      "nativeTurnId": "native-1",
+      "intentDigest": "sha256:f2b1978820e9f9750fb5915456470038bf60d0ebb7ff86a2f989dc2cf58e9756",
+      "revision": 2,
+      "outcome": "steered_in_turn",
+      "rawOrder": {
+        "provider": "claude",
+        "processGeneration": 1,
+        "sessionId": "session-1",
+        "requestId": "request-b",
+        "inputId": "input-b",
+        "nativeTurnId": "native-1",
+        "acceptedOrdinal": 3,
+        "acceptedFrame": "command_lifecycle:started",
+        "usedOrdinal": 4,
+        "usedFrame": "assistant",
+        "boundaryOrdinal": 5,
+        "boundaryFrame": "result"
+      }
+    },
+    "valid": true,
+    "against": "steer B before semantic final",
+    "matches": true
+  },
+  {
+    "name": "Claude result before started is not live",
+    "type": "SteerReceipt",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "inputId": "input-b",
+      "nativeTurnId": "native-1",
+      "intentDigest": "sha256:f2b1978820e9f9750fb5915456470038bf60d0ebb7ff86a2f989dc2cf58e9756",
+      "revision": 2,
+      "outcome": "steered_in_turn",
+      "rawOrder": {
+        "provider": "claude",
+        "processGeneration": 1,
+        "sessionId": "session-1",
+        "requestId": "request-b",
+        "inputId": "input-b",
+        "nativeTurnId": "native-1",
+        "acceptedOrdinal": 3,
+        "acceptedFrame": "command_lifecycle:started",
+        "usedOrdinal": 4,
+        "usedFrame": "assistant",
+        "boundaryOrdinal": 2,
+        "boundaryFrame": "result"
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "Claude confirmed continuation holds original ticket",
+    "type": "SteerReceipt",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "inputId": "input-b",
+      "nativeTurnId": "native-1",
+      "intentDigest": "sha256:f2b1978820e9f9750fb5915456470038bf60d0ebb7ff86a2f989dc2cf58e9756",
+      "revision": 2,
+      "outcome": "continued_after_boundary",
+      "rawOrder": {
+        "provider": "claude",
+        "processGeneration": 1,
+        "sessionId": "session-1",
+        "requestId": "request-b",
+        "inputId": "input-b",
+        "nativeTurnId": "native-1",
+        "acceptedOrdinal": 3,
+        "acceptedFrame": "command_lifecycle:started",
+        "usedOrdinal": 4,
+        "usedFrame": "assistant",
+        "boundaryOrdinal": 2,
+        "boundaryFrame": "result"
+      }
+    },
+    "valid": true,
+    "against": "steer B before semantic final",
+    "matches": true
+  },
+  {
+    "name": "pipe only",
+    "type": "SteerReceipt",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "inputId": "input-b",
+      "nativeTurnId": "native-1",
+      "intentDigest": "sha256:f2b1978820e9f9750fb5915456470038bf60d0ebb7ff86a2f989dc2cf58e9756",
+      "revision": 2,
+      "outcome": "written_waiting_input"
+    },
+    "valid": true
+  },
+  {
+    "name": "proved not written",
+    "type": "SteerReceipt",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "inputId": "input-b",
+      "nativeTurnId": "native-1",
+      "intentDigest": "sha256:f2b1978820e9f9750fb5915456470038bf60d0ebb7ff86a2f989dc2cf58e9756",
+      "revision": 2,
+      "outcome": "not_written",
+      "noSendProof": {
+        "kind": "not_written",
+        "brokerInstance": "broker-6",
+        "writerGeneration": 1,
+        "digest": "sha256:827a8c1759a0d9ff0ca3e11e6a7daeaff14e77de5da4dbc87b61bd30ddd099e1"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "Start v2 with exact manifest and input A",
+    "type": "StartRequest",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:96d2d95c9d167c99d2f75ac11be71e09389885a23c76b4a1bfc19fcb1ecb8bfe",
+      "grant": {
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "route": "l",
+        "firstCounter": 1,
+        "lastCounter": 4,
+        "proof": "fixture-core-route-attestation"
+      },
+      "turnId": "turn-1",
+      "itemId": "item-1",
+      "inputId": "input-a",
+      "workSeq": 1,
+      "stopEpoch": 0,
+      "pauseEpoch": 0,
+      "participant": {
+        "participantId": "participant-1",
+        "agentId": "agent-2",
+        "agentPolicyGeneration": 9,
+        "roleRevision": "role-3",
+        "executor": "codex",
+        "model": "model-1",
+        "effort": "low",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+      },
+      "context": {
+        "workId": "work-2",
+        "itemId": "item-1",
+        "participantId": "participant-1",
+        "principalId": "principal-7",
+        "workspaceId": "workspace-1",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248",
+        "contextClass": "owner_dialogue",
+        "moodEpoch": 4,
+        "moodSetDigest": "sha256:e746dd5cc30fc03a3f2de697f5e97633c702d1dfd0cddc37e24fbb8d4582e746",
+        "moodValidUntil": "2026-12-12T11:00:00Z"
+      },
+      "tokenCap": 1000,
+      "slotHint": "slot-1",
+      "resourceIds": [],
+      "localVersion": 2,
+      "payload": {
+        "text": "A",
+        "context": "Checked Work context",
+        "digest": "sha256:90c332b85970581dc270e04622aead0ce5c403d67532e1e245ce7ada0b06cdf8"
+      },
+      "manifest": {
+        "v": 1,
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "participant": {
+          "participantId": "participant-1",
+          "agentId": "agent-2",
+          "agentPolicyGeneration": 9,
+          "roleRevision": "role-3",
+          "executor": "codex",
+          "model": "model-1",
+          "effort": "low",
+          "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+        },
+        "protocolRevision": "rules-1",
+        "toolRevision": "tools-1",
+        "behaviorRevision": "behavior-1",
+        "profileRevision": "profile-1",
+        "roleInstructions": "Follow the role",
+        "character": "Speak directly",
+        "toolNames": [
+          "say"
+        ]
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "v2 Start missing required StopEpoch",
+    "type": "StartRequest",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:96d2d95c9d167c99d2f75ac11be71e09389885a23c76b4a1bfc19fcb1ecb8bfe",
+      "grant": {
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "route": "l",
+        "firstCounter": 1,
+        "lastCounter": 4,
+        "proof": "fixture-core-route-attestation"
+      },
+      "turnId": "turn-1",
+      "itemId": "item-1",
+      "inputId": "input-a",
+      "workSeq": 1,
+      "pauseEpoch": 0,
+      "participant": {
+        "participantId": "participant-1",
+        "agentId": "agent-2",
+        "agentPolicyGeneration": 9,
+        "roleRevision": "role-3",
+        "executor": "codex",
+        "model": "model-1",
+        "effort": "low",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+      },
+      "context": {
+        "workId": "work-2",
+        "itemId": "item-1",
+        "participantId": "participant-1",
+        "principalId": "principal-7",
+        "workspaceId": "workspace-1",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248",
+        "contextClass": "owner_dialogue",
+        "moodEpoch": 4,
+        "moodSetDigest": "sha256:e746dd5cc30fc03a3f2de697f5e97633c702d1dfd0cddc37e24fbb8d4582e746",
+        "moodValidUntil": "2026-12-12T11:00:00Z"
+      },
+      "tokenCap": 1000,
+      "slotHint": "slot-1",
+      "resourceIds": [],
+      "localVersion": 2,
+      "payload": {
+        "text": "A",
+        "context": "Checked Work context",
+        "digest": "sha256:90c332b85970581dc270e04622aead0ce5c403d67532e1e245ce7ada0b06cdf8"
+      },
+      "manifest": {
+        "v": 1,
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "participant": {
+          "participantId": "participant-1",
+          "agentId": "agent-2",
+          "agentPolicyGeneration": 9,
+          "roleRevision": "role-3",
+          "executor": "codex",
+          "model": "model-1",
+          "effort": "low",
+          "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+        },
+        "protocolRevision": "rules-1",
+        "toolRevision": "tools-1",
+        "behaviorRevision": "behavior-1",
+        "profileRevision": "profile-1",
+        "roleInstructions": "Follow the role",
+        "character": "Speak directly",
+        "toolNames": [
+          "say"
+        ]
+      }
+    },
+    "valid": false,
+    "schemaInvalid": true
+  },
+  {
+    "name": "v2 Start null StopEpoch",
+    "type": "StartRequest",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:96d2d95c9d167c99d2f75ac11be71e09389885a23c76b4a1bfc19fcb1ecb8bfe",
+      "grant": {
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "route": "l",
+        "firstCounter": 1,
+        "lastCounter": 4,
+        "proof": "fixture-core-route-attestation"
+      },
+      "turnId": "turn-1",
+      "itemId": "item-1",
+      "inputId": "input-a",
+      "workSeq": 1,
+      "stopEpoch": null,
+      "pauseEpoch": 0,
+      "participant": {
+        "participantId": "participant-1",
+        "agentId": "agent-2",
+        "agentPolicyGeneration": 9,
+        "roleRevision": "role-3",
+        "executor": "codex",
+        "model": "model-1",
+        "effort": "low",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+      },
+      "context": {
+        "workId": "work-2",
+        "itemId": "item-1",
+        "participantId": "participant-1",
+        "principalId": "principal-7",
+        "workspaceId": "workspace-1",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248",
+        "contextClass": "owner_dialogue",
+        "moodEpoch": 4,
+        "moodSetDigest": "sha256:e746dd5cc30fc03a3f2de697f5e97633c702d1dfd0cddc37e24fbb8d4582e746",
+        "moodValidUntil": "2026-12-12T11:00:00Z"
+      },
+      "tokenCap": 1000,
+      "slotHint": "slot-1",
+      "resourceIds": [],
+      "localVersion": 2,
+      "payload": {
+        "text": "A",
+        "context": "Checked Work context",
+        "digest": "sha256:90c332b85970581dc270e04622aead0ce5c403d67532e1e245ce7ada0b06cdf8"
+      },
+      "manifest": {
+        "v": 1,
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "participant": {
+          "participantId": "participant-1",
+          "agentId": "agent-2",
+          "agentPolicyGeneration": 9,
+          "roleRevision": "role-3",
+          "executor": "codex",
+          "model": "model-1",
+          "effort": "low",
+          "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+        },
+        "protocolRevision": "rules-1",
+        "toolRevision": "tools-1",
+        "behaviorRevision": "behavior-1",
+        "profileRevision": "profile-1",
+        "roleInstructions": "Follow the role",
+        "character": "Speak directly",
+        "toolNames": [
+          "say"
+        ]
+      }
+    },
+    "valid": false,
+    "schemaInvalid": true
+  },
+  {
+    "name": "v2 Start payload bytes changed",
+    "type": "StartRequest",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:96d2d95c9d167c99d2f75ac11be71e09389885a23c76b4a1bfc19fcb1ecb8bfe",
+      "grant": {
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "route": "l",
+        "firstCounter": 1,
+        "lastCounter": 4,
+        "proof": "fixture-core-route-attestation"
+      },
+      "turnId": "turn-1",
+      "itemId": "item-1",
+      "inputId": "input-a",
+      "workSeq": 1,
+      "stopEpoch": 0,
+      "pauseEpoch": 0,
+      "participant": {
+        "participantId": "participant-1",
+        "agentId": "agent-2",
+        "agentPolicyGeneration": 9,
+        "roleRevision": "role-3",
+        "executor": "codex",
+        "model": "model-1",
+        "effort": "low",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+      },
+      "context": {
+        "workId": "work-2",
+        "itemId": "item-1",
+        "participantId": "participant-1",
+        "principalId": "principal-7",
+        "workspaceId": "workspace-1",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248",
+        "contextClass": "owner_dialogue",
+        "moodEpoch": 4,
+        "moodSetDigest": "sha256:e746dd5cc30fc03a3f2de697f5e97633c702d1dfd0cddc37e24fbb8d4582e746",
+        "moodValidUntil": "2026-12-12T11:00:00Z"
+      },
+      "tokenCap": 1000,
+      "slotHint": "slot-1",
+      "resourceIds": [],
+      "localVersion": 2,
+      "payload": {
+        "text": "forged",
+        "context": "Checked Work context",
+        "digest": "sha256:90c332b85970581dc270e04622aead0ce5c403d67532e1e245ce7ada0b06cdf8"
+      },
+      "manifest": {
+        "v": 1,
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "participant": {
+          "participantId": "participant-1",
+          "agentId": "agent-2",
+          "agentPolicyGeneration": 9,
+          "roleRevision": "role-3",
+          "executor": "codex",
+          "model": "model-1",
+          "effort": "low",
+          "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+        },
+        "protocolRevision": "rules-1",
+        "toolRevision": "tools-1",
+        "behaviorRevision": "behavior-1",
+        "profileRevision": "profile-1",
+        "roleInstructions": "Follow the role",
+        "character": "Speak directly",
+        "toolNames": [
+          "say"
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "v2 Start input ID changed",
+    "type": "StartRequest",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:96d2d95c9d167c99d2f75ac11be71e09389885a23c76b4a1bfc19fcb1ecb8bfe",
+      "grant": {
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "route": "l",
+        "firstCounter": 1,
+        "lastCounter": 4,
+        "proof": "fixture-core-route-attestation"
+      },
+      "turnId": "turn-1",
+      "itemId": "item-1",
+      "inputId": "foreign",
+      "workSeq": 1,
+      "stopEpoch": 0,
+      "pauseEpoch": 0,
+      "participant": {
+        "participantId": "participant-1",
+        "agentId": "agent-2",
+        "agentPolicyGeneration": 9,
+        "roleRevision": "role-3",
+        "executor": "codex",
+        "model": "model-1",
+        "effort": "low",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+      },
+      "context": {
+        "workId": "work-2",
+        "itemId": "item-1",
+        "participantId": "participant-1",
+        "principalId": "principal-7",
+        "workspaceId": "workspace-1",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248",
+        "contextClass": "owner_dialogue",
+        "moodEpoch": 4,
+        "moodSetDigest": "sha256:e746dd5cc30fc03a3f2de697f5e97633c702d1dfd0cddc37e24fbb8d4582e746",
+        "moodValidUntil": "2026-12-12T11:00:00Z"
+      },
+      "tokenCap": 1000,
+      "slotHint": "slot-1",
+      "resourceIds": [],
+      "localVersion": 2,
+      "payload": {
+        "text": "A",
+        "context": "Checked Work context",
+        "digest": "sha256:90c332b85970581dc270e04622aead0ce5c403d67532e1e245ce7ada0b06cdf8"
+      },
+      "manifest": {
+        "v": 1,
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "participant": {
+          "participantId": "participant-1",
+          "agentId": "agent-2",
+          "agentPolicyGeneration": 9,
+          "roleRevision": "role-3",
+          "executor": "codex",
+          "model": "model-1",
+          "effort": "low",
+          "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+        },
+        "protocolRevision": "rules-1",
+        "toolRevision": "tools-1",
+        "behaviorRevision": "behavior-1",
+        "profileRevision": "profile-1",
+        "roleInstructions": "Follow the role",
+        "character": "Speak directly",
+        "toolNames": [
+          "say"
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "v2 Start token cap changed",
+    "type": "StartRequest",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:96d2d95c9d167c99d2f75ac11be71e09389885a23c76b4a1bfc19fcb1ecb8bfe",
+      "grant": {
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "route": "l",
+        "firstCounter": 1,
+        "lastCounter": 4,
+        "proof": "fixture-core-route-attestation"
+      },
+      "turnId": "turn-1",
+      "itemId": "item-1",
+      "inputId": "input-a",
+      "workSeq": 1,
+      "stopEpoch": 0,
+      "pauseEpoch": 0,
+      "participant": {
+        "participantId": "participant-1",
+        "agentId": "agent-2",
+        "agentPolicyGeneration": 9,
+        "roleRevision": "role-3",
+        "executor": "codex",
+        "model": "model-1",
+        "effort": "low",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+      },
+      "context": {
+        "workId": "work-2",
+        "itemId": "item-1",
+        "participantId": "participant-1",
+        "principalId": "principal-7",
+        "workspaceId": "workspace-1",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248",
+        "contextClass": "owner_dialogue",
+        "moodEpoch": 4,
+        "moodSetDigest": "sha256:e746dd5cc30fc03a3f2de697f5e97633c702d1dfd0cddc37e24fbb8d4582e746",
+        "moodValidUntil": "2026-12-12T11:00:00Z"
+      },
+      "tokenCap": 1001,
+      "slotHint": "slot-1",
+      "resourceIds": [],
+      "localVersion": 2,
+      "payload": {
+        "text": "A",
+        "context": "Checked Work context",
+        "digest": "sha256:90c332b85970581dc270e04622aead0ce5c403d67532e1e245ce7ada0b06cdf8"
+      },
+      "manifest": {
+        "v": 1,
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "participant": {
+          "participantId": "participant-1",
+          "agentId": "agent-2",
+          "agentPolicyGeneration": 9,
+          "roleRevision": "role-3",
+          "executor": "codex",
+          "model": "model-1",
+          "effort": "low",
+          "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+        },
+        "protocolRevision": "rules-1",
+        "toolRevision": "tools-1",
+        "behaviorRevision": "behavior-1",
+        "profileRevision": "profile-1",
+        "roleInstructions": "Follow the role",
+        "character": "Speak directly",
+        "toolNames": [
+          "say"
+        ]
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "v2 steer reserved writer and B bytes",
+    "type": "SteerIntent",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:96d2d95c9d167c99d2f75ac11be71e09389885a23c76b4a1bfc19fcb1ecb8bfe",
+      "input": {
+        "inputId": "input-b",
+        "sourceKind": "linked_reply",
+        "sourceMessageId": "message-b",
+        "originalAuthor": "owner-1",
+        "ownerId": "owner-1",
+        "workSeq": 2,
+        "rightGeneration": 4,
+        "traceparent": "00-00000000000000000000000000000001-0000000000000001-01"
+      },
+      "nativeTurnId": "native-1",
+      "inputSetRevision": 1,
+      "writeGeneration": 1,
+      "context": {
+        "workId": "work-2",
+        "itemId": "item-1",
+        "participantId": "participant-1",
+        "principalId": "principal-7",
+        "workspaceId": "workspace-1",
+        "manifestDigest": "sha256:9944cf6afa02152557c96a4e9cbf6e7ac054c203e95c7c1bc807d3e7ca4ff59c",
+        "contextClass": "owner_dialogue",
+        "moodEpoch": 4,
+        "moodSetDigest": "sha256:e746dd5cc30fc03a3f2de697f5e97633c702d1dfd0cddc37e24fbb8d4582e746",
+        "moodValidUntil": "2026-12-12T11:00:00Z"
+      },
+      "localVersion": 2,
+      "payload": {
+        "text": "B",
+        "digest": "sha256:269d3111cfe124cadbec3ea33eba57f3e6f09110e48ab6474f8fb9d0174787ce"
+      },
+      "writer": {
+        "provider": "codex",
+        "processGeneration": 1,
+        "sessionId": "session-1",
+        "requestId": "request-b"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "v2 steer ACK exact native writer and B digest",
+    "type": "SteerReceipt",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "inputId": "input-b",
+      "nativeTurnId": "native-1",
+      "intentDigest": "sha256:ea5d3489a92d145a0e387a57b2939b1c23574209e9b7302f4a46ff934456fa76",
+      "revision": 2,
+      "outcome": "steered_in_turn",
+      "rawOrder": {
+        "provider": "codex",
+        "processGeneration": 1,
+        "sessionId": "session-1",
+        "requestId": "request-b",
+        "inputId": "input-b",
+        "nativeTurnId": "native-1",
+        "acceptedOrdinal": 3,
+        "acceptedFrame": "turn/steer",
+        "usedOrdinal": 4,
+        "usedFrame": "assistant",
+        "boundaryOrdinal": 5,
+        "boundaryFrame": "turn/completed",
+        "usedInputDigest": "sha256:269d3111cfe124cadbec3ea33eba57f3e6f09110e48ab6474f8fb9d0174787ce"
+      },
+      "localVersion": 2,
+      "inputDigest": "sha256:269d3111cfe124cadbec3ea33eba57f3e6f09110e48ab6474f8fb9d0174787ce"
+    },
+    "valid": true,
+    "against": "v2 steer reserved writer and B bytes",
+    "matches": true
+  },
+  {
+    "name": "v2 steer ACK with other processGeneration",
+    "type": "SteerReceipt",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "inputId": "input-b",
+      "nativeTurnId": "native-1",
+      "intentDigest": "sha256:ea5d3489a92d145a0e387a57b2939b1c23574209e9b7302f4a46ff934456fa76",
+      "revision": 2,
+      "outcome": "steered_in_turn",
+      "rawOrder": {
+        "provider": "codex",
+        "processGeneration": 2,
+        "sessionId": "session-1",
+        "requestId": "request-b",
+        "inputId": "input-b",
+        "nativeTurnId": "native-1",
+        "acceptedOrdinal": 3,
+        "acceptedFrame": "turn/steer",
+        "usedOrdinal": 4,
+        "usedFrame": "assistant",
+        "boundaryOrdinal": 5,
+        "boundaryFrame": "turn/completed",
+        "usedInputDigest": "sha256:269d3111cfe124cadbec3ea33eba57f3e6f09110e48ab6474f8fb9d0174787ce"
+      },
+      "localVersion": 2,
+      "inputDigest": "sha256:269d3111cfe124cadbec3ea33eba57f3e6f09110e48ab6474f8fb9d0174787ce"
+    },
+    "valid": true,
+    "against": "v2 steer reserved writer and B bytes",
+    "matches": false
+  },
+  {
+    "name": "v2 steer ACK with other sessionId",
+    "type": "SteerReceipt",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "inputId": "input-b",
+      "nativeTurnId": "native-1",
+      "intentDigest": "sha256:ea5d3489a92d145a0e387a57b2939b1c23574209e9b7302f4a46ff934456fa76",
+      "revision": 2,
+      "outcome": "steered_in_turn",
+      "rawOrder": {
+        "provider": "codex",
+        "processGeneration": 1,
+        "sessionId": "other",
+        "requestId": "request-b",
+        "inputId": "input-b",
+        "nativeTurnId": "native-1",
+        "acceptedOrdinal": 3,
+        "acceptedFrame": "turn/steer",
+        "usedOrdinal": 4,
+        "usedFrame": "assistant",
+        "boundaryOrdinal": 5,
+        "boundaryFrame": "turn/completed",
+        "usedInputDigest": "sha256:269d3111cfe124cadbec3ea33eba57f3e6f09110e48ab6474f8fb9d0174787ce"
+      },
+      "localVersion": 2,
+      "inputDigest": "sha256:269d3111cfe124cadbec3ea33eba57f3e6f09110e48ab6474f8fb9d0174787ce"
+    },
+    "valid": true,
+    "against": "v2 steer reserved writer and B bytes",
+    "matches": false
+  },
+  {
+    "name": "v2 steer ACK with other requestId",
+    "type": "SteerReceipt",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "inputId": "input-b",
+      "nativeTurnId": "native-1",
+      "intentDigest": "sha256:ea5d3489a92d145a0e387a57b2939b1c23574209e9b7302f4a46ff934456fa76",
+      "revision": 2,
+      "outcome": "steered_in_turn",
+      "rawOrder": {
+        "provider": "codex",
+        "processGeneration": 1,
+        "sessionId": "session-1",
+        "requestId": "other",
+        "inputId": "input-b",
+        "nativeTurnId": "native-1",
+        "acceptedOrdinal": 3,
+        "acceptedFrame": "turn/steer",
+        "usedOrdinal": 4,
+        "usedFrame": "assistant",
+        "boundaryOrdinal": 5,
+        "boundaryFrame": "turn/completed",
+        "usedInputDigest": "sha256:269d3111cfe124cadbec3ea33eba57f3e6f09110e48ab6474f8fb9d0174787ce"
+      },
+      "localVersion": 2,
+      "inputDigest": "sha256:269d3111cfe124cadbec3ea33eba57f3e6f09110e48ab6474f8fb9d0174787ce"
+    },
+    "valid": true,
+    "against": "v2 steer reserved writer and B bytes",
+    "matches": false
+  },
+  {
+    "name": "v2 steer ACK missing used payload digest",
+    "type": "SteerReceipt",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "inputId": "input-b",
+      "nativeTurnId": "native-1",
+      "intentDigest": "sha256:ea5d3489a92d145a0e387a57b2939b1c23574209e9b7302f4a46ff934456fa76",
+      "revision": 2,
+      "outcome": "steered_in_turn",
+      "rawOrder": {
+        "provider": "codex",
+        "processGeneration": 1,
+        "sessionId": "session-1",
+        "requestId": "request-b",
+        "inputId": "input-b",
+        "nativeTurnId": "native-1",
+        "acceptedOrdinal": 3,
+        "acceptedFrame": "turn/steer",
+        "usedOrdinal": 4,
+        "usedFrame": "assistant",
+        "boundaryOrdinal": 5,
+        "boundaryFrame": "turn/completed"
+      },
+      "localVersion": 2,
+      "inputDigest": "sha256:269d3111cfe124cadbec3ea33eba57f3e6f09110e48ab6474f8fb9d0174787ce"
+    },
+    "valid": false
+  },
+  {
+    "name": "v2 running already carries confirmed native turn",
+    "type": "LocalState",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:96d2d95c9d167c99d2f75ac11be71e09389885a23c76b4a1bfc19fcb1ecb8bfe",
+      "version": 3,
+      "stage": "running",
+      "startIntent": {
+        "inputId": "input-a",
+        "operationId": "writer-1",
+        "writerGeneration": 1,
+        "deadline": "2026-12-06T11:01:00Z",
+        "digest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2"
+      },
+      "localVersion": 2,
+      "nativeTurnId": "native-1"
+    },
+    "valid": true
+  },
+  {
+    "name": "v2 running without native turn",
+    "type": "LocalState",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:96d2d95c9d167c99d2f75ac11be71e09389885a23c76b4a1bfc19fcb1ecb8bfe",
+      "version": 3,
+      "stage": "running",
+      "startIntent": {
+        "inputId": "input-a",
+        "operationId": "writer-1",
+        "writerGeneration": 1,
+        "deadline": "2026-12-06T11:01:00Z",
+        "digest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2"
+      },
+      "localVersion": 2
+    },
+    "valid": false,
+    "schemaInvalid": true
+  },
+  {
+    "name": "v2 native turn cannot claim starting",
+    "type": "LocalState",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:96d2d95c9d167c99d2f75ac11be71e09389885a23c76b4a1bfc19fcb1ecb8bfe",
+      "version": 3,
+      "stage": "starting",
+      "startIntent": {
+        "inputId": "input-a",
+        "operationId": "writer-1",
+        "writerGeneration": 1,
+        "deadline": "2026-12-06T11:01:00Z",
+        "digest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2"
+      },
+      "localVersion": 2,
+      "nativeTurnId": "native-1"
+    },
+    "valid": false,
+    "schemaInvalid": true
+  },
+  {
+    "name": "missing explicit unknown usage flag",
+    "type": "LocalTerminalV1",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "nativeTurnId": "native-1",
+      "reportRevision": 1,
+      "endState": "no_final_action",
+      "observedUsage": {}
+    },
+    "valid": false,
+    "schemaInvalid": true
+  },
+  {
+    "name": "steer not_written cannot prove no spawn",
+    "type": "LocalTerminalV1",
+    "body": {
+      "v": 1,
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "reportRevision": 1,
+      "endState": "not_started",
+      "observedUsage": {
+        "known": false
+      },
+      "noSendProof": {
+        "kind": "not_written",
+        "brokerInstance": "broker-6",
+        "writerGeneration": 1,
+        "digest": "sha256:827a8c1759a0d9ff0ca3e11e6a7daeaff14e77de5da4dbc87b61bd30ddd099e1"
+      }
+    },
+    "valid": false,
+    "schemaInvalid": true
+  },
+  {
+    "name": "terminal state with another Work final",
+    "type": "LocalState",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2",
+      "version": 3,
+      "stage": "terminal",
+      "terminal": {
+        "v": 1,
+        "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+        "nativeTurnId": "native-1",
+        "reportRevision": 1,
+        "endState": "completed",
+        "finalActionKey": {
+          "workId": "other-work",
+          "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+          "nativeTurnId": "native-1",
+          "callId": "call-a"
+        },
+        "finalDigest": "sha256:eaa25c327f22b7b002b224771775c9fad7cc0d1dbc30acdd0dfb2b44c2f6755b",
+        "observedUsage": {
+          "known": false
+        }
+      }
+    },
+    "valid": false
+  },
+  {
+    "name": "running v2 native ID without version is invalid",
+    "type": "LocalState",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:96d2d95c9d167c99d2f75ac11be71e09389885a23c76b4a1bfc19fcb1ecb8bfe",
+      "version": 3,
+      "stage": "running",
+      "startIntent": {
+        "inputId": "input-a",
+        "operationId": "writer-1",
+        "writerGeneration": 1,
+        "deadline": "2026-12-06T11:01:00Z",
+        "digest": "sha256:56d0b1c1033828486e28767432fdc1e0865c2da16530d1bd5c42baa58ebe10a2"
+      },
+      "nativeTurnId": "native-1"
+    },
+    "valid": false,
+    "schemaInvalid": true
+  },
+  {
+    "name": "Start body without local version is invalid",
+    "type": "StartRequest",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "leaseId": "lease-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "requestDigest": "sha256:96d2d95c9d167c99d2f75ac11be71e09389885a23c76b4a1bfc19fcb1ecb8bfe",
+      "grant": {
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "route": "l",
+        "firstCounter": 1,
+        "lastCounter": 4,
+        "proof": "fixture-core-route-attestation"
+      },
+      "turnId": "turn-1",
+      "itemId": "item-1",
+      "inputId": "input-a",
+      "workSeq": 1,
+      "stopEpoch": 0,
+      "pauseEpoch": 0,
+      "participant": {
+        "participantId": "participant-1",
+        "agentId": "agent-2",
+        "agentPolicyGeneration": 9,
+        "roleRevision": "role-3",
+        "executor": "codex",
+        "model": "model-1",
+        "effort": "low",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+      },
+      "context": {
+        "workId": "work-2",
+        "itemId": "item-1",
+        "participantId": "participant-1",
+        "principalId": "principal-7",
+        "workspaceId": "workspace-1",
+        "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248",
+        "contextClass": "owner_dialogue",
+        "moodEpoch": 4,
+        "moodSetDigest": "sha256:e746dd5cc30fc03a3f2de697f5e97633c702d1dfd0cddc37e24fbb8d4582e746",
+        "moodValidUntil": "2026-12-12T11:00:00Z"
+      },
+      "tokenCap": 1000,
+      "slotHint": "slot-1",
+      "resourceIds": [],
+      "payload": {
+        "text": "A",
+        "context": "Checked Work context",
+        "digest": "sha256:90c332b85970581dc270e04622aead0ce5c403d67532e1e245ce7ada0b06cdf8"
+      },
+      "manifest": {
+        "v": 1,
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "participant": {
+          "participantId": "participant-1",
+          "agentId": "agent-2",
+          "agentPolicyGeneration": 9,
+          "roleRevision": "role-3",
+          "executor": "codex",
+          "model": "model-1",
+          "effort": "low",
+          "manifestDigest": "sha256:5737a69807cbf1c5dcdb1e9216182454fbe0d7977f3af0a340f1ca33f1a34248"
+        },
+        "protocolRevision": "rules-1",
+        "toolRevision": "tools-1",
+        "behaviorRevision": "behavior-1",
+        "profileRevision": "profile-1",
+        "roleInstructions": "Follow the role",
+        "character": "Speak directly",
+        "toolNames": [
+          "say"
+        ]
+      }
+    },
+    "valid": false,
+    "schemaInvalid": true
+  }
+]

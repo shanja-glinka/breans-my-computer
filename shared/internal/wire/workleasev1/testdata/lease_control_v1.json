@@ -1,0 +1,2140 @@
+[
+  {
+    "name": "sync issue",
+    "type": "SyncRequest",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "targets": [
+        {
+          "scope": {
+            "ownerId": "owner-1",
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "bindingEpoch": 3,
+            "routeEpoch": 8
+          },
+          "producerSlotId": "slot-1"
+        }
+      ],
+      "closed": []
+    },
+    "valid": true
+  },
+  {
+    "name": "issue exact reply",
+    "type": "SyncResponse",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "results": [
+        {
+          "target": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "producerSlotId": "slot-1"
+          },
+          "outcome": "issued",
+          "lease": {
+            "leaseId": "lease-1",
+            "producerSlotId": "slot-1",
+            "host": {
+              "hostId": "host-5",
+              "brokerInstance": "broker-6",
+              "principalId": "principal-7",
+              "workerGeneration": 4,
+              "credentialVersion": 5,
+              "hostPolicyGeneration": 6,
+              "providerScopeGeneration": 7
+            },
+            "grant": {
+              "scope": {
+                "ownerId": "owner-1",
+                "workId": "work-2",
+                "containerId": "container-3",
+                "conversationId": "conversation-4",
+                "bindingEpoch": 3,
+                "routeEpoch": 8
+              },
+              "route": "l",
+              "firstCounter": 1,
+              "lastCounter": 4,
+              "proof": "fixture-core-route-attestation"
+            },
+            "participants": [
+              {
+                "participantId": "participant-1",
+                "agentId": "agent-2",
+                "agentPolicyGeneration": 9,
+                "roleRevision": "role-3",
+                "executor": "codex",
+                "model": "model-1",
+                "effort": "low",
+                "manifestDigest": "sha256:9944cf6afa02152557c96a4e9cbf6e7ac054c203e95c7c1bc807d3e7ca4ff59c"
+              }
+            ],
+            "resourceIds": [],
+            "budget": {
+              "turns": 4,
+              "parallel": 2,
+              "tokens": 4000,
+              "tokensPerTurn": 1000
+            },
+            "issuedAt": "2026-12-06T11:00:00Z",
+            "expiresAt": "2026-12-06T11:30:00Z",
+            "proof": "fixture-core-lease-attestation"
+          },
+          "freshnessMs": 10000,
+          "freshnessProof": "fixture-window-1"
+        }
+      ],
+      "fences": [],
+      "closed": []
+    },
+    "valid": true,
+    "against": "sync issue",
+    "matches": true
+  },
+  {
+    "name": "sync refresh",
+    "type": "SyncRequest",
+    "body": {
+      "v": 1,
+      "operationId": "refresh-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "targets": [
+        {
+          "scope": {
+            "ownerId": "owner-1",
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "bindingEpoch": 3,
+            "routeEpoch": 8
+          },
+          "producerSlotId": "slot-1",
+          "leaseId": "lease-1"
+        }
+      ],
+      "closed": [
+        {
+          "v": 1,
+          "operationId": "disable-1",
+          "scope": {
+            "ownerId": "owner-1",
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "bindingEpoch": 3,
+            "routeEpoch": 8
+          },
+          "host": {
+            "hostId": "host-5",
+            "brokerInstance": "broker-6",
+            "principalId": "principal-7",
+            "workerGeneration": 4,
+            "credentialVersion": 5,
+            "hostPolicyGeneration": 6,
+            "providerScopeGeneration": 7
+          },
+          "policy": "agent",
+          "policySubjectId": "agent-2",
+          "oldGeneration": 9,
+          "newGeneration": 10,
+          "closeMode": "new_input_closed",
+          "digest": "sha256:c17c4e86081d6152d61065c112fac1f177243b47a7a4475d3e14888b4d7c1289",
+          "closedWriters": [
+            "stdin-1"
+          ],
+          "attempts": [
+            "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1"
+          ]
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "name": "refresh same lease",
+    "type": "SyncResponse",
+    "body": {
+      "v": 1,
+      "operationId": "refresh-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "results": [
+        {
+          "target": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "producerSlotId": "slot-1",
+            "leaseId": "lease-1"
+          },
+          "outcome": "refreshed",
+          "lease": {
+            "leaseId": "lease-1",
+            "producerSlotId": "slot-1",
+            "host": {
+              "hostId": "host-5",
+              "brokerInstance": "broker-6",
+              "principalId": "principal-7",
+              "workerGeneration": 4,
+              "credentialVersion": 5,
+              "hostPolicyGeneration": 6,
+              "providerScopeGeneration": 7
+            },
+            "grant": {
+              "scope": {
+                "ownerId": "owner-1",
+                "workId": "work-2",
+                "containerId": "container-3",
+                "conversationId": "conversation-4",
+                "bindingEpoch": 3,
+                "routeEpoch": 8
+              },
+              "route": "l",
+              "firstCounter": 1,
+              "lastCounter": 4,
+              "proof": "fixture-core-route-attestation"
+            },
+            "participants": [
+              {
+                "participantId": "participant-1",
+                "agentId": "agent-2",
+                "agentPolicyGeneration": 9,
+                "roleRevision": "role-3",
+                "executor": "codex",
+                "model": "model-1",
+                "effort": "low",
+                "manifestDigest": "sha256:9944cf6afa02152557c96a4e9cbf6e7ac054c203e95c7c1bc807d3e7ca4ff59c"
+              }
+            ],
+            "resourceIds": [],
+            "budget": {
+              "turns": 4,
+              "parallel": 2,
+              "tokens": 4000,
+              "tokensPerTurn": 1000
+            },
+            "issuedAt": "2026-12-06T11:00:00Z",
+            "expiresAt": "2026-12-06T11:30:00Z",
+            "proof": "fixture-core-lease-attestation"
+          },
+          "freshnessMs": 8000,
+          "freshnessProof": "fixture-window-2"
+        }
+      ],
+      "fences": [],
+      "closed": [
+        {
+          "operationId": "disable-1",
+          "host": {
+            "hostId": "host-5",
+            "brokerInstance": "broker-6",
+            "principalId": "principal-7",
+            "workerGeneration": 4,
+            "credentialVersion": 5,
+            "hostPolicyGeneration": 6,
+            "providerScopeGeneration": 7
+          },
+          "digest": "sha256:0f3fff41a990ace75a4385a84caca118e5cea2945deee2606ab530f160b29fd8"
+        }
+      ]
+    },
+    "valid": true,
+    "against": "sync refresh",
+    "matches": false
+  },
+  {
+    "name": "stale_host",
+    "type": "SyncResponse",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "results": [
+        {
+          "target": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "producerSlotId": "slot-1"
+          },
+          "outcome": "stale_host"
+        }
+      ],
+      "fences": [],
+      "closed": []
+    },
+    "valid": true,
+    "against": "sync issue",
+    "matches": true
+  },
+  {
+    "name": "stale_credential",
+    "type": "SyncResponse",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "results": [
+        {
+          "target": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "producerSlotId": "slot-1"
+          },
+          "outcome": "stale_credential"
+        }
+      ],
+      "fences": [],
+      "closed": []
+    },
+    "valid": true,
+    "against": "sync issue",
+    "matches": true
+  },
+  {
+    "name": "stale_agent",
+    "type": "SyncResponse",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "results": [
+        {
+          "target": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "producerSlotId": "slot-1"
+          },
+          "outcome": "stale_agent"
+        }
+      ],
+      "fences": [],
+      "closed": []
+    },
+    "valid": true,
+    "against": "sync issue",
+    "matches": true
+  },
+  {
+    "name": "closing",
+    "type": "SyncResponse",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "results": [
+        {
+          "target": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "producerSlotId": "slot-1"
+          },
+          "outcome": "closing"
+        }
+      ],
+      "fences": [],
+      "closed": []
+    },
+    "valid": true,
+    "against": "sync issue",
+    "matches": true
+  },
+  {
+    "name": "closing cannot refresh",
+    "type": "SyncResponse",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "results": [
+        {
+          "target": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "producerSlotId": "slot-1"
+          },
+          "outcome": "closing",
+          "lease": {
+            "leaseId": "lease-1",
+            "producerSlotId": "slot-1",
+            "host": {
+              "hostId": "host-5",
+              "brokerInstance": "broker-6",
+              "principalId": "principal-7",
+              "workerGeneration": 4,
+              "credentialVersion": 5,
+              "hostPolicyGeneration": 6,
+              "providerScopeGeneration": 7
+            },
+            "grant": {
+              "scope": {
+                "ownerId": "owner-1",
+                "workId": "work-2",
+                "containerId": "container-3",
+                "conversationId": "conversation-4",
+                "bindingEpoch": 3,
+                "routeEpoch": 8
+              },
+              "route": "l",
+              "firstCounter": 1,
+              "lastCounter": 4,
+              "proof": "fixture-core-route-attestation"
+            },
+            "participants": [
+              {
+                "participantId": "participant-1",
+                "agentId": "agent-2",
+                "agentPolicyGeneration": 9,
+                "roleRevision": "role-3",
+                "executor": "codex",
+                "model": "model-1",
+                "effort": "low",
+                "manifestDigest": "sha256:9944cf6afa02152557c96a4e9cbf6e7ac054c203e95c7c1bc807d3e7ca4ff59c"
+              }
+            ],
+            "resourceIds": [],
+            "budget": {
+              "turns": 4,
+              "parallel": 2,
+              "tokens": 4000,
+              "tokensPerTurn": 1000
+            },
+            "issuedAt": "2026-12-06T11:00:00Z",
+            "expiresAt": "2026-12-06T11:30:00Z",
+            "proof": "fixture-core-lease-attestation"
+          },
+          "freshnessMs": 10000,
+          "freshnessProof": "fixture-window-1"
+        }
+      ],
+      "fences": [],
+      "closed": []
+    },
+    "valid": false
+  },
+  {
+    "name": "freshness above bound",
+    "type": "SyncResponse",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "results": [
+        {
+          "target": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "producerSlotId": "slot-1"
+          },
+          "outcome": "issued",
+          "lease": {
+            "leaseId": "lease-1",
+            "producerSlotId": "slot-1",
+            "host": {
+              "hostId": "host-5",
+              "brokerInstance": "broker-6",
+              "principalId": "principal-7",
+              "workerGeneration": 4,
+              "credentialVersion": 5,
+              "hostPolicyGeneration": 6,
+              "providerScopeGeneration": 7
+            },
+            "grant": {
+              "scope": {
+                "ownerId": "owner-1",
+                "workId": "work-2",
+                "containerId": "container-3",
+                "conversationId": "conversation-4",
+                "bindingEpoch": 3,
+                "routeEpoch": 8
+              },
+              "route": "l",
+              "firstCounter": 1,
+              "lastCounter": 4,
+              "proof": "fixture-core-route-attestation"
+            },
+            "participants": [
+              {
+                "participantId": "participant-1",
+                "agentId": "agent-2",
+                "agentPolicyGeneration": 9,
+                "roleRevision": "role-3",
+                "executor": "codex",
+                "model": "model-1",
+                "effort": "low",
+                "manifestDigest": "sha256:9944cf6afa02152557c96a4e9cbf6e7ac054c203e95c7c1bc807d3e7ca4ff59c"
+              }
+            ],
+            "resourceIds": [],
+            "budget": {
+              "turns": 4,
+              "parallel": 2,
+              "tokens": 4000,
+              "tokensPerTurn": 1000
+            },
+            "issuedAt": "2026-12-06T11:00:00Z",
+            "expiresAt": "2026-12-06T11:30:00Z",
+            "proof": "fixture-core-lease-attestation"
+          },
+          "freshnessMs": 10001,
+          "freshnessProof": "fixture-window-1"
+        }
+      ],
+      "fences": [],
+      "closed": []
+    },
+    "valid": false
+  },
+  {
+    "name": "turns above bound",
+    "type": "SyncResponse",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "results": [
+        {
+          "target": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "producerSlotId": "slot-1"
+          },
+          "outcome": "issued",
+          "lease": {
+            "leaseId": "lease-1",
+            "producerSlotId": "slot-1",
+            "host": {
+              "hostId": "host-5",
+              "brokerInstance": "broker-6",
+              "principalId": "principal-7",
+              "workerGeneration": 4,
+              "credentialVersion": 5,
+              "hostPolicyGeneration": 6,
+              "providerScopeGeneration": 7
+            },
+            "grant": {
+              "scope": {
+                "ownerId": "owner-1",
+                "workId": "work-2",
+                "containerId": "container-3",
+                "conversationId": "conversation-4",
+                "bindingEpoch": 3,
+                "routeEpoch": 8
+              },
+              "route": "l",
+              "firstCounter": 1,
+              "lastCounter": 4,
+              "proof": "fixture-core-route-attestation"
+            },
+            "participants": [
+              {
+                "participantId": "participant-1",
+                "agentId": "agent-2",
+                "agentPolicyGeneration": 9,
+                "roleRevision": "role-3",
+                "executor": "codex",
+                "model": "model-1",
+                "effort": "low",
+                "manifestDigest": "sha256:9944cf6afa02152557c96a4e9cbf6e7ac054c203e95c7c1bc807d3e7ca4ff59c"
+              }
+            ],
+            "resourceIds": [],
+            "budget": {
+              "turns": 5,
+              "parallel": 2,
+              "tokens": 4000,
+              "tokensPerTurn": 1000
+            },
+            "issuedAt": "2026-12-06T11:00:00Z",
+            "expiresAt": "2026-12-06T11:30:00Z",
+            "proof": "fixture-core-lease-attestation"
+          },
+          "freshnessMs": 10000,
+          "freshnessProof": "fixture-window-1"
+        }
+      ],
+      "fences": [],
+      "closed": []
+    },
+    "valid": false
+  },
+  {
+    "name": "disable while preview reply delayed",
+    "type": "Close",
+    "body": {
+      "v": 1,
+      "operationId": "disable-1",
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "policy": "agent",
+      "policySubjectId": "agent-2",
+      "oldGeneration": 9,
+      "newGeneration": 10,
+      "closeMode": "new_input_closed"
+    },
+    "valid": true
+  },
+  {
+    "name": "new_input_closed",
+    "type": "ClosedAck",
+    "body": {
+      "v": 1,
+      "operationId": "disable-1",
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "policy": "agent",
+      "policySubjectId": "agent-2",
+      "oldGeneration": 9,
+      "newGeneration": 10,
+      "closeMode": "new_input_closed",
+      "digest": "sha256:c17c4e86081d6152d61065c112fac1f177243b47a7a4475d3e14888b4d7c1289",
+      "closedWriters": [
+        "stdin-1"
+      ],
+      "attempts": [
+        "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1"
+      ]
+    },
+    "valid": true,
+    "against": "disable while preview reply delayed",
+    "matches": true
+  },
+  {
+    "name": "exact replay",
+    "type": "ClosedAck",
+    "body": {
+      "v": 1,
+      "operationId": "disable-1",
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "policy": "agent",
+      "policySubjectId": "agent-2",
+      "oldGeneration": 9,
+      "newGeneration": 10,
+      "closeMode": "new_input_closed",
+      "digest": "sha256:c17c4e86081d6152d61065c112fac1f177243b47a7a4475d3e14888b4d7c1289",
+      "closedWriters": [
+        "stdin-1"
+      ],
+      "attempts": [
+        "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1"
+      ]
+    },
+    "valid": true,
+    "against": "disable while preview reply delayed",
+    "matches": true
+  },
+  {
+    "name": "omitted writer inventory",
+    "type": "ClosedAck",
+    "body": {
+      "v": 1,
+      "operationId": "disable-1",
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "policy": "agent",
+      "policySubjectId": "agent-2",
+      "oldGeneration": 9,
+      "newGeneration": 10,
+      "closeMode": "new_input_closed",
+      "digest": "sha256:c17c4e86081d6152d61065c112fac1f177243b47a7a4475d3e14888b4d7c1289",
+      "attempts": [
+        "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1"
+      ]
+    },
+    "valid": false
+  },
+  {
+    "name": "foreign operation",
+    "type": "ClosedAck",
+    "body": {
+      "v": 1,
+      "operationId": "foreign",
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "policy": "agent",
+      "policySubjectId": "agent-2",
+      "oldGeneration": 9,
+      "newGeneration": 10,
+      "closeMode": "new_input_closed",
+      "digest": "sha256:c17c4e86081d6152d61065c112fac1f177243b47a7a4475d3e14888b4d7c1289",
+      "closedWriters": [
+        "stdin-1"
+      ],
+      "attempts": [
+        "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1"
+      ]
+    },
+    "valid": false
+  },
+  {
+    "name": "rotate",
+    "type": "Close",
+    "body": {
+      "v": 1,
+      "operationId": "rotate-1",
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "policy": "credential",
+      "oldGeneration": 5,
+      "newGeneration": 6,
+      "closeMode": "process_closed"
+    },
+    "valid": true
+  },
+  {
+    "name": "process_closed",
+    "type": "ClosedAck",
+    "body": {
+      "v": 1,
+      "operationId": "rotate-1",
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "policy": "credential",
+      "oldGeneration": 5,
+      "newGeneration": 6,
+      "closeMode": "process_closed",
+      "digest": "sha256:440d4dc8a795f83c16269f52f62a4879b65da5c2b186e8f8e0d96822ab78096d",
+      "closedWriters": [
+        "stdin-1",
+        "process-group-2"
+      ],
+      "attempts": [
+        "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1"
+      ]
+    },
+    "valid": true,
+    "against": "rotate",
+    "matches": true
+  },
+  {
+    "name": "weaker input-close ACK",
+    "type": "ClosedAck",
+    "body": {
+      "v": 1,
+      "operationId": "disable-1",
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "policy": "agent",
+      "policySubjectId": "agent-2",
+      "oldGeneration": 9,
+      "newGeneration": 10,
+      "closeMode": "new_input_closed",
+      "digest": "sha256:c17c4e86081d6152d61065c112fac1f177243b47a7a4475d3e14888b4d7c1289",
+      "closedWriters": [
+        "stdin-1"
+      ],
+      "attempts": [
+        "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1"
+      ]
+    },
+    "valid": true,
+    "against": "rotate",
+    "matches": false
+  },
+  {
+    "name": "settle two attempts",
+    "type": "SettleRequest",
+    "body": {
+      "v": 1,
+      "operationId": "settle-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "reports": [
+        {
+          "leaseId": "lease-1",
+          "debit": 1,
+          "terminal": {
+            "v": 1,
+            "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+            "nativeTurnId": "native-1",
+            "reportRevision": 1,
+            "endState": "no_final_action",
+            "observedUsage": {
+              "known": false
+            }
+          },
+          "digest": "sha256:edfd688a425d1c9934a4fd6d773181bedf55cddf05b84f1a609f7a142070bfe7"
+        },
+        {
+          "leaseId": "lease-1",
+          "debit": 2,
+          "terminal": {
+            "v": 1,
+            "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:2",
+            "nativeTurnId": "native-1",
+            "reportRevision": 1,
+            "endState": "no_final_action",
+            "observedUsage": {
+              "known": false
+            }
+          },
+          "digest": "sha256:366abc54a0967759221ef8b88c08fd8214a075d9a786834d708dcb4d8903900f"
+        }
+      ],
+      "closes": [
+        {
+          "leaseId": "lease-1",
+          "scope": {
+            "ownerId": "owner-1",
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "bindingEpoch": 3,
+            "routeEpoch": 8
+          },
+          "producer": {
+            "v": 1,
+            "operationId": "rotate-1",
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "host": {
+              "hostId": "host-5",
+              "brokerInstance": "broker-6",
+              "principalId": "principal-7",
+              "workerGeneration": 4,
+              "credentialVersion": 5,
+              "hostPolicyGeneration": 6,
+              "providerScopeGeneration": 7
+            },
+            "policy": "credential",
+            "oldGeneration": 5,
+            "newGeneration": 6,
+            "closeMode": "process_closed",
+            "digest": "sha256:440d4dc8a795f83c16269f52f62a4879b65da5c2b186e8f8e0d96822ab78096d",
+            "closedWriters": [
+              "stdin-1",
+              "process-group-2"
+            ],
+            "attempts": [
+              "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1"
+            ],
+            "producerSlotId": "slot-1",
+            "leaseId": "lease-1",
+            "producerDigest": "sha256:9ad2d8baefbdc8b9ac3a2449ccdeafd3014075ae44cbfa26643198c4d92c936c"
+          },
+          "maxDebits": 2,
+          "entries": [
+            {
+              "leaseId": "lease-1",
+              "debit": 1,
+              "terminal": {
+                "v": 1,
+                "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+                "nativeTurnId": "native-1",
+                "reportRevision": 1,
+                "endState": "no_final_action",
+                "observedUsage": {
+                  "known": false
+                }
+              },
+              "digest": "sha256:edfd688a425d1c9934a4fd6d773181bedf55cddf05b84f1a609f7a142070bfe7"
+            },
+            {
+              "leaseId": "lease-1",
+              "debit": 2,
+              "terminal": {
+                "v": 1,
+                "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:2",
+                "nativeTurnId": "native-1",
+                "reportRevision": 1,
+                "endState": "no_final_action",
+                "observedUsage": {
+                  "known": false
+                }
+              },
+              "digest": "sha256:366abc54a0967759221ef8b88c08fd8214a075d9a786834d708dcb4d8903900f"
+            }
+          ],
+          "digest": "sha256:ca47110258abd0e0579b7f4624de6b23f8658328c9507e983ced5b289050f208"
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "name": "partial settle only exact report",
+    "type": "SettleResponse",
+    "body": {
+      "v": 1,
+      "operationId": "settle-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "reports": [
+        {
+          "leaseId": "lease-1",
+          "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+          "reportRevision": 1,
+          "digest": "sha256:edfd688a425d1c9934a4fd6d773181bedf55cddf05b84f1a609f7a142070bfe7"
+        }
+      ],
+      "closes": []
+    },
+    "valid": true,
+    "against": "settle two attempts",
+    "matches": true
+  },
+  {
+    "name": "other report revision",
+    "type": "SettleResponse",
+    "body": {
+      "v": 1,
+      "operationId": "settle-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "reports": [
+        {
+          "leaseId": "lease-1",
+          "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+          "reportRevision": 2,
+          "digest": "sha256:edfd688a425d1c9934a4fd6d773181bedf55cddf05b84f1a609f7a142070bfe7"
+        }
+      ],
+      "closes": []
+    },
+    "valid": true,
+    "against": "settle two attempts",
+    "matches": false
+  },
+  {
+    "name": "omitted ACK inventory",
+    "type": "SettleResponse",
+    "body": {
+      "v": 1,
+      "operationId": "settle-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "closes": []
+    },
+    "valid": false
+  },
+  {
+    "name": "incomplete close ledger",
+    "type": "SettleRequest",
+    "body": {
+      "v": 1,
+      "operationId": "settle-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "reports": [
+        {
+          "leaseId": "lease-1",
+          "debit": 1,
+          "terminal": {
+            "v": 1,
+            "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+            "nativeTurnId": "native-1",
+            "reportRevision": 1,
+            "endState": "no_final_action",
+            "observedUsage": {
+              "known": false
+            }
+          },
+          "digest": "sha256:edfd688a425d1c9934a4fd6d773181bedf55cddf05b84f1a609f7a142070bfe7"
+        },
+        {
+          "leaseId": "lease-1",
+          "debit": 2,
+          "terminal": {
+            "v": 1,
+            "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:2",
+            "nativeTurnId": "native-1",
+            "reportRevision": 1,
+            "endState": "no_final_action",
+            "observedUsage": {
+              "known": false
+            }
+          },
+          "digest": "sha256:366abc54a0967759221ef8b88c08fd8214a075d9a786834d708dcb4d8903900f"
+        }
+      ],
+      "closes": [
+        {
+          "leaseId": "lease-1",
+          "scope": {
+            "ownerId": "owner-1",
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "bindingEpoch": 3,
+            "routeEpoch": 8
+          },
+          "producer": {
+            "v": 1,
+            "operationId": "rotate-1",
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "host": {
+              "hostId": "host-5",
+              "brokerInstance": "broker-6",
+              "principalId": "principal-7",
+              "workerGeneration": 4,
+              "credentialVersion": 5,
+              "hostPolicyGeneration": 6,
+              "providerScopeGeneration": 7
+            },
+            "policy": "credential",
+            "oldGeneration": 5,
+            "newGeneration": 6,
+            "closeMode": "process_closed",
+            "digest": "sha256:440d4dc8a795f83c16269f52f62a4879b65da5c2b186e8f8e0d96822ab78096d",
+            "closedWriters": [
+              "stdin-1",
+              "process-group-2"
+            ],
+            "attempts": [
+              "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1"
+            ],
+            "producerSlotId": "slot-1",
+            "leaseId": "lease-1",
+            "producerDigest": "sha256:9ad2d8baefbdc8b9ac3a2449ccdeafd3014075ae44cbfa26643198c4d92c936c"
+          },
+          "maxDebits": 2,
+          "entries": [
+            {
+              "leaseId": "lease-1",
+              "debit": 1,
+              "terminal": {
+                "v": 1,
+                "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+                "nativeTurnId": "native-1",
+                "reportRevision": 1,
+                "endState": "no_final_action",
+                "observedUsage": {
+                  "known": false
+                }
+              },
+              "digest": "sha256:edfd688a425d1c9934a4fd6d773181bedf55cddf05b84f1a609f7a142070bfe7"
+            }
+          ],
+          "digest": "sha256:ca47110258abd0e0579b7f4624de6b23f8658328c9507e983ced5b289050f208"
+        }
+      ]
+    },
+    "valid": false
+  },
+  {
+    "name": "old version on new route",
+    "type": "SyncRequest",
+    "body": {
+      "v": 0,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "targets": [
+        {
+          "scope": {
+            "ownerId": "owner-1",
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "bindingEpoch": 3,
+            "routeEpoch": 8
+          },
+          "producerSlotId": "slot-1"
+        }
+      ],
+      "closed": []
+    },
+    "valid": false
+  },
+  {
+    "name": "unknown field",
+    "type": "SyncRequest",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "targets": [
+        {
+          "scope": {
+            "ownerId": "owner-1",
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "bindingEpoch": 3,
+            "routeEpoch": 8
+          },
+          "producerSlotId": "slot-1"
+        }
+      ],
+      "closed": [],
+      "granted": true
+    },
+    "valid": false
+  },
+  {
+    "name": "Bridge grant presented in sync",
+    "type": "SyncRequest",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "targets": [
+        {
+          "scope": {
+            "ownerId": "owner-1",
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "bindingEpoch": 3,
+            "routeEpoch": 8
+          },
+          "producerSlotId": "slot-1",
+          "routeVersion": 2,
+          "routeGrant": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "route": "b",
+            "firstCounter": 1,
+            "lastCounter": 4,
+            "proof": "fixture-core-route-attestation"
+          },
+          "provider": "codex"
+        }
+      ],
+      "closed": []
+    },
+    "valid": true
+  },
+  {
+    "name": "Bridge grant confirmed without local reserve",
+    "type": "SyncResponse",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "results": [
+        {
+          "target": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "producerSlotId": "slot-1",
+            "routeVersion": 2,
+            "routeGrant": {
+              "scope": {
+                "ownerId": "owner-1",
+                "workId": "work-2",
+                "containerId": "container-3",
+                "conversationId": "conversation-4",
+                "bindingEpoch": 3,
+                "routeEpoch": 8
+              },
+              "route": "b",
+              "firstCounter": 1,
+              "lastCounter": 4,
+              "proof": "fixture-core-route-attestation"
+            },
+            "provider": "codex"
+          },
+          "outcome": "bridge_granted"
+        }
+      ],
+      "fences": [],
+      "closed": []
+    },
+    "valid": true,
+    "against": "Bridge grant presented in sync",
+    "matches": true
+  },
+  {
+    "name": "sync refuses other grant epoch",
+    "type": "SyncRequest",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "targets": [
+        {
+          "scope": {
+            "ownerId": "owner-1",
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "bindingEpoch": 3,
+            "routeEpoch": 8
+          },
+          "producerSlotId": "slot-1",
+          "routeVersion": 2,
+          "routeGrant": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 9
+            },
+            "route": "b",
+            "firstCounter": 1,
+            "lastCounter": 4,
+            "proof": "fixture-core-route-attestation"
+          },
+          "provider": "codex"
+        }
+      ],
+      "closed": []
+    },
+    "valid": false
+  },
+  {
+    "name": "Orchestrator slot revoke",
+    "type": "ProducerSlotClose",
+    "body": {
+      "v": 1,
+      "slotCloseVersion": 2,
+      "fence": {
+        "v": 1,
+        "operationId": "rotate-1",
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "host": {
+          "hostId": "host-5",
+          "brokerInstance": "broker-6",
+          "principalId": "principal-7",
+          "workerGeneration": 4,
+          "credentialVersion": 5,
+          "hostPolicyGeneration": 6,
+          "providerScopeGeneration": 7
+        },
+        "policy": "credential",
+        "oldGeneration": 5,
+        "newGeneration": 6,
+        "closeMode": "process_closed"
+      },
+      "producerSlotId": "slot-1",
+      "provider": "codex",
+      "disposition": "revoked",
+      "proofDigest": "sha256:19d2a3bfe5f5d2d0541044993985705054385a4eba2283bd305e7480e9a46599"
+    },
+    "valid": true
+  },
+  {
+    "name": "Orchestrator not handed out",
+    "type": "ProducerSlotClose",
+    "body": {
+      "v": 1,
+      "slotCloseVersion": 2,
+      "fence": {
+        "v": 1,
+        "operationId": "rotate-1",
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "host": {
+          "hostId": "host-5",
+          "brokerInstance": "broker-6",
+          "principalId": "principal-7",
+          "workerGeneration": 4,
+          "credentialVersion": 5,
+          "hostPolicyGeneration": 6,
+          "providerScopeGeneration": 7
+        },
+        "policy": "credential",
+        "oldGeneration": 5,
+        "newGeneration": 6,
+        "closeMode": "process_closed"
+      },
+      "producerSlotId": "slot-1",
+      "provider": "codex",
+      "disposition": "never_handed_out",
+      "proofDigest": "sha256:d06da86c99e3d7fafdb21778de885d9dcb4d27b47a961328dc5f8ab0eed3e23b"
+    },
+    "valid": true
+  },
+  {
+    "name": "stale credential proof generation",
+    "type": "ProducerSlotClose",
+    "body": {
+      "v": 1,
+      "slotCloseVersion": 2,
+      "fence": {
+        "v": 1,
+        "operationId": "rotate-1",
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "host": {
+          "hostId": "host-5",
+          "brokerInstance": "broker-6",
+          "principalId": "principal-7",
+          "workerGeneration": 4,
+          "credentialVersion": 5,
+          "hostPolicyGeneration": 6,
+          "providerScopeGeneration": 7
+        },
+        "policy": "credential",
+        "oldGeneration": 4,
+        "newGeneration": 6,
+        "closeMode": "process_closed"
+      },
+      "producerSlotId": "slot-1",
+      "provider": "codex",
+      "disposition": "never_handed_out",
+      "proofDigest": "sha256:3cf4eac3d7b8c8d4f9c04ad8b477c46977d9bc33530c23898a17e3c65a9adc4e"
+    },
+    "valid": false
+  },
+  {
+    "name": "Core releases unseen lease once",
+    "type": "ProducerSlotCloseAck",
+    "body": {
+      "v": 1,
+      "proof": {
+        "v": 1,
+        "slotCloseVersion": 2,
+        "fence": {
+          "v": 1,
+          "operationId": "rotate-1",
+          "scope": {
+            "ownerId": "owner-1",
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "bindingEpoch": 3,
+            "routeEpoch": 8
+          },
+          "host": {
+            "hostId": "host-5",
+            "brokerInstance": "broker-6",
+            "principalId": "principal-7",
+            "workerGeneration": 4,
+            "credentialVersion": 5,
+            "hostPolicyGeneration": 6,
+            "providerScopeGeneration": 7
+          },
+          "policy": "credential",
+          "oldGeneration": 5,
+          "newGeneration": 6,
+          "closeMode": "process_closed"
+        },
+        "producerSlotId": "slot-1",
+        "provider": "codex",
+        "disposition": "never_handed_out",
+        "proofDigest": "sha256:d06da86c99e3d7fafdb21778de885d9dcb4d27b47a961328dc5f8ab0eed3e23b"
+      },
+      "releasedLeaseId": "held-lease"
+    },
+    "valid": true,
+    "against": "Orchestrator not handed out",
+    "matches": true
+  },
+  {
+    "name": "same slot proof has exact replay",
+    "type": "ProducerSlotCloseAck",
+    "body": {
+      "v": 1,
+      "proof": {
+        "v": 1,
+        "slotCloseVersion": 2,
+        "fence": {
+          "v": 1,
+          "operationId": "rotate-1",
+          "scope": {
+            "ownerId": "owner-1",
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "bindingEpoch": 3,
+            "routeEpoch": 8
+          },
+          "host": {
+            "hostId": "host-5",
+            "brokerInstance": "broker-6",
+            "principalId": "principal-7",
+            "workerGeneration": 4,
+            "credentialVersion": 5,
+            "hostPolicyGeneration": 6,
+            "providerScopeGeneration": 7
+          },
+          "policy": "credential",
+          "oldGeneration": 5,
+          "newGeneration": 6,
+          "closeMode": "process_closed"
+        },
+        "producerSlotId": "slot-1",
+        "provider": "codex",
+        "disposition": "never_handed_out",
+        "proofDigest": "sha256:d06da86c99e3d7fafdb21778de885d9dcb4d27b47a961328dc5f8ab0eed3e23b"
+      },
+      "releasedLeaseId": "held-lease"
+    },
+    "valid": true,
+    "against": "Orchestrator not handed out",
+    "matches": true
+  },
+  {
+    "name": "plain revoke cannot release",
+    "type": "ProducerSlotCloseAck",
+    "body": {
+      "v": 1,
+      "proof": {
+        "v": 1,
+        "slotCloseVersion": 2,
+        "fence": {
+          "v": 1,
+          "operationId": "rotate-1",
+          "scope": {
+            "ownerId": "owner-1",
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "bindingEpoch": 3,
+            "routeEpoch": 8
+          },
+          "host": {
+            "hostId": "host-5",
+            "brokerInstance": "broker-6",
+            "principalId": "principal-7",
+            "workerGeneration": 4,
+            "credentialVersion": 5,
+            "hostPolicyGeneration": 6,
+            "providerScopeGeneration": 7
+          },
+          "policy": "credential",
+          "oldGeneration": 5,
+          "newGeneration": 6,
+          "closeMode": "process_closed"
+        },
+        "producerSlotId": "slot-1",
+        "provider": "codex",
+        "disposition": "revoked",
+        "proofDigest": "sha256:19d2a3bfe5f5d2d0541044993985705054385a4eba2283bd305e7480e9a46599"
+      },
+      "releasedLeaseId": "held-lease"
+    },
+    "valid": false
+  },
+  {
+    "name": "slot-only settle from Orchestrator",
+    "type": "SettleRequest",
+    "body": {
+      "v": 1,
+      "operationId": "settle-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "reports": [],
+      "closes": [],
+      "slotCloses": [
+        {
+          "v": 1,
+          "slotCloseVersion": 2,
+          "fence": {
+            "v": 1,
+            "operationId": "rotate-1",
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "host": {
+              "hostId": "host-5",
+              "brokerInstance": "broker-6",
+              "principalId": "principal-7",
+              "workerGeneration": 4,
+              "credentialVersion": 5,
+              "hostPolicyGeneration": 6,
+              "providerScopeGeneration": 7
+            },
+            "policy": "credential",
+            "oldGeneration": 5,
+            "newGeneration": 6,
+            "closeMode": "process_closed"
+          },
+          "producerSlotId": "slot-1",
+          "provider": "codex",
+          "disposition": "never_handed_out",
+          "proofDigest": "sha256:d06da86c99e3d7fafdb21778de885d9dcb4d27b47a961328dc5f8ab0eed3e23b"
+        }
+      ]
+    },
+    "valid": true,
+    "hostForbidden": true
+  },
+  {
+    "name": "exact Core slot ACK",
+    "type": "SettleResponse",
+    "body": {
+      "v": 1,
+      "operationId": "settle-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "reports": [],
+      "closes": [],
+      "slotAcks": [
+        {
+          "v": 1,
+          "proof": {
+            "v": 1,
+            "slotCloseVersion": 2,
+            "fence": {
+              "v": 1,
+              "operationId": "rotate-1",
+              "scope": {
+                "ownerId": "owner-1",
+                "workId": "work-2",
+                "containerId": "container-3",
+                "conversationId": "conversation-4",
+                "bindingEpoch": 3,
+                "routeEpoch": 8
+              },
+              "host": {
+                "hostId": "host-5",
+                "brokerInstance": "broker-6",
+                "principalId": "principal-7",
+                "workerGeneration": 4,
+                "credentialVersion": 5,
+                "hostPolicyGeneration": 6,
+                "providerScopeGeneration": 7
+              },
+              "policy": "credential",
+              "oldGeneration": 5,
+              "newGeneration": 6,
+              "closeMode": "process_closed"
+            },
+            "producerSlotId": "slot-1",
+            "provider": "codex",
+            "disposition": "never_handed_out",
+            "proofDigest": "sha256:d06da86c99e3d7fafdb21778de885d9dcb4d27b47a961328dc5f8ab0eed3e23b"
+          },
+          "releasedLeaseId": "held-lease"
+        }
+      ]
+    },
+    "valid": true,
+    "against": "slot-only settle from Orchestrator",
+    "matches": true
+  },
+  {
+    "name": "different valid close ACK",
+    "type": "ClosedAck",
+    "body": {
+      "v": 1,
+      "operationId": "foreign-but-valid",
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "policy": "agent",
+      "policySubjectId": "agent-2",
+      "oldGeneration": 9,
+      "newGeneration": 10,
+      "closeMode": "new_input_closed",
+      "digest": "sha256:e27078116c5bce85e7476251194ee9549504f37a4ab65a1b817f28fb569e3213",
+      "closedWriters": [],
+      "attempts": []
+    },
+    "valid": true,
+    "against": "disable while preview reply delayed",
+    "matches": false
+  },
+  {
+    "name": "issued cannot replace a lease on refresh",
+    "type": "SyncResponse",
+    "body": {
+      "v": 1,
+      "operationId": "refresh-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "results": [
+        {
+          "target": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "producerSlotId": "slot-1",
+            "leaseId": "lease-1"
+          },
+          "outcome": "issued",
+          "lease": {
+            "leaseId": "lease-2",
+            "producerSlotId": "slot-1",
+            "host": {
+              "hostId": "host-5",
+              "brokerInstance": "broker-6",
+              "principalId": "principal-7",
+              "workerGeneration": 4,
+              "credentialVersion": 5,
+              "hostPolicyGeneration": 6,
+              "providerScopeGeneration": 7
+            },
+            "grant": {
+              "scope": {
+                "ownerId": "owner-1",
+                "workId": "work-2",
+                "containerId": "container-3",
+                "conversationId": "conversation-4",
+                "bindingEpoch": 3,
+                "routeEpoch": 8
+              },
+              "route": "l",
+              "firstCounter": 1,
+              "lastCounter": 4,
+              "proof": "fixture-core-route-attestation"
+            },
+            "participants": [
+              {
+                "participantId": "participant-1",
+                "agentId": "agent-2",
+                "agentPolicyGeneration": 9,
+                "roleRevision": "role-3",
+                "executor": "codex",
+                "model": "model-1",
+                "effort": "low",
+                "manifestDigest": "sha256:9944cf6afa02152557c96a4e9cbf6e7ac054c203e95c7c1bc807d3e7ca4ff59c"
+              }
+            ],
+            "resourceIds": [],
+            "budget": {
+              "turns": 4,
+              "parallel": 2,
+              "tokens": 4000,
+              "tokensPerTurn": 1000
+            },
+            "issuedAt": "2026-12-06T11:00:00Z",
+            "expiresAt": "2026-12-06T11:30:00Z",
+            "proof": "fixture-core-lease-attestation"
+          },
+          "freshnessMs": 8000,
+          "freshnessProof": "fixture-window-2"
+        }
+      ],
+      "fences": [],
+      "closed": [
+        {
+          "operationId": "disable-1",
+          "host": {
+            "hostId": "host-5",
+            "brokerInstance": "broker-6",
+            "principalId": "principal-7",
+            "workerGeneration": 4,
+            "credentialVersion": 5,
+            "hostPolicyGeneration": 6,
+            "providerScopeGeneration": 7
+          },
+          "digest": "sha256:0f3fff41a990ace75a4385a84caca118e5cea2945deee2606ab530f160b29fd8"
+        }
+      ]
+    },
+    "valid": false
+  },
+  {
+    "name": "one lease cannot grant two providers",
+    "type": "SyncResponse",
+    "body": {
+      "v": 1,
+      "operationId": "issue-1",
+      "host": {
+        "hostId": "host-5",
+        "brokerInstance": "broker-6",
+        "principalId": "principal-7",
+        "workerGeneration": 4,
+        "credentialVersion": 5,
+        "hostPolicyGeneration": 6,
+        "providerScopeGeneration": 7
+      },
+      "results": [
+        {
+          "target": {
+            "scope": {
+              "ownerId": "owner-1",
+              "workId": "work-2",
+              "containerId": "container-3",
+              "conversationId": "conversation-4",
+              "bindingEpoch": 3,
+              "routeEpoch": 8
+            },
+            "producerSlotId": "slot-1"
+          },
+          "outcome": "issued",
+          "lease": {
+            "leaseId": "lease-1",
+            "producerSlotId": "slot-1",
+            "host": {
+              "hostId": "host-5",
+              "brokerInstance": "broker-6",
+              "principalId": "principal-7",
+              "workerGeneration": 4,
+              "credentialVersion": 5,
+              "hostPolicyGeneration": 6,
+              "providerScopeGeneration": 7
+            },
+            "grant": {
+              "scope": {
+                "ownerId": "owner-1",
+                "workId": "work-2",
+                "containerId": "container-3",
+                "conversationId": "conversation-4",
+                "bindingEpoch": 3,
+                "routeEpoch": 8
+              },
+              "route": "l",
+              "firstCounter": 1,
+              "lastCounter": 4,
+              "proof": "fixture-core-route-attestation"
+            },
+            "participants": [
+              {
+                "participantId": "participant-1",
+                "agentId": "agent-2",
+                "agentPolicyGeneration": 9,
+                "roleRevision": "role-3",
+                "executor": "codex",
+                "model": "model-1",
+                "effort": "low",
+                "manifestDigest": "sha256:9944cf6afa02152557c96a4e9cbf6e7ac054c203e95c7c1bc807d3e7ca4ff59c"
+              },
+              {
+                "participantId": "participant-2",
+                "agentId": "agent-2",
+                "agentPolicyGeneration": 9,
+                "roleRevision": "role-3",
+                "executor": "claude",
+                "model": "model-1",
+                "effort": "low",
+                "manifestDigest": "sha256:9944cf6afa02152557c96a4e9cbf6e7ac054c203e95c7c1bc807d3e7ca4ff59c"
+              }
+            ],
+            "resourceIds": [],
+            "budget": {
+              "turns": 4,
+              "parallel": 2,
+              "tokens": 4000,
+              "tokensPerTurn": 1000
+            },
+            "issuedAt": "2026-12-06T11:00:00Z",
+            "expiresAt": "2026-12-06T11:30:00Z",
+            "proof": "fixture-core-lease-attestation"
+          },
+          "freshnessMs": 10000,
+          "freshnessProof": "fixture-window-1"
+        }
+      ],
+      "fences": [],
+      "closed": []
+    },
+    "valid": false
+  }
+]

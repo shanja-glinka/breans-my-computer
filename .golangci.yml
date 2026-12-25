@@ -1,0 +1,369 @@
+# golangci-lint v2 configuration. The shared code in shared/ is checked where it is owned, in the server repository.
+version: "2"
+
+run:
+  timeout: 15m
+  build-tags:
+    - integration
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/shanja-glinka/agent-threads
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - depguard
+    - errcheck
+    - errorlint
+    - gochecknoglobals
+    - gocritic
+    - godot
+    - gosec
+    - govet
+    - modernize
+    - noctx
+    - nolintlint
+    - revive
+    - rowserrcheck
+    - sloglint
+    - sqlclosecheck
+    - staticcheck
+    - unused
+  settings:
+    depguard:
+      rules:
+        domain:
+          files:
+            - "**/domain/**"
+          deny:
+            - pkg: net/http
+              desc: domain must not know the transport
+            - pkg: github.com/jackc/pgx
+              desc: domain must not know the database
+            - pkg: log/slog
+              desc: domain does not log
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/app
+              desc: dependencies point inward
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/app
+              desc: dependencies point inward
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: dependencies point inward
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: dependencies point inward
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/platform
+              desc: dependencies point inward
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform
+              desc: dependencies point inward
+        app:
+          files:
+            - "**/app/**"
+          deny:
+            - pkg: net/http
+              desc: use cases are transport-agnostic
+            - pkg: github.com/jackc/pgx
+              desc: use cases reach storage only through ports
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: use cases depend on ports, not adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: use cases depend on ports, not adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/platform
+              desc: use cases receive configuration through constructors
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform
+              desc: use cases receive configuration through constructors
+        ports:
+          files:
+            - "**/ports/**"
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/app
+              desc: ports are consumed by app, not the reverse
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/app
+              desc: ports are consumed by app, not the reverse
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: ports never reference implementations
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: ports never reference implementations
+        # An adapter never imports a sibling adapter. One rule per adapter because depguard globs cannot back-reference the
+        # directory; lax mode lets the more specific allow keep the adapter's own subpackages. Test files may wire siblings.
+        adapter-boundary-agentlauncher:
+          list-mode: lax
+          files:
+            - "**/adapters/agentlauncher/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/agentlauncher
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        adapter-boundary-worksqlite:
+          list-mode: lax
+          files:
+            - "**/adapters/worksqlite/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/worksqlite
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        adapter-boundary-workapi:
+          list-mode: lax
+          files:
+            - "**/adapters/workapi/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/workapi
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        adapter-boundary-workmcp:
+          list-mode: lax
+          files:
+            - "**/adapters/workmcp/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/workmcp
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        adapter-boundary-ownlogin:
+          list-mode: lax
+          files:
+            - "**/adapters/ownlogin/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/ownlogin
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        adapter-boundary-claudecli:
+          list-mode: lax
+          files:
+            - "**/adapters/claudecli/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/claudecli
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        adapter-boundary-codexcli:
+          list-mode: lax
+          files:
+            - "**/adapters/codexcli/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/codexcli
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        adapter-boundary-codexappserver:
+          list-mode: lax
+          files:
+            - "**/adapters/codexappserver/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/codexappserver
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        adapter-boundary-fakecli:
+          list-mode: lax
+          files:
+            - "**/adapters/fakecli/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/fakecli
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        adapter-boundary-hostjournal:
+          list-mode: lax
+          files:
+            - "**/adapters/hostjournal/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/hostjournal
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        adapter-boundary-worksession:
+          list-mode: lax
+          files:
+            - "**/adapters/worksession/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/worksession
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        adapter-boundary-credentialvault:
+          list-mode: lax
+          files:
+            - "**/adapters/credentialvault/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/credentialvault
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        adapter-boundary-hostclient:
+          list-mode: lax
+          files:
+            - "**/adapters/hostclient/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/hostclient
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        adapter-boundary-workbridge:
+          list-mode: lax
+          files:
+            - "**/adapters/workbridge/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/workbridge
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
+        # The host worker and its adapters know the protocol and the values both sides share, nothing of the server behind them.
+        program:
+          list-mode: lax
+          files:
+            - "!$test"
+            - "**/app/hostworker/**"
+            - "**/adapters/taskisolation/**"
+            - "**/adapters/taskjournal/**"
+            - "**/adapters/hostclient/**"
+            # D-155: the native desktop adapter and its typed commands belong to HostWorker.
+            - "**/adapters/desktoptool/**"
+            - "**/adapters/hostjournal/**"
+            # Per-attempt/main-input MCP server belongs to HostWorker.
+            - "**/adapters/productmcp/**"
+            - "**/adapters/workparticipantmcp/**"
+            - "**/adapters/worksession/**"
+            - "**/adapters/credentialvault/**"
+            - "**/adapters/agentlauncher/**"
+            - "**/adapters/ownlogin/**"
+            - "**/adapters/codexcli/**"
+            - "**/adapters/claudecli/**"
+            - "**/adapters/fakecli/**"
+            - "**/cmd/hostworker/**"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration
+            # Pure native/source passport values; no Core storage or scenarios.
+            - github.com/shanja-glinka/agent-threads/services/main/internal/domain/contextstate$
+            # Same immutable value contracts as Messenger; conversion grants no authority.
+            - github.com/shanja-glinka/agent-threads/services/main/internal/domain/producttools$
+            - github.com/shanja-glinka/agent-threads/services/main/internal/domain/answerpassport$
+            # IMPL-072-2 D-152: the single registry of checked CLI versions; stdlib-only values, no Core storage or scenarios.
+            - github.com/shanja-glinka/agent-threads/services/main/internal/domain/clisupport$
+            # D-159 shares immutable model metadata and rates.
+            - github.com/shanja-glinka/agent-threads/services/main/internal/domain/models$
+            - github.com/shanja-glinka/agent-threads/services/main/internal/ports/providerwire$
+            # D-192: the provider login registry and its selection; stdlib-only values, no Core storage or scenarios.
+            - github.com/shanja-glinka/agent-threads/services/main/internal/domain/providerlogins$
+            # Private attachment HMAC/locator value functions; no Core reads.
+            - github.com/shanja-glinka/agent-threads/services/main/internal/domain/attachment$
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/hostworker
+            - github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration
+            - github.com/shanja-glinka/agent-threads/services/main/internal/domain/instrumental$
+            - github.com/shanja-glinka/agent-threads/services/main/internal/ports/instrumental$
+            - github.com/shanja-glinka/agent-threads/services/main/internal/app/taskexecution$
+            # IMPL-059 B15b: cmd/hostworker runs the signed-update dispatch (-action update|confirm|verify-install) of
+            # the personal program; both packages are stdlib-only release code, with no Orchestrator storage.
+            - github.com/shanja-glinka/agent-threads/services/main/internal/app/personalupdate$
+            - github.com/shanja-glinka/agent-threads/services/main/internal/domain/personalrelease$
+            # The record of what the computer installed into its copy of a project: standard library only (D-223).
+            - github.com/shanja-glinka/agent-threads/services/main/internal/domain/projectdeps$
+            # The devices the owner approved on their computer and the signatures it checks (D-227); both belong to HostWorker, no server storage.
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/devicetrust$
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/domain/devicegrant$
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/domain
+              desc: the program talks to Breans through the wire contracts only
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/app
+              desc: the program talks to Breans through the wire contracts only
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/ports
+              desc: the program talks to Breans through the wire contracts only
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters/postgres
+              desc: the program talks to Breans through the wire contracts only
+        platform:
+          files:
+            - "**/platform/**"
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/domain
+              desc: platform carries no product rules
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/app
+              desc: platform carries no product rules
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/app
+              desc: platform carries no product rules
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: context-as-argument
+        - name: error-strings
+        - name: error-naming
+        - name: receiver-naming
+        - name: unused-parameter
+        - name: var-naming
+    godot:
+      scope: toplevel
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+    sloglint:
+      no-global: all
+      context: scope
+      attr-only: true
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    generated: strict
+    rules:
+      # D-159: read the registered defaults and the model of the fixed bundled artifact.
+      - path: platform/codexcatalogfile/
+        source: services/main/internal/domain/models
+        linters:
+          - depguard
+      - path: _test\.go
+        linters:
+          - gosec
+          - noctx
+          - gochecknoglobals

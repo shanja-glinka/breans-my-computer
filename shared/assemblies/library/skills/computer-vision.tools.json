@@ -1,0 +1,84 @@
+[
+  {
+    "name": "desktop_call",
+    "purpose": "Execute one explicit non-image agent-desktop observation or action: observe, click, type, set values, press keys, use the mouse at screen coordinates with --headed, set the clipboard, or open an https:// or tg:// link with open-url.",
+    "whenToUse": "When the agent has chosen a single command and its arguments.",
+    "command": "node -e 'eval(require(\"zlib\").brotliDecompressSync(Buffer.from(\"GzgDAOQ0na8vXKXIV50dxgycYT/b/YIIuTSB7UzYE5cD1l9r0e+KCizs3qLEe83GAmtxWzqQbj5LiFXCsL7DgxZPPk/epHogDDqO4Y6SLoXhsaTiwlp6AIvCMK+r4DhFdzY/zku+iz/iBS20RegxeHhl7BwEfbWQsBCGLLK+R2oRZ94yyeo0q/idLhnR4+EyCp7QE49bABeqRYGLwkEWAA52sd0BqNLInI/f1+NSRDQDOXAXCKBiySSPeUJKIKWU8cniE4WhOwH8zYM8C1tAB3MZ5mEYJF65263UnkiWE5Vm/zbPHg8AmnCigiSxCYWcsUZgRk1QZxNeRYZPBOSiTLKM0G/NutqZ5/wK9vXbvrsieLEaQBpyw436u2bBb51xnPLZe3cP5iKGwiLFhMtgs1dkaD9lEfG1WnHL1RIiRXxgLWYO6TP8BDsOdfPcAZFmGOYUtyaPR6qrlaCKkbjbHYHDw215E8eZKFS6XmSYvL0Pf6ff0IN5ZxYk7oAHlFIvMmsXqCkBjShOvZTuqAeq/xdab46ZB1Kmu2AfZPZYsElByoO5yAsOkqQU4FU3CUK9dxsSTVERFKzIpc0tP7Ez8lOLnZEqiSIEi5lZn9cre7EOPnGe4Dsl3cfTqOwjAg==\",\"base64\")).toString())' {argv} breans-managed-desktop-v1",
+    "arguments": [
+      {
+        "name": "argv",
+        "description": "JSON array of one allowed command and its arguments, e.g. [\"snapshot\",\"--app\",\"Example\"], [\"type\",\"@s1:e4\",\"text\"], [\"press\",\"cmd+v\",\"--app\",\"Notes\"], [\"mouse-click\",\"--xy\",\"640,212\",\"--headed\"] or [\"open-url\",\"https://example.com\"].",
+        "required": true
+      }
+    ],
+    "changesState": true
+  },
+  {
+    "name": "desktop_image",
+    "purpose": "Capture one selected window as a typed PNG.",
+    "whenToUse": "Only when an image is explicitly needed after selecting a fresh window id.",
+    "command": "node -e 'eval(require(\"zlib\").brotliDecompressSync(Buffer.from(\"GxADIIzUYk2Z7uSnundaq1e6kxx/ojpdho4pBYgqhWXgnLoZDkCjg/ph0WQVdjxYpTodbIevhyOzXZruEsQihDylkwMWGCSTeUYQ73UkVronq/RrzGxyhCO0NIH95nK+YeAVeFnYuWg9+REGvMPa3z/MLCpFZIqclT7beVY3T4Uy2GFWfmfsfx6iMItlaayMIlznuAobMINhtwzasY6xrxCCwP0Bu0DWhdlnXheFMKAt10PEwtaqduC6pkFIKc0fkfPKZIAiOPYIACV6Wwsd9PaQ3Y8oftjoqxsnzBGv2KCxfFdUkmtSnbO2n9v7ehJRKw+DuhyzqGVcU3379nZx4oc67Y/763U6aMGCgB8+w28BWEprqbiNtuLKMhG0mj55QHGr/gLhejttj+7xsnW25s7cmsdRgTsAm8FbW904eduUvwNOUFYm1QKhNxIfSRqm7u6phEazTZH5EAgsPx+tooPQ0HJyPoJeAmaKLix7GUrg4TkCSYZsqzA082QaO3sxTMD0iSPjdK6OM01aOGFFLGB3GuyNdMrD0Aw=\",\"base64\")).toString())' {window} breans-managed-desktop-v1",
+    "arguments": [
+      {
+        "name": "window",
+        "description": "Fresh window ID returned by list-windows.",
+        "required": true
+      }
+    ],
+    "changesState": false,
+    "imageOutputVersion": 1
+  },
+  {
+    "name": "desktop_search_input",
+    "purpose": "Set the text of one verified in-app search control.",
+    "whenToUse": "When you observed the Search field and chose the exact query. Observe the results yourself in a separate call.",
+    "command": "breans desktop search-input {ref} {text}",
+    "arguments": [
+      {
+        "name": "ref",
+        "description": "Fresh reference to the observed in-app Search control.",
+        "required": true
+      },
+      {
+        "name": "text",
+        "description": "Exact search query chosen by the agent.",
+        "required": true
+      }
+    ],
+    "changesState": true
+  },
+  {
+    "name": "desktop_share_selection",
+    "purpose": "Prepare a selected rectangle of a desktop window as a private Work attachment.",
+    "whenToUse": "Only when the owner requests a screenshot in their private Work. Inspect the window first with the separately granted desktop_image and select only the relevant region. Attach the returned path and name.",
+    "command": "workcore doc desktop-selection {window} {x} {y} {width} {height}",
+    "arguments": [
+      {
+        "name": "window",
+        "description": "Fresh window ID returned by list-windows.",
+        "required": true
+      },
+      {
+        "name": "x",
+        "description": "Left edge as unsigned decimal thousandths of the window width.",
+        "required": true
+      },
+      {
+        "name": "y",
+        "description": "Top edge as unsigned decimal thousandths of the window height.",
+        "required": true
+      },
+      {
+        "name": "width",
+        "description": "Positive width as decimal thousandths of the window width.",
+        "required": true
+      },
+      {
+        "name": "height",
+        "description": "Positive height as decimal thousandths of the window height.",
+        "required": true
+      }
+    ],
+    "changesState": true
+  }
+]

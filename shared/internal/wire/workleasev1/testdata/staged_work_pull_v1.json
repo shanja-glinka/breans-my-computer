@@ -1,0 +1,2828 @@
+[
+  {
+    "name": "both cursors snapshot",
+    "type": "CandidateRequest",
+    "body": {
+      "v": 1,
+      "snapshot": {
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1",
+        "ownerId": "owner-1",
+        "bindingEpoch": 3,
+        "mode": 4,
+        "candidateCursor": 0,
+        "workStateRevision": 10,
+        "audienceRevision": 1,
+        "capability": "staged_work_pull_v1"
+      },
+      "limit": 16
+    },
+    "valid": true
+  },
+  {
+    "name": "private final progress question form notice",
+    "type": "CandidateResponse",
+    "body": {
+      "v": 1,
+      "snapshot": {
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1",
+        "ownerId": "owner-1",
+        "bindingEpoch": 3,
+        "mode": 4,
+        "candidateCursor": 0,
+        "workStateRevision": 10,
+        "audienceRevision": 1,
+        "capability": "staged_work_pull_v1"
+      },
+      "candidates": [
+        {
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "publicationEpoch": 2,
+          "bindingSnapshotId": "binding-1",
+          "candidateSeq": 1,
+          "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+          "stopEpoch": 0,
+          "cancelEpoch": 0,
+          "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+          "previewReceipt": {
+            "token": "preview-1",
+            "actionKey": {
+              "workId": "work-2",
+              "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+              "nativeTurnId": "native-1",
+              "callId": "call-a"
+            },
+            "inputSetRevision": 1,
+            "inputSetDigest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "policyVersion": "review-1",
+            "rightGeneration": 4,
+            "writerGeneration": 1,
+            "digest": "sha256:7b256c4c037889637088b70af08e9408e9711fe294a93101c2ec1a3945362b91"
+          },
+          "payload": {
+            "workId": "work-2",
+            "conversationId": "conversation-4",
+            "itemId": "item-1",
+            "inputSet": {
+              "actionKey": {
+                "workId": "work-2",
+                "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+                "nativeTurnId": "native-1",
+                "callId": "call-a"
+              },
+              "inputSetRevision": 1,
+              "inputs": [
+                {
+                  "inputId": "input-a",
+                  "sourceKind": "message",
+                  "sourceMessageId": "message-a",
+                  "originalAuthor": "owner-1",
+                  "ownerId": "owner-1",
+                  "workSeq": 1,
+                  "rightGeneration": 4,
+                  "traceparent": "00-00000000000000000000000000000001-0000000000000001-01"
+                }
+              ],
+              "digest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb"
+            },
+            "author": {
+              "id": "agent-2",
+              "label": "Representative"
+            },
+            "representative": {
+              "id": "agent-2",
+              "label": "Representative"
+            },
+            "audience": [
+              "owner-1"
+            ],
+            "textId": "text-1",
+            "kind": "final",
+            "thread": "Work: reply",
+            "conversation": "Reply",
+            "affect": {
+              "version": "affect/v1",
+              "intensity": 1,
+              "emotion": "warm"
+            },
+            "attachmentIds": [],
+            "facts": [],
+            "options": [],
+            "notifyOnReaction": true
+          }
+        },
+        {
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "publicationEpoch": 2,
+          "bindingSnapshotId": "binding-1",
+          "candidateSeq": 2,
+          "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+          "stopEpoch": 0,
+          "cancelEpoch": 0,
+          "renderDigest": "sha256:9911d68eb8294ac10d1988590a1c3c60dbf54209bdb7de07387a0fb8043e7255",
+          "previewReceipt": {
+            "token": "preview-2",
+            "actionKey": {
+              "workId": "work-2",
+              "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+              "nativeTurnId": "native-1",
+              "callId": "call-a"
+            },
+            "inputSetRevision": 1,
+            "inputSetDigest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb",
+            "renderDigest": "sha256:9911d68eb8294ac10d1988590a1c3c60dbf54209bdb7de07387a0fb8043e7255",
+            "policyVersion": "review-1",
+            "rightGeneration": 4,
+            "writerGeneration": 1,
+            "digest": "sha256:f516e90ce1d0318c633586ad7d9bb1ee11191af7d4260c00b2c9ff9806f4a945"
+          },
+          "payload": {
+            "workId": "work-2",
+            "conversationId": "conversation-4",
+            "itemId": "item-1",
+            "inputSet": {
+              "actionKey": {
+                "workId": "work-2",
+                "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+                "nativeTurnId": "native-1",
+                "callId": "call-a"
+              },
+              "inputSetRevision": 1,
+              "inputs": [
+                {
+                  "inputId": "input-a",
+                  "sourceKind": "message",
+                  "sourceMessageId": "message-a",
+                  "originalAuthor": "owner-1",
+                  "ownerId": "owner-1",
+                  "workSeq": 1,
+                  "rightGeneration": 4,
+                  "traceparent": "00-00000000000000000000000000000001-0000000000000001-01"
+                }
+              ],
+              "digest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb"
+            },
+            "author": {
+              "id": "agent-2",
+              "label": "Representative"
+            },
+            "representative": {
+              "id": "agent-2",
+              "label": "Representative"
+            },
+            "audience": [
+              "owner-1"
+            ],
+            "textId": "text-2",
+            "kind": "progress",
+            "thread": "Work: reply",
+            "conversation": "Reply",
+            "attachmentIds": [],
+            "facts": [],
+            "options": [],
+            "notifyOnReaction": false
+          }
+        },
+        {
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "publicationEpoch": 2,
+          "bindingSnapshotId": "binding-1",
+          "candidateSeq": 3,
+          "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+          "stopEpoch": 0,
+          "cancelEpoch": 0,
+          "renderDigest": "sha256:35a6db467f00737811d709bb81eab83d172940739a061d0359ef6ab9822dc44a",
+          "previewReceipt": {
+            "token": "preview-3",
+            "actionKey": {
+              "workId": "work-2",
+              "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+              "nativeTurnId": "native-1",
+              "callId": "call-a"
+            },
+            "inputSetRevision": 1,
+            "inputSetDigest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb",
+            "renderDigest": "sha256:35a6db467f00737811d709bb81eab83d172940739a061d0359ef6ab9822dc44a",
+            "policyVersion": "review-1",
+            "rightGeneration": 4,
+            "writerGeneration": 1,
+            "digest": "sha256:986768f9ca6f7cc5b81650df5159488efc7eeccf2fd5233408ece00ac855323e"
+          },
+          "payload": {
+            "workId": "work-2",
+            "conversationId": "conversation-4",
+            "itemId": "item-1",
+            "inputSet": {
+              "actionKey": {
+                "workId": "work-2",
+                "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+                "nativeTurnId": "native-1",
+                "callId": "call-a"
+              },
+              "inputSetRevision": 1,
+              "inputs": [
+                {
+                  "inputId": "input-a",
+                  "sourceKind": "message",
+                  "sourceMessageId": "message-a",
+                  "originalAuthor": "owner-1",
+                  "ownerId": "owner-1",
+                  "workSeq": 1,
+                  "rightGeneration": 4,
+                  "traceparent": "00-00000000000000000000000000000001-0000000000000001-01"
+                }
+              ],
+              "digest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb"
+            },
+            "questionId": "question-1",
+            "author": {
+              "id": "agent-2",
+              "label": "Representative"
+            },
+            "representative": {
+              "id": "agent-2",
+              "label": "Representative"
+            },
+            "audience": [
+              "owner-1"
+            ],
+            "textId": "text-3",
+            "kind": "question",
+            "thread": "Work: reply",
+            "conversation": "Reply",
+            "attachmentIds": [],
+            "facts": [],
+            "options": [],
+            "notifyOnReaction": false
+          }
+        },
+        {
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "publicationEpoch": 2,
+          "bindingSnapshotId": "binding-1",
+          "candidateSeq": 4,
+          "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+          "stopEpoch": 0,
+          "cancelEpoch": 0,
+          "renderDigest": "sha256:7cede1e19bebf09fcea0c09e6fcb903ff3b42b8fd97396a020c9504e2b073720",
+          "previewReceipt": {
+            "token": "preview-4",
+            "actionKey": {
+              "workId": "work-2",
+              "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+              "nativeTurnId": "native-1",
+              "callId": "call-a"
+            },
+            "inputSetRevision": 1,
+            "inputSetDigest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb",
+            "renderDigest": "sha256:7cede1e19bebf09fcea0c09e6fcb903ff3b42b8fd97396a020c9504e2b073720",
+            "policyVersion": "review-1",
+            "rightGeneration": 4,
+            "writerGeneration": 1,
+            "digest": "sha256:e4a7d4b323867835eaee0dc832ad04f9b8cdfbd602bb3fbfadbd40dbc0862936"
+          },
+          "payload": {
+            "workId": "work-2",
+            "conversationId": "conversation-4",
+            "itemId": "item-1",
+            "inputSet": {
+              "actionKey": {
+                "workId": "work-2",
+                "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+                "nativeTurnId": "native-1",
+                "callId": "call-a"
+              },
+              "inputSetRevision": 1,
+              "inputs": [
+                {
+                  "inputId": "input-a",
+                  "sourceKind": "message",
+                  "sourceMessageId": "message-a",
+                  "originalAuthor": "owner-1",
+                  "ownerId": "owner-1",
+                  "workSeq": 1,
+                  "rightGeneration": 4,
+                  "traceparent": "00-00000000000000000000000000000001-0000000000000001-01"
+                }
+              ],
+              "digest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb"
+            },
+            "questionId": "question-1",
+            "author": {
+              "id": "agent-2",
+              "label": "Representative"
+            },
+            "representative": {
+              "id": "agent-2",
+              "label": "Representative"
+            },
+            "audience": [
+              "owner-1"
+            ],
+            "textId": "text-4",
+            "kind": "form",
+            "thread": "Work: reply",
+            "conversation": "Reply",
+            "attachmentIds": [],
+            "facts": [],
+            "options": [],
+            "formSchema": {
+              "type": "object"
+            },
+            "formFields": [],
+            "notifyOnReaction": false
+          }
+        },
+        {
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "publicationEpoch": 2,
+          "bindingSnapshotId": "binding-1",
+          "candidateSeq": 5,
+          "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+          "stopEpoch": 0,
+          "cancelEpoch": 0,
+          "renderDigest": "sha256:4d0e783e9f4b4b606f98e43d709f1af0adac84cf7c1c2373a010dd5c808642f6",
+          "previewReceipt": {
+            "token": "preview-5",
+            "actionKey": {
+              "workId": "work-2",
+              "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+              "nativeTurnId": "native-1",
+              "callId": "call-a"
+            },
+            "inputSetRevision": 1,
+            "inputSetDigest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb",
+            "renderDigest": "sha256:4d0e783e9f4b4b606f98e43d709f1af0adac84cf7c1c2373a010dd5c808642f6",
+            "policyVersion": "review-1",
+            "rightGeneration": 4,
+            "writerGeneration": 1,
+            "digest": "sha256:0e16db9d87dac8a619b5c19995603583e8049da09fd880db586b1d5eb0a2eac3"
+          },
+          "payload": {
+            "workId": "work-2",
+            "conversationId": "conversation-4",
+            "itemId": "item-1",
+            "inputSet": {
+              "actionKey": {
+                "workId": "work-2",
+                "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+                "nativeTurnId": "native-1",
+                "callId": "call-a"
+              },
+              "inputSetRevision": 1,
+              "inputs": [
+                {
+                  "inputId": "input-a",
+                  "sourceKind": "message",
+                  "sourceMessageId": "message-a",
+                  "originalAuthor": "owner-1",
+                  "ownerId": "owner-1",
+                  "workSeq": 1,
+                  "rightGeneration": 4,
+                  "traceparent": "00-00000000000000000000000000000001-0000000000000001-01"
+                }
+              ],
+              "digest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb"
+            },
+            "author": {
+              "id": "agent-2",
+              "label": "Representative"
+            },
+            "representative": {
+              "id": "agent-2",
+              "label": "Representative"
+            },
+            "audience": [
+              "owner-1"
+            ],
+            "textId": "text-5",
+            "kind": "assignment_notice",
+            "thread": "Work: reply",
+            "conversation": "Reply",
+            "attachmentIds": [],
+            "facts": [],
+            "options": [],
+            "notifyOnReaction": false
+          },
+          "pendingUntil": "2026-12-07T09:00:00Z"
+        }
+      ]
+    },
+    "valid": true
+  },
+  {
+    "name": "exact stage ACK",
+    "type": "StageAck",
+    "body": {
+      "v": 1,
+      "workId": "work-2",
+      "containerId": "container-3",
+      "conversationId": "conversation-4",
+      "publicationEpoch": 2,
+      "bindingSnapshotId": "binding-1",
+      "from": 1,
+      "to": 5,
+      "digest": "sha256:029e0a37b87c14b4ea3776c902b9ffaad8a486cf51d529263563d7b5100d0aac"
+    },
+    "valid": true,
+    "against": "private final progress question form notice",
+    "matches": true
+  },
+  {
+    "name": "candidate cannot carry public Ord",
+    "type": "CandidateResponse",
+    "body": {
+      "v": 1,
+      "snapshot": {
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1",
+        "ownerId": "owner-1",
+        "bindingEpoch": 3,
+        "mode": 4,
+        "candidateCursor": 0,
+        "workStateRevision": 10,
+        "audienceRevision": 1,
+        "capability": "staged_work_pull_v1"
+      },
+      "candidates": [
+        {
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "publicationEpoch": 2,
+          "bindingSnapshotId": "binding-1",
+          "candidateSeq": 1,
+          "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+          "stopEpoch": 0,
+          "cancelEpoch": 0,
+          "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+          "previewReceipt": {
+            "token": "preview-1",
+            "actionKey": {
+              "workId": "work-2",
+              "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+              "nativeTurnId": "native-1",
+              "callId": "call-a"
+            },
+            "inputSetRevision": 1,
+            "inputSetDigest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "policyVersion": "review-1",
+            "rightGeneration": 4,
+            "writerGeneration": 1,
+            "digest": "sha256:7b256c4c037889637088b70af08e9408e9711fe294a93101c2ec1a3945362b91"
+          },
+          "payload": {
+            "workId": "work-2",
+            "conversationId": "conversation-4",
+            "itemId": "item-1",
+            "inputSet": {
+              "actionKey": {
+                "workId": "work-2",
+                "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+                "nativeTurnId": "native-1",
+                "callId": "call-a"
+              },
+              "inputSetRevision": 1,
+              "inputs": [
+                {
+                  "inputId": "input-a",
+                  "sourceKind": "message",
+                  "sourceMessageId": "message-a",
+                  "originalAuthor": "owner-1",
+                  "ownerId": "owner-1",
+                  "workSeq": 1,
+                  "rightGeneration": 4,
+                  "traceparent": "00-00000000000000000000000000000001-0000000000000001-01"
+                }
+              ],
+              "digest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb"
+            },
+            "author": {
+              "id": "agent-2",
+              "label": "Representative"
+            },
+            "representative": {
+              "id": "agent-2",
+              "label": "Representative"
+            },
+            "audience": [
+              "owner-1"
+            ],
+            "textId": "text-1",
+            "kind": "final",
+            "thread": "Work: reply",
+            "conversation": "Reply",
+            "affect": {
+              "version": "affect/v1",
+              "intensity": 1,
+              "emotion": "warm"
+            },
+            "attachmentIds": [],
+            "facts": [],
+            "options": [],
+            "notifyOnReaction": true
+          },
+          "ord": 1
+        }
+      ]
+    },
+    "valid": false
+  },
+  {
+    "name": "stale preview after rendered label changes",
+    "type": "CandidateResponse",
+    "body": {
+      "v": 1,
+      "snapshot": {
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1",
+        "ownerId": "owner-1",
+        "bindingEpoch": 3,
+        "mode": 4,
+        "candidateCursor": 0,
+        "workStateRevision": 10,
+        "audienceRevision": 1,
+        "capability": "staged_work_pull_v1"
+      },
+      "candidates": [
+        {
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "publicationEpoch": 2,
+          "bindingSnapshotId": "binding-1",
+          "candidateSeq": 1,
+          "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+          "stopEpoch": 0,
+          "cancelEpoch": 0,
+          "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+          "previewReceipt": {
+            "token": "preview-1",
+            "actionKey": {
+              "workId": "work-2",
+              "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+              "nativeTurnId": "native-1",
+              "callId": "call-a"
+            },
+            "inputSetRevision": 1,
+            "inputSetDigest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "policyVersion": "review-1",
+            "rightGeneration": 4,
+            "writerGeneration": 1,
+            "digest": "sha256:7b256c4c037889637088b70af08e9408e9711fe294a93101c2ec1a3945362b91"
+          },
+          "payload": {
+            "workId": "work-2",
+            "conversationId": "conversation-4",
+            "itemId": "item-1",
+            "inputSet": {
+              "actionKey": {
+                "workId": "work-2",
+                "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+                "nativeTurnId": "native-1",
+                "callId": "call-a"
+              },
+              "inputSetRevision": 1,
+              "inputs": [
+                {
+                  "inputId": "input-a",
+                  "sourceKind": "message",
+                  "sourceMessageId": "message-a",
+                  "originalAuthor": "owner-1",
+                  "ownerId": "owner-1",
+                  "workSeq": 1,
+                  "rightGeneration": 4,
+                  "traceparent": "00-00000000000000000000000000000001-0000000000000001-01"
+                }
+              ],
+              "digest": "sha256:05d57eebcb713f4ec1839e348becc90c307c9eecef1a62d7a58487aca6d827eb"
+            },
+            "author": {
+              "id": "agent-2",
+              "label": "Changed"
+            },
+            "representative": {
+              "id": "agent-2",
+              "label": "Representative"
+            },
+            "audience": [
+              "owner-1"
+            ],
+            "textId": "text-1",
+            "kind": "final",
+            "thread": "Work: reply",
+            "conversation": "Reply",
+            "affect": {
+              "version": "affect/v1",
+              "intensity": 1,
+              "emotion": "warm"
+            },
+            "attachmentIds": [],
+            "facts": [],
+            "options": [],
+            "notifyOnReaction": true
+          }
+        }
+      ]
+    },
+    "valid": false
+  },
+  {
+    "name": "historical visible receipt",
+    "type": "VisibleReceipt",
+    "body": {
+      "v": 1,
+      "workId": "work-2",
+      "containerId": "container-3",
+      "conversationId": "conversation-4",
+      "publicationEpoch": 2,
+      "bindingSnapshotId": "binding-1",
+      "publicationSeq": 1,
+      "candidateSeq": 1,
+      "textId": "text-1",
+      "kind": "final",
+      "messageId": "message-1",
+      "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+      "publicationRevision": 1
+    },
+    "valid": true
+  },
+  {
+    "name": "legacy Ord shares public counter",
+    "type": "VisibleAck",
+    "body": {
+      "v": 1,
+      "workId": "work-2",
+      "containerId": "container-3",
+      "conversationId": "conversation-4",
+      "publicationEpoch": 2,
+      "bindingSnapshotId": "binding-1",
+      "publicationSeq": 1,
+      "candidateSeq": 1,
+      "textId": "text-1",
+      "kind": "final",
+      "messageId": "message-1",
+      "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+      "publicationRevision": 1,
+      "ord": 10
+    },
+    "valid": true,
+    "against": "historical visible receipt",
+    "matches": true
+  },
+  {
+    "name": "rebind cannot move historical commit",
+    "type": "VisibleAck",
+    "body": {
+      "v": 1,
+      "workId": "work-2",
+      "containerId": "container-3",
+      "conversationId": "conversation-4",
+      "publicationEpoch": 2,
+      "bindingSnapshotId": "binding-2",
+      "publicationSeq": 1,
+      "candidateSeq": 1,
+      "textId": "text-1",
+      "kind": "final",
+      "messageId": "message-1",
+      "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+      "publicationRevision": 1,
+      "ord": 10
+    },
+    "valid": true,
+    "against": "historical visible receipt",
+    "matches": false
+  },
+  {
+    "name": "render mismatch rejection",
+    "type": "RejectedReceipt",
+    "body": {
+      "v": 1,
+      "workId": "work-2",
+      "containerId": "container-3",
+      "conversationId": "conversation-4",
+      "publicationEpoch": 2,
+      "bindingSnapshotId": "binding-1",
+      "candidateSeq": 1,
+      "textId": "text-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "finalActionKey": {
+        "workId": "work-2",
+        "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+        "nativeTurnId": "native-1",
+        "callId": "call-a"
+      },
+      "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+      "outcomeRevision": 1,
+      "disposition": "rejected",
+      "reason": "render_mismatch"
+    },
+    "valid": true
+  },
+  {
+    "name": "rejection cannot consume position",
+    "type": "RejectedReceipt",
+    "body": {
+      "v": 1,
+      "workId": "work-2",
+      "containerId": "container-3",
+      "conversationId": "conversation-4",
+      "publicationEpoch": 2,
+      "bindingSnapshotId": "binding-1",
+      "candidateSeq": 1,
+      "textId": "text-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "finalActionKey": {
+        "workId": "work-2",
+        "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+        "nativeTurnId": "native-1",
+        "callId": "call-a"
+      },
+      "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+      "outcomeRevision": 1,
+      "disposition": "rejected",
+      "reason": "render_mismatch",
+      "publicationSeq": 2
+    },
+    "valid": false
+  },
+  {
+    "name": "exact Core rejection",
+    "type": "CoreRejectedAck",
+    "body": {
+      "v": 1,
+      "workId": "work-2",
+      "containerId": "container-3",
+      "conversationId": "conversation-4",
+      "publicationEpoch": 2,
+      "bindingSnapshotId": "binding-1",
+      "candidateSeq": 1,
+      "textId": "text-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "outcomeRevision": 1,
+      "disposition": "rejected",
+      "digest": "sha256:01cad532885c20fbe48a7de4db635a7599e3bf9fa90032be1e77fd7a318e3815",
+      "stage": "core_rejected"
+    },
+    "valid": true,
+    "against": "render mismatch rejection",
+    "matches": true
+  },
+  {
+    "name": "exact Workcore rejection",
+    "type": "WorkPublicationAck",
+    "body": {
+      "v": 1,
+      "workId": "work-2",
+      "containerId": "container-3",
+      "conversationId": "conversation-4",
+      "publicationEpoch": 2,
+      "bindingSnapshotId": "binding-1",
+      "candidateSeq": 1,
+      "textId": "text-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "outcomeRevision": 1,
+      "disposition": "rejected",
+      "digest": "sha256:01cad532885c20fbe48a7de4db635a7599e3bf9fa90032be1e77fd7a318e3815",
+      "stage": "work_publication"
+    },
+    "valid": true,
+    "against": "render mismatch rejection",
+    "matches": true
+  },
+  {
+    "name": "Core ACK cannot consume Workcore delivery",
+    "type": "WorkPublicationAck",
+    "body": {
+      "v": 1,
+      "workId": "work-2",
+      "containerId": "container-3",
+      "conversationId": "conversation-4",
+      "publicationEpoch": 2,
+      "bindingSnapshotId": "binding-1",
+      "candidateSeq": 1,
+      "textId": "text-1",
+      "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "outcomeRevision": 1,
+      "disposition": "rejected",
+      "digest": "sha256:01cad532885c20fbe48a7de4db635a7599e3bf9fa90032be1e77fd7a318e3815",
+      "stage": "core_rejected"
+    },
+    "valid": false
+  },
+  {
+    "name": "stop before pull",
+    "type": "PublicationFenceV1",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "stopEpoch": 1,
+      "cancelEpoch": 0,
+      "publicationScope": {
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1"
+      },
+      "operationId": "stop-1",
+      "digest": "sha256:27c8fa8c09213e1df09094c50b125aa2ea00bcac8a32689b285cb3e2609a057c"
+    },
+    "valid": true
+  },
+  {
+    "name": "publish won stop race",
+    "type": "PublicationFenceAck",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "stopEpoch": 1,
+      "cancelEpoch": 0,
+      "publicationScope": {
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1"
+      },
+      "operationId": "stop-1",
+      "digest": "sha256:27c8fa8c09213e1df09094c50b125aa2ea00bcac8a32689b285cb3e2609a057c",
+      "outcomes": [
+        {
+          "candidateSeq": 1,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 1,
+            "candidateSeq": 1,
+            "textId": "text-1",
+            "kind": "final",
+            "messageId": "message-1",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        }
+      ],
+      "helpers": []
+    },
+    "valid": true,
+    "against": "stop before pull",
+    "matches": true
+  },
+  {
+    "name": "stop suppressed candidate",
+    "type": "PublicationFenceAck",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "stopEpoch": 1,
+      "cancelEpoch": 0,
+      "publicationScope": {
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1"
+      },
+      "operationId": "stop-1",
+      "digest": "sha256:27c8fa8c09213e1df09094c50b125aa2ea00bcac8a32689b285cb3e2609a057c",
+      "outcomes": [
+        {
+          "candidateSeq": 1,
+          "disposition": "suppressed",
+          "rejected": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "candidateSeq": 1,
+            "textId": "text-1",
+            "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+            "finalActionKey": {
+              "workId": "work-2",
+              "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+              "nativeTurnId": "native-1",
+              "callId": "call-a"
+            },
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "outcomeRevision": 1,
+            "disposition": "suppressed_stopped",
+            "reason": "stopped",
+            "fence": {
+              "operationId": "stop-1",
+              "digest": "sha256:27c8fa8c09213e1df09094c50b125aa2ea00bcac8a32689b285cb3e2609a057c"
+            }
+          }
+        }
+      ],
+      "helpers": []
+    },
+    "valid": true,
+    "against": "stop before pull",
+    "matches": true
+  },
+  {
+    "name": "65 candidates page zero request",
+    "type": "PublicationFencePageRequest",
+    "body": {
+      "v": 1,
+      "pageVersion": 2,
+      "fence": {
+        "v": 1,
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "stopEpoch": 1,
+        "cancelEpoch": 0,
+        "publicationScope": {
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "publicationEpoch": 2,
+          "bindingSnapshotId": "binding-1"
+        },
+        "operationId": "stop-1",
+        "digest": "sha256:27c8fa8c09213e1df09094c50b125aa2ea00bcac8a32689b285cb3e2609a057c"
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "65 candidates page zero ACK",
+    "type": "PublicationFenceAckV2",
+    "body": {
+      "v": 1,
+      "pageVersion": 2,
+      "fence": {
+        "v": 1,
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "stopEpoch": 1,
+        "cancelEpoch": 0,
+        "publicationScope": {
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "publicationEpoch": 2,
+          "bindingSnapshotId": "binding-1"
+        },
+        "operationId": "stop-1",
+        "digest": "sha256:27c8fa8c09213e1df09094c50b125aa2ea00bcac8a32689b285cb3e2609a057c"
+      },
+      "snapshot": {
+        "digest": "sha256:e6acae48647c8b2bf70fb2a7ec6e5c16d45129249b63496223c919b2891f3090",
+        "outcomeCount": 65,
+        "helperCount": 0
+      },
+      "offset": 0,
+      "outcomes": [
+        {
+          "candidateSeq": 1,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 1,
+            "candidateSeq": 1,
+            "textId": "text-001",
+            "kind": "final",
+            "messageId": "msg-001",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 2,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 2,
+            "candidateSeq": 2,
+            "textId": "text-002",
+            "kind": "final",
+            "messageId": "msg-002",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 3,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 3,
+            "candidateSeq": 3,
+            "textId": "text-003",
+            "kind": "final",
+            "messageId": "msg-003",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 4,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 4,
+            "candidateSeq": 4,
+            "textId": "text-004",
+            "kind": "final",
+            "messageId": "msg-004",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 5,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 5,
+            "candidateSeq": 5,
+            "textId": "text-005",
+            "kind": "final",
+            "messageId": "msg-005",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 6,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 6,
+            "candidateSeq": 6,
+            "textId": "text-006",
+            "kind": "final",
+            "messageId": "msg-006",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 7,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 7,
+            "candidateSeq": 7,
+            "textId": "text-007",
+            "kind": "final",
+            "messageId": "msg-007",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 8,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 8,
+            "candidateSeq": 8,
+            "textId": "text-008",
+            "kind": "final",
+            "messageId": "msg-008",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 9,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 9,
+            "candidateSeq": 9,
+            "textId": "text-009",
+            "kind": "final",
+            "messageId": "msg-009",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 10,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 10,
+            "candidateSeq": 10,
+            "textId": "text-010",
+            "kind": "final",
+            "messageId": "msg-010",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 11,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 11,
+            "candidateSeq": 11,
+            "textId": "text-011",
+            "kind": "final",
+            "messageId": "msg-011",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 12,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 12,
+            "candidateSeq": 12,
+            "textId": "text-012",
+            "kind": "final",
+            "messageId": "msg-012",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 13,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 13,
+            "candidateSeq": 13,
+            "textId": "text-013",
+            "kind": "final",
+            "messageId": "msg-013",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 14,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 14,
+            "candidateSeq": 14,
+            "textId": "text-014",
+            "kind": "final",
+            "messageId": "msg-014",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 15,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 15,
+            "candidateSeq": 15,
+            "textId": "text-015",
+            "kind": "final",
+            "messageId": "msg-015",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 16,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 16,
+            "candidateSeq": 16,
+            "textId": "text-016",
+            "kind": "final",
+            "messageId": "msg-016",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 17,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 17,
+            "candidateSeq": 17,
+            "textId": "text-017",
+            "kind": "final",
+            "messageId": "msg-017",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 18,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 18,
+            "candidateSeq": 18,
+            "textId": "text-018",
+            "kind": "final",
+            "messageId": "msg-018",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 19,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 19,
+            "candidateSeq": 19,
+            "textId": "text-019",
+            "kind": "final",
+            "messageId": "msg-019",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 20,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 20,
+            "candidateSeq": 20,
+            "textId": "text-020",
+            "kind": "final",
+            "messageId": "msg-020",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 21,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 21,
+            "candidateSeq": 21,
+            "textId": "text-021",
+            "kind": "final",
+            "messageId": "msg-021",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 22,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 22,
+            "candidateSeq": 22,
+            "textId": "text-022",
+            "kind": "final",
+            "messageId": "msg-022",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 23,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 23,
+            "candidateSeq": 23,
+            "textId": "text-023",
+            "kind": "final",
+            "messageId": "msg-023",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 24,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 24,
+            "candidateSeq": 24,
+            "textId": "text-024",
+            "kind": "final",
+            "messageId": "msg-024",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 25,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 25,
+            "candidateSeq": 25,
+            "textId": "text-025",
+            "kind": "final",
+            "messageId": "msg-025",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 26,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 26,
+            "candidateSeq": 26,
+            "textId": "text-026",
+            "kind": "final",
+            "messageId": "msg-026",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 27,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 27,
+            "candidateSeq": 27,
+            "textId": "text-027",
+            "kind": "final",
+            "messageId": "msg-027",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 28,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 28,
+            "candidateSeq": 28,
+            "textId": "text-028",
+            "kind": "final",
+            "messageId": "msg-028",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 29,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 29,
+            "candidateSeq": 29,
+            "textId": "text-029",
+            "kind": "final",
+            "messageId": "msg-029",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 30,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 30,
+            "candidateSeq": 30,
+            "textId": "text-030",
+            "kind": "final",
+            "messageId": "msg-030",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 31,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 31,
+            "candidateSeq": 31,
+            "textId": "text-031",
+            "kind": "final",
+            "messageId": "msg-031",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 32,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 32,
+            "candidateSeq": 32,
+            "textId": "text-032",
+            "kind": "final",
+            "messageId": "msg-032",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 33,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 33,
+            "candidateSeq": 33,
+            "textId": "text-033",
+            "kind": "final",
+            "messageId": "msg-033",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 34,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 34,
+            "candidateSeq": 34,
+            "textId": "text-034",
+            "kind": "final",
+            "messageId": "msg-034",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 35,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 35,
+            "candidateSeq": 35,
+            "textId": "text-035",
+            "kind": "final",
+            "messageId": "msg-035",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 36,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 36,
+            "candidateSeq": 36,
+            "textId": "text-036",
+            "kind": "final",
+            "messageId": "msg-036",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 37,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 37,
+            "candidateSeq": 37,
+            "textId": "text-037",
+            "kind": "final",
+            "messageId": "msg-037",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 38,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 38,
+            "candidateSeq": 38,
+            "textId": "text-038",
+            "kind": "final",
+            "messageId": "msg-038",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 39,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 39,
+            "candidateSeq": 39,
+            "textId": "text-039",
+            "kind": "final",
+            "messageId": "msg-039",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 40,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 40,
+            "candidateSeq": 40,
+            "textId": "text-040",
+            "kind": "final",
+            "messageId": "msg-040",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 41,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 41,
+            "candidateSeq": 41,
+            "textId": "text-041",
+            "kind": "final",
+            "messageId": "msg-041",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 42,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 42,
+            "candidateSeq": 42,
+            "textId": "text-042",
+            "kind": "final",
+            "messageId": "msg-042",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 43,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 43,
+            "candidateSeq": 43,
+            "textId": "text-043",
+            "kind": "final",
+            "messageId": "msg-043",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 44,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 44,
+            "candidateSeq": 44,
+            "textId": "text-044",
+            "kind": "final",
+            "messageId": "msg-044",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 45,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 45,
+            "candidateSeq": 45,
+            "textId": "text-045",
+            "kind": "final",
+            "messageId": "msg-045",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 46,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 46,
+            "candidateSeq": 46,
+            "textId": "text-046",
+            "kind": "final",
+            "messageId": "msg-046",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 47,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 47,
+            "candidateSeq": 47,
+            "textId": "text-047",
+            "kind": "final",
+            "messageId": "msg-047",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 48,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 48,
+            "candidateSeq": 48,
+            "textId": "text-048",
+            "kind": "final",
+            "messageId": "msg-048",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 49,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 49,
+            "candidateSeq": 49,
+            "textId": "text-049",
+            "kind": "final",
+            "messageId": "msg-049",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 50,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 50,
+            "candidateSeq": 50,
+            "textId": "text-050",
+            "kind": "final",
+            "messageId": "msg-050",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 51,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 51,
+            "candidateSeq": 51,
+            "textId": "text-051",
+            "kind": "final",
+            "messageId": "msg-051",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 52,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 52,
+            "candidateSeq": 52,
+            "textId": "text-052",
+            "kind": "final",
+            "messageId": "msg-052",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 53,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 53,
+            "candidateSeq": 53,
+            "textId": "text-053",
+            "kind": "final",
+            "messageId": "msg-053",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 54,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 54,
+            "candidateSeq": 54,
+            "textId": "text-054",
+            "kind": "final",
+            "messageId": "msg-054",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 55,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 55,
+            "candidateSeq": 55,
+            "textId": "text-055",
+            "kind": "final",
+            "messageId": "msg-055",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 56,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 56,
+            "candidateSeq": 56,
+            "textId": "text-056",
+            "kind": "final",
+            "messageId": "msg-056",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 57,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 57,
+            "candidateSeq": 57,
+            "textId": "text-057",
+            "kind": "final",
+            "messageId": "msg-057",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 58,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 58,
+            "candidateSeq": 58,
+            "textId": "text-058",
+            "kind": "final",
+            "messageId": "msg-058",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 59,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 59,
+            "candidateSeq": 59,
+            "textId": "text-059",
+            "kind": "final",
+            "messageId": "msg-059",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 60,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 60,
+            "candidateSeq": 60,
+            "textId": "text-060",
+            "kind": "final",
+            "messageId": "msg-060",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 61,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 61,
+            "candidateSeq": 61,
+            "textId": "text-061",
+            "kind": "final",
+            "messageId": "msg-061",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 62,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 62,
+            "candidateSeq": 62,
+            "textId": "text-062",
+            "kind": "final",
+            "messageId": "msg-062",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 63,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 63,
+            "candidateSeq": 63,
+            "textId": "text-063",
+            "kind": "final",
+            "messageId": "msg-063",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        },
+        {
+          "candidateSeq": 64,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 64,
+            "candidateSeq": 64,
+            "textId": "text-064",
+            "kind": "final",
+            "messageId": "msg-064",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        }
+      ],
+      "helpers": []
+    },
+    "valid": true,
+    "against": "65 candidates page zero request",
+    "matches": true
+  },
+  {
+    "name": "65 candidates continuation",
+    "type": "PublicationFencePageRequest",
+    "body": {
+      "v": 1,
+      "pageVersion": 2,
+      "fence": {
+        "v": 1,
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "stopEpoch": 1,
+        "cancelEpoch": 0,
+        "publicationScope": {
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "publicationEpoch": 2,
+          "bindingSnapshotId": "binding-1"
+        },
+        "operationId": "stop-1",
+        "digest": "sha256:27c8fa8c09213e1df09094c50b125aa2ea00bcac8a32689b285cb3e2609a057c"
+      },
+      "cursor": {
+        "snapshotDigest": "sha256:e6acae48647c8b2bf70fb2a7ec6e5c16d45129249b63496223c919b2891f3090",
+        "offset": 64
+      }
+    },
+    "valid": true
+  },
+  {
+    "name": "65 candidates complete digest after final page",
+    "type": "PublicationFenceAckV2",
+    "body": {
+      "v": 1,
+      "pageVersion": 2,
+      "fence": {
+        "v": 1,
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "stopEpoch": 1,
+        "cancelEpoch": 0,
+        "publicationScope": {
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "publicationEpoch": 2,
+          "bindingSnapshotId": "binding-1"
+        },
+        "operationId": "stop-1",
+        "digest": "sha256:27c8fa8c09213e1df09094c50b125aa2ea00bcac8a32689b285cb3e2609a057c"
+      },
+      "snapshot": {
+        "digest": "sha256:e6acae48647c8b2bf70fb2a7ec6e5c16d45129249b63496223c919b2891f3090",
+        "outcomeCount": 65,
+        "helperCount": 0
+      },
+      "offset": 64,
+      "outcomes": [
+        {
+          "candidateSeq": 65,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 65,
+            "candidateSeq": 65,
+            "textId": "text-065",
+            "kind": "final",
+            "messageId": "msg-065",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        }
+      ],
+      "helpers": []
+    },
+    "valid": true,
+    "against": "65 candidates continuation",
+    "matches": true,
+    "chain": [
+      "65 candidates page zero ACK"
+    ],
+    "complete": true
+  },
+  {
+    "name": "65 candidates foreign snapshot ACK",
+    "type": "PublicationFenceAckV2",
+    "body": {
+      "v": 1,
+      "pageVersion": 2,
+      "fence": {
+        "v": 1,
+        "scope": {
+          "ownerId": "owner-1",
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "bindingEpoch": 3,
+          "routeEpoch": 8
+        },
+        "stopEpoch": 1,
+        "cancelEpoch": 0,
+        "publicationScope": {
+          "workId": "work-2",
+          "containerId": "container-3",
+          "conversationId": "conversation-4",
+          "publicationEpoch": 2,
+          "bindingSnapshotId": "binding-1"
+        },
+        "operationId": "stop-1",
+        "digest": "sha256:27c8fa8c09213e1df09094c50b125aa2ea00bcac8a32689b285cb3e2609a057c"
+      },
+      "snapshot": {
+        "digest": "sha256:d42fa648125f107d8749f521e76a685614651abec9a24e92be936d87296e2def",
+        "outcomeCount": 65,
+        "helperCount": 0
+      },
+      "offset": 64,
+      "outcomes": [
+        {
+          "candidateSeq": 65,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 65,
+            "candidateSeq": 65,
+            "textId": "text-065",
+            "kind": "final",
+            "messageId": "msg-065",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1
+          }
+        }
+      ],
+      "helpers": []
+    },
+    "valid": true,
+    "against": "65 candidates continuation",
+    "matches": false,
+    "chain": [
+      "65 candidates page zero ACK"
+    ],
+    "complete": false
+  },
+  {
+    "name": "v4 rejected publication delivery",
+    "type": "CommandsResponse",
+    "body": {
+      "v": 1,
+      "commands": [
+        {
+          "commandId": "delivery-1",
+          "workId": "work-2",
+          "op": "work_publication_rejected",
+          "args": {},
+          "createdAt": "2026-12-06T11:00:00Z",
+          "deliveryCount": 1,
+          "publicationRejection": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "candidateSeq": 1,
+            "textId": "text-1",
+            "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+            "finalActionKey": {
+              "workId": "work-2",
+              "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+              "nativeTurnId": "native-1",
+              "callId": "call-a"
+            },
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "outcomeRevision": 1,
+            "disposition": "rejected",
+            "reason": "render_mismatch"
+          }
+        }
+      ],
+      "workContractVersion": 4
+    },
+    "valid": true
+  },
+  {
+    "name": "v4 Workcore publication ACK",
+    "type": "HostAckRequest",
+    "body": {
+      "v": 1,
+      "commandId": "delivery-1",
+      "workId": "work-2",
+      "outcome": "accepted",
+      "workContractVersion": 4,
+      "publicationAck": {
+        "v": 1,
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1",
+        "candidateSeq": 1,
+        "textId": "text-1",
+        "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+        "outcomeRevision": 1,
+        "disposition": "rejected",
+        "digest": "sha256:01cad532885c20fbe48a7de4db635a7599e3bf9fa90032be1e77fd7a318e3815",
+        "stage": "work_publication"
+      }
+    },
+    "valid": true,
+    "against": "v4 rejected publication delivery",
+    "matches": true
+  },
+  {
+    "name": "Core ACK cannot clear v4 publication delivery",
+    "type": "HostAckRequest",
+    "body": {
+      "v": 1,
+      "commandId": "delivery-1",
+      "workId": "work-2",
+      "outcome": "accepted",
+      "workContractVersion": 4,
+      "publicationAck": {
+        "v": 1,
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1",
+        "candidateSeq": 1,
+        "textId": "text-1",
+        "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+        "outcomeRevision": 1,
+        "disposition": "rejected",
+        "digest": "sha256:01cad532885c20fbe48a7de4db635a7599e3bf9fa90032be1e77fd7a318e3815",
+        "stage": "core_rejected"
+      }
+    },
+    "valid": false,
+    "schemaInvalid": true
+  },
+  {
+    "name": "cancel one publication attempt",
+    "type": "PublicationFenceV1",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "parentExecutionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "stopEpoch": 0,
+      "cancelEpoch": 2,
+      "publicationScope": {
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1"
+      },
+      "operationId": "cancel-2",
+      "digest": "sha256:c8cfd42719728f4c8f48a755cde0e07732609b9d72b92e8f7a9e4e09f18b4154"
+    },
+    "valid": true
+  },
+  {
+    "name": "cancel exact suppressed attempt",
+    "type": "PublicationFenceAck",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "parentExecutionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "stopEpoch": 0,
+      "cancelEpoch": 2,
+      "publicationScope": {
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1"
+      },
+      "operationId": "cancel-2",
+      "digest": "sha256:c8cfd42719728f4c8f48a755cde0e07732609b9d72b92e8f7a9e4e09f18b4154",
+      "outcomes": [
+        {
+          "candidateSeq": 1,
+          "disposition": "suppressed",
+          "rejected": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "candidateSeq": 1,
+            "textId": "text-1",
+            "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+            "finalActionKey": {
+              "workId": "work-2",
+              "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+              "nativeTurnId": "native-1",
+              "callId": "call-a"
+            },
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "outcomeRevision": 1,
+            "disposition": "suppressed_cancelled",
+            "reason": "cancelled",
+            "fence": {
+              "operationId": "cancel-2",
+              "digest": "sha256:c8cfd42719728f4c8f48a755cde0e07732609b9d72b92e8f7a9e4e09f18b4154"
+            }
+          }
+        }
+      ],
+      "helpers": []
+    },
+    "valid": true,
+    "against": "cancel one publication attempt",
+    "matches": true
+  },
+  {
+    "name": "cancel ACK of different attempt",
+    "type": "PublicationFenceAck",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "parentExecutionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "stopEpoch": 0,
+      "cancelEpoch": 2,
+      "publicationScope": {
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1"
+      },
+      "operationId": "cancel-2",
+      "digest": "sha256:c8cfd42719728f4c8f48a755cde0e07732609b9d72b92e8f7a9e4e09f18b4154",
+      "outcomes": [
+        {
+          "candidateSeq": 1,
+          "disposition": "suppressed",
+          "rejected": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "candidateSeq": 1,
+            "textId": "text-1",
+            "executionRequestId": "foreign",
+            "finalActionKey": {
+              "workId": "work-2",
+              "executionRequestId": "foreign",
+              "nativeTurnId": "native-1",
+              "callId": "call-a"
+            },
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "outcomeRevision": 1,
+            "disposition": "suppressed_cancelled",
+            "reason": "cancelled",
+            "fence": {
+              "operationId": "cancel-2",
+              "digest": "sha256:c8cfd42719728f4c8f48a755cde0e07732609b9d72b92e8f7a9e4e09f18b4154"
+            }
+          }
+        }
+      ],
+      "helpers": []
+    },
+    "valid": false
+  },
+  {
+    "name": "two outcomes for one candidate",
+    "type": "PublicationFenceAck",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "parentExecutionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "stopEpoch": 0,
+      "cancelEpoch": 2,
+      "publicationScope": {
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1"
+      },
+      "operationId": "cancel-2",
+      "digest": "sha256:c8cfd42719728f4c8f48a755cde0e07732609b9d72b92e8f7a9e4e09f18b4154",
+      "outcomes": [
+        {
+          "candidateSeq": 1,
+          "disposition": "suppressed",
+          "rejected": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "candidateSeq": 1,
+            "textId": "text-1",
+            "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+            "finalActionKey": {
+              "workId": "work-2",
+              "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+              "nativeTurnId": "native-1",
+              "callId": "call-a"
+            },
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "outcomeRevision": 1,
+            "disposition": "suppressed_cancelled",
+            "reason": "cancelled",
+            "fence": {
+              "operationId": "cancel-2",
+              "digest": "sha256:c8cfd42719728f4c8f48a755cde0e07732609b9d72b92e8f7a9e4e09f18b4154"
+            }
+          }
+        },
+        {
+          "candidateSeq": 1,
+          "disposition": "already_published",
+          "visible": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "publicationSeq": 1,
+            "candidateSeq": 1,
+            "textId": "text-1",
+            "kind": "final",
+            "messageId": "message-1",
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "publicationRevision": 1,
+            "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1"
+          }
+        }
+      ],
+      "helpers": []
+    },
+    "valid": false
+  },
+  {
+    "name": "duplicate helper IDs cannot close",
+    "type": "PublicationFenceAck",
+    "body": {
+      "v": 1,
+      "scope": {
+        "ownerId": "owner-1",
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "bindingEpoch": 3,
+        "routeEpoch": 8
+      },
+      "parentExecutionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+      "stopEpoch": 0,
+      "cancelEpoch": 2,
+      "publicationScope": {
+        "workId": "work-2",
+        "containerId": "container-3",
+        "conversationId": "conversation-4",
+        "publicationEpoch": 2,
+        "bindingSnapshotId": "binding-1"
+      },
+      "operationId": "cancel-2",
+      "digest": "sha256:c8cfd42719728f4c8f48a755cde0e07732609b9d72b92e8f7a9e4e09f18b4154",
+      "outcomes": [
+        {
+          "candidateSeq": 1,
+          "disposition": "suppressed",
+          "rejected": {
+            "v": 1,
+            "workId": "work-2",
+            "containerId": "container-3",
+            "conversationId": "conversation-4",
+            "publicationEpoch": 2,
+            "bindingSnapshotId": "binding-1",
+            "candidateSeq": 1,
+            "textId": "text-1",
+            "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+            "finalActionKey": {
+              "workId": "work-2",
+              "executionRequestId": "3fb74d6eaa52493f101f2baf86ec8245e38b63dfbd3db94a8751b8d9a1e69bbb:8:l:1",
+              "nativeTurnId": "native-1",
+              "callId": "call-a"
+            },
+            "renderDigest": "sha256:6f6b47e2d4f2bca2176a63faf7b7315f7e06601710ea40ff832aeb5f79208e0b",
+            "outcomeRevision": 1,
+            "disposition": "suppressed_cancelled",
+            "reason": "cancelled",
+            "fence": {
+              "operationId": "cancel-2",
+              "digest": "sha256:c8cfd42719728f4c8f48a755cde0e07732609b9d72b92e8f7a9e4e09f18b4154"
+            }
+          }
+        }
+      ],
+      "helpers": [
+        {
+          "helperId": "h",
+          "expectedCoreRunKey": "r"
+        },
+        {
+          "helperId": "h",
+          "expectedCoreRunKey": "r2"
+        }
+      ]
+    },
+    "valid": false
+  }
+]

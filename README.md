@@ -2,7 +2,7 @@
 
 The client connects your Mac or Linux computer to Breans. The assistant uses it to carry out tasks in a folder you choose, while the local Work core keeps state and results on the computer.
 
-[Download the latest build](https://github.com/shanja-glinka/breans-my-computer/releases/latest) · [Sources](source/README.md) · [CI checks](https://github.com/shanja-glinka/breans-my-computer/actions/workflows/client.yml) · [Report a problem](https://github.com/shanja-glinka/breans-my-computer/issues)
+[Download the latest build](https://github.com/shanja-glinka/breans-my-computer/releases/latest) · [Build from source](BUILDING.md) · [CI checks](https://github.com/shanja-glinka/breans-my-computer/actions/workflows/client.yml) · [Report a problem](https://github.com/shanja-glinka/breans-my-computer/issues)
 
 ## Before you connect
 
@@ -11,7 +11,7 @@ The program runs with your user's permissions. For a first try, choose a separat
 - Breans receives connection details, permissions, tasks and results. The selected model provider receives the material it needs to answer.
 - The computer key, the Telegram session and the local Work database stay on the computer. The local socket trusts programs of the same OS user.
 - When you give it a meeting link, the bot joins as a guest from this computer and participants can see it. Speech is recognized on the computer. The model provider receives the transcript text that the assistant reads. Audio is deleted after recognition and the transcript is kept for 30 days. This needs the Work core enabled with `breans work on`; the first meeting downloads about 780 MB of tools.
-- Screen viewing and input control need separate permissions. Frames pass through Breans in memory. See the [client description](source/README.md) for details on permissions and data.
+- Screen viewing and input control need separate permissions. Frames pass through Breans in memory. See [data and permissions](BUILDING.md#data-and-permissions) for details.
 
 ## Download and verify
 
@@ -59,19 +59,21 @@ To disconnect completely, revoke the computer in Breans and separately revoke pe
 
 ## Check the sources
 
-`source` contains a selected snapshot of the code of three programs. `hostpair` handles the connection, `hostworker` carries out tasks, and `workcore` stores state and the journal. A build for reading and testing does not connect the computer or include the Breans distribution configuration.
+This repository is where the program is developed. `hostpair` handles the connection, `hostworker` carries out tasks, and `workcore` stores state and the journal. The code that the program has in common with the Breans server is copied into [`shared`](shared/README.md). A build for reading and testing does not connect the computer or include the Breans distribution configuration.
 
 ```sh
-python3 -B source/build.py ../breans-bin --target linux/amd64
-python3 -B -m unittest discover -s ci -p 'test_*.py'
+python3 -B build.py ../breans-bin --target linux/amd64
+go test ./...
 ```
+
+[Building](BUILDING.md) describes the folders, the tests and what the official release adds.
 
 Omit `--target` to build all four variants. On each architecture CI runs a local project with the executor turned off. It checks that repeating one command creates one task, that text is preserved and that a stop still holds after a restart.
 
-Official files are built in a separate Breans pipeline with release settings and signing. Before publishing, CI checks the official signed manifest, the installation scripts and the guide, runs the verified WorkCore on each system and checks the contents of the four archives again. A local build gets a different label, so byte-for-byte identical binaries are not claimed. `provenance.json` links the source commit, the public tag, the deployed version and the package hashes. It describes the release. The signed document is `release.json`.
+Official files are built in a separate Breans pipeline with release settings and signing. Before publishing, CI checks the official signed manifest, the installation scripts and the guide, runs the verified WorkCore on each system and checks the contents of the four archives again. A local build gets a different label, so byte-for-byte identical binaries are not claimed. `provenance.json` links the commit and tree of this repository, the public tag, the deployed version and the package hashes. It describes the release. The signed document is `release.json`.
 
-- [Source contents and build inputs](source/SOURCE.json) · [Release scripts](source/RELEASE-SOURCE.json) · [Checksums](source/SHA256SUMS)
-- [Go components and resources](source/SBOM.cdx.json) · [Upstream notices](source/UPSTREAM-NOTICES.json) · [Rust/WASM sources and notices](wasm/README.md)
+- [Release scripts](release/) · [Install from an archive](release/INSTALL.md) · [WorkCore guide](guide/WORKCORE.md)
+- [Go components and resources](SBOM.cdx.json) · [Upstream notices](UPSTREAM-NOTICES.json) · [Rust/WASM notices](wasm/README.md)
 
 The code is published for review. Publication does not add a separate open-source license to Breans' own code. Third-party components are covered by their authors' terms.
 

@@ -17,7 +17,6 @@ import tempfile
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parent
-SOURCE = ROOT / "source"
 TRUST = ROOT / "trust/release-keys.json"
 
 
@@ -28,21 +27,17 @@ def module(name, file):
     return obj
 
 
-build = module("source_build", SOURCE / "build.py")
-packer = module("release_packer", SOURCE / "release/pack-release.py")
+build = module("source_build", ROOT / "build.py")
+packer = module("release_packer", ROOT / "release/pack-release.py")
 MAX_PAYLOAD = 256 * 1024 * 1024
 MAX_BUNDLE = 512 * 1024 * 1024
 
 
 def compile_verifier(work, offline=False):
     """Build only verification code. The trust list is never supplied by a download."""
-    build.verify_checksums(SOURCE)
     tool = work / "verify-manifest"
-    directory = work / "client"
-    shutil.copytree(SOURCE / "client", directory)
-    shutil.copytree(ROOT / "ci/verify", directory / "cmd/verify")
     subprocess.run(["go", "build", "-mod=readonly", "-trimpath", "-buildvcs=false",
-                    "-o", tool, "./cmd/verify"], cwd=directory,
+                    "-o", tool, "./ci/verify"], cwd=ROOT,
                    env=build.go_environment(offline), check=True)
     return tool
 

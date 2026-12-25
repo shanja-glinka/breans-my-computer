@@ -1,0 +1,96 @@
+package loopv1
+
+// ToolTeamWork lets the owner's personal assistant start a work of a team by the owner's own request and tell how it goes (IMPL-122, D-224).
+// It is optional in a frozen catalogue, so an input frozen before it stays complete.
+const ToolTeamWork = "team_work"
+
+// Operations of [ToolTeamWork].
+const (
+	// TeamWorkOptions lists the teams, the projects and the computers.
+	TeamWorkOptions = "options"
+	// TeamWorkStart starts a work.
+	TeamWorkStart = "start"
+	// TeamWorkAssemble has a team made for the owner's request; it starts the work by itself.
+	TeamWorkAssemble = "assemble"
+	// TeamWorkAnswer passes the owner's answer to the question of a team that is being made.
+	TeamWorkAnswer = "answer"
+	// TeamWorkStatus tells how the latest works and the teams being made go.
+	TeamWorkStatus = "status"
+)
+
+// TeamWorkToolProfile reports whether a catalogue may carry the tool: the live turns of the owner's personal chat alone. A group, a run of an
+// assignment and a turn of the agent's own initiative never have it.
+func TeamWorkToolProfile(profile string) bool {
+	return profile == ToolProfileText || profile == ToolProfileComputer
+}
+
+// Values of [TeamWorkFolder].Kind.
+const (
+	// TeamWorkFolderNew makes a new project folder on the computer.
+	TeamWorkFolderNew = "new"
+	// TeamWorkFolderSame goes on with the project of an earlier work.
+	TeamWorkFolderSame = "same"
+)
+
+// TeamWorkFolder is the project folder of a work; absent makes a new one named after the work when the team works in a folder.
+type TeamWorkFolder struct {
+	Kind string `json:"kind"`
+	// Name is the name of a new folder.
+	Name string `json:"name,omitempty"`
+	// WorkID is the earlier work of the project.
+	WorkID string `json:"workId,omitempty"`
+}
+
+// TeamWorkArgs are the arguments of [ToolTeamWork].
+type TeamWorkArgs struct {
+	Op         string          `json:"op"`
+	TeamID     string          `json:"teamId,omitempty"`
+	Title      string          `json:"title,omitempty"`
+	ComputerID string          `json:"computerId,omitempty"`
+	Folder     *TeamWorkFolder `json:"folder,omitempty"`
+	// Finish asks the team to lead the project until its result is ready.
+	Finish bool `json:"finish,omitempty"`
+	// Note is what the assistant adds to the owner's words.
+	Note string `json:"note,omitempty"`
+	// SourcePosition is the bracket number of the owner's message that holds the request; the message of this turn when it is absent.
+	SourcePosition int64 `json:"sourcePosition,omitempty"`
+	// ID and Text are the request of a team that asks and the owner's answer to it.
+	ID   string `json:"id,omitempty"`
+	Text string `json:"text,omitempty"`
+}
+
+// Validate reports ErrInvalid unless the arguments carry one operation with only its own fields.
+func (a TeamWorkArgs) Validate() error {
+	switch a.Op {
+	case TeamWorkOptions, TeamWorkStatus:
+		if a != (TeamWorkArgs{Op: a.Op}) {
+			return ErrInvalid
+		}
+		return nil
+	case TeamWorkAnswer:
+		if a.ID == "" || a.Text == "" || a != (TeamWorkArgs{Op: a.Op, ID: a.ID, Text: a.Text}) {
+			return ErrInvalid
+		}
+		return nil
+	case TeamWorkStart, TeamWorkAssemble:
+		if (a.Op == TeamWorkStart) != (a.TeamID != "") || a.Title == "" || a.SourcePosition < 0 || a.ID != "" || a.Text != "" {
+			return ErrInvalid
+		}
+		if f := a.Folder; f != nil {
+			switch f.Kind {
+			case TeamWorkFolderNew:
+				if f.WorkID != "" {
+					return ErrInvalid
+				}
+			case TeamWorkFolderSame:
+				if f.WorkID == "" || f.Name != "" {
+					return ErrInvalid
+				}
+			default:
+				return ErrInvalid
+			}
+		}
+		return nil
+	}
+	return ErrInvalid
+}

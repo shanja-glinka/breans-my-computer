@@ -1,0 +1,1905 @@
+{
+  "$schema": "https://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "components": [
+    {
+      "bom-ref": "pkg:golang/github.com/andybalholm/brotli@v1.2.3",
+      "name": "github.com/andybalholm/brotli",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:8H1qwOkl2LPfjf3YezB90JnCliZb6SInJ/OJkEbA5NQ="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:rzTDkvFWvIrjDXZHkuS16NPggd91W3kUSvPlQ1pLaKY="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/andybalholm/brotli@v1.2.3",
+      "type": "library",
+      "version": "v1.2.3"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/beorn7/perks@v1.0.1",
+      "name": "github.com/beorn7/perks",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/beorn7/perks@v1.0.1",
+      "type": "library",
+      "version": "v1.0.1"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/caarlos0/env/v11@v11.4.1",
+      "name": "github.com/caarlos0/env/v11",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:fYwH0sWEsBSMPG7t4e/PEfTFzrWrpjyygXyUnWiSwEw="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:qupehSf/Y0TUTsxKywqRt/vJjN5nz6vauiYEUUr8P4U="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/caarlos0/env/v11@v11.4.1",
+      "type": "library",
+      "version": "v11.4.1"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/cenkalti/backoff/v4@v4.3.0",
+      "name": "github.com/cenkalti/backoff/v4",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:MyRJ/UdXutAwSAT+s3wNd7MfTIcy71VQueUuFK343L8="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:Y3VNntkOUPxTVeUxJ/G5vcM//AlwfmyYozVcomhLiZE="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/cenkalti/backoff/v4@v4.3.0",
+      "type": "library",
+      "version": "v4.3.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/cenkalti/backoff/v5@v5.0.3",
+      "name": "github.com/cenkalti/backoff/v5",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:ZN+IMa753KfX5hd8vVaMixjnqRZ3y8CuJKRKj1xcsSM="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:rkhZdG3JZukswDf7f0cwqPNk4K0sa+F97BxZthm/crw="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/cenkalti/backoff/v5@v5.0.3",
+      "type": "library",
+      "version": "v5.0.3"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/cespare/xxhash/v2@v2.3.0",
+      "name": "github.com/cespare/xxhash/v2",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/cespare/xxhash/v2@v2.3.0",
+      "type": "library",
+      "version": "v2.3.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/coder/websocket@v1.8.15",
+      "name": "github.com/coder/websocket",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:6B2JPeOGlpff2Uz6vOEH1Vzpi0iUz20A+lPVhPHtNUA="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:NX3SzP+inril6yawo5CQXx8+fk145lPDC6pumgx0mVg="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/coder/websocket@v1.8.15",
+      "type": "library",
+      "version": "v1.8.15"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/creack/pty@v1.1.24",
+      "name": "github.com/creack/pty",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:bJrF4RRfyJnbTJqzRLHzcGaZK1NeM5kTC9jGgovnR1s="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:08sCNb52WyoAwi2QDyzUCTgcvVFhUzewun7wtTfvcwE="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/creack/pty@v1.1.24",
+      "type": "library",
+      "version": "v1.1.24"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/fastschema/qjs@v0.0.6",
+      "name": "github.com/fastschema/qjs",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:C45KMmQMd21UwsUAmQHxUxiWOfzwTg1GJW0DA0AbFEE="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:bbg36wxXnx8g0FdKIe5+nCubrQvHa7XEVWqUptjHt/A="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/fastschema/qjs@v0.0.6",
+      "type": "library",
+      "version": "v0.0.6"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/go-faster/errors@v0.8.0",
+      "name": "github.com/go-faster/errors",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:9T9eJrM+72dFk7n4DfhuaDDe6cyuFCSW2oNUkN77Yqc="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:5ySTjWFiphBs07IKuiL69nxdfd5+fzh1u7FPGZP2quo="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/go-faster/errors@v0.8.0",
+      "type": "library",
+      "version": "v0.8.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/go-faster/jx@v1.2.0",
+      "name": "github.com/go-faster/jx",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:T2YHJPrFaYu21fJtUxC9GzmluKu8rVIFDwwGBKTDseI="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:UWLOVDmMG597a5tBFPLIWJdUxz5/2emOpfsj9Neg0PE="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/go-faster/jx@v1.2.0",
+      "type": "library",
+      "version": "v1.2.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/go-faster/xor@v1.0.0",
+      "name": "github.com/go-faster/xor",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:2o8vTOgErSGHP3/7XwA5ib1FTtUsNtwCoLLBjl31X38="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:x5CaDY9UKErKzqfRfFZdfu+OSTfoZny3w5Ak7UxcipQ="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/go-faster/xor@v1.0.0",
+      "type": "library",
+      "version": "v1.0.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/go-logr/logr@v1.4.4",
+      "name": "github.com/go-logr/logr",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:tG4xh9yMsRCAiodLVTxyrkzSZ9+o0L1Kg/+cPVcbP/8="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:9T104GzyrTigFIr8wt5mBrctHMim0Nb2HLGrmQ40KvY="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/go-logr/logr@v1.4.4",
+      "type": "library",
+      "version": "v1.4.4"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/go-logr/stdr@v1.2.2",
+      "name": "github.com/go-logr/stdr",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:hSWxHoqTgW2S2qGc0LTAI563KZ5YKYRhT3MFKZMbjag="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:mMo/vtBO5dYbehREoey6XUKy/eSumjCCveDpRre4VKE="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/go-logr/stdr@v1.2.2",
+      "type": "library",
+      "version": "v1.2.2"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/google/jsonschema-go@v0.4.3",
+      "name": "github.com/google/jsonschema-go",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:/DBOLZTfDow7pe2GmaJNhltueGTtDKICi8V8p+DQPd0="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:r5quNTdLOYEz95Ru18zA0ydNbBuYoo9tgaYcxEYhJVE="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/google/jsonschema-go@v0.4.3",
+      "type": "library",
+      "version": "v0.4.3"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/google/uuid@v1.6.0",
+      "name": "github.com/google/uuid",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/google/uuid@v1.6.0",
+      "type": "library",
+      "version": "v1.6.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/gotd/ige@v0.3.0",
+      "name": "github.com/gotd/ige",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:4f6LEHWsVDLBG0bT9wWG2/9TZb5aWm265G8ZlTXmRRU="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:FE9bTaQtvfArizAcZuI4sS6gXaEUBmixdUufVHoCKac="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/gotd/ige@v0.3.0",
+      "type": "library",
+      "version": "v0.3.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/gotd/log@v0.1.0",
+      "name": "github.com/gotd/log",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:4LJUEvafD1xtBwx2QkrlzFnRgbYXTlWqJPDi8BvrLbU="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:5ilhdu1Ux0QvDY/FF3Ojfw24Ws3SlCtyLwOpXy8KYXs="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/gotd/log@v0.1.0",
+      "type": "library",
+      "version": "v0.1.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/gotd/neo@v0.1.5",
+      "name": "github.com/gotd/neo",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:oj0iQfMbGClP8xI59x7fE/uHoTJD7NZH9oV1WNuPukQ="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:9A2a4bn9zL6FADufBdt7tZt+WMhvZoc5gWXihOPoiBQ="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/gotd/neo@v0.1.5",
+      "type": "library",
+      "version": "v0.1.5"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/gotd/td@v0.179.0",
+      "name": "github.com/gotd/td",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:Sjoe8ahUfO6lDdeqQcmct3OcZKx9MPs8NmEgO+CF0PI="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:YLyTwY41uDQycrhoYBPhJC4QxL1JDyfBCCVzFrrUFvk="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/gotd/td@v0.179.0",
+      "type": "library",
+      "version": "v0.179.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/grpc-ecosystem/grpc-gateway/v2@v2.30.0",
+      "name": "github.com/grpc-ecosystem/grpc-gateway/v2",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:/Tnpcb2E0Pz/tN9s3bfEY2Q8ePCEX9iuS+cneUwncnw="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:zOBXOsUaBSjKgmH4OGzV1esUpR3oUSCPYVd2cUBjKYY="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/grpc-ecosystem/grpc-gateway/v2@v2.30.0",
+      "type": "library",
+      "version": "v2.30.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/klauspost/compress@v1.19.2",
+      "name": "github.com/klauspost/compress",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:hMRETovs/pu/dVWN7zIT1PGG8t509MwT6bO7XSi26R8="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:cwPg85FWrGar70rWktvGQj8/hthj3wpl0PGDogxkrSQ="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/klauspost/compress@v1.19.2",
+      "type": "library",
+      "version": "v1.19.2"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/modelcontextprotocol/go-sdk@v1.7.0",
+      "name": "github.com/modelcontextprotocol/go-sdk",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:yqjY2dsbKAC0LSuWZVBMrHgiG8ukXv6NRo0JiALay44="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:dL7u98E/zjJTGzEq+j30jQ8K2k1mb6LeAH4inEcSGts="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/modelcontextprotocol/go-sdk@v1.7.0",
+      "type": "library",
+      "version": "v1.7.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/munnerz/goautoneg@v0.0.0-20191010083416-a7dc8b61c822",
+      "name": "github.com/munnerz/goautoneg",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:+n7T8mK8HuQTcFwEeznm/DIxMOiR9yIdICNftLE1DvQ="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/munnerz/goautoneg@v0.0.0-20191010083416-a7dc8b61c822",
+      "type": "library",
+      "version": "v0.0.0-20191010083416-a7dc8b61c822"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/ncruces/go-sqlite3@v0.32.0",
+      "name": "github.com/ncruces/go-sqlite3",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:hNBUXp88LrfQCsuyXLqWTbTUG35sUuktDsqhhgHvU20="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:MIWTK60ONDl0oVY073zYvJP21C3Dly6P9bxVpgkLwdQ="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/ncruces/go-sqlite3@v0.32.0",
+      "type": "library",
+      "version": "v0.32.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/ncruces/julianday@v1.0.0",
+      "name": "github.com/ncruces/julianday",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:fH0OKwa7NWvniGQtxdJRxAgkBMolni2BjDHaWTxqt7M="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:Dusn2KvZrrovOMJuOt0TNXL6tB7U2E8kvza5fFc9G7g="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/ncruces/julianday@v1.0.0",
+      "type": "library",
+      "version": "v1.0.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/openai/openai-go/v3@v3.111.0",
+      "name": "github.com/openai/openai-go/v3",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:RIMqCxOABWIq2ht4QxVELHA/W3YfRGNtJYaRNdStwGI="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:KCeYk1MPEj+nMO1zwjdhg04u7OUbBcsTXBKlbF45oHI="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/openai/openai-go/v3@v3.111.0",
+      "type": "library",
+      "version": "v3.111.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/prometheus/client_golang@v1.24.1",
+      "name": "github.com/prometheus/client_golang",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:JnJkREXzWxUdCuPFpIWZiPispT9xVV59uiuyR2bPlnU="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:F+oSRECHg4sse5ucfYpYDeIv/hu68Zo0uoHKetWnzcE="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/prometheus/client_golang@v1.24.1",
+      "type": "library",
+      "version": "v1.24.1"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/prometheus/client_model@v0.6.2",
+      "name": "github.com/prometheus/client_model",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:oBsgwpGs7iVziMvrGhE53c/GrLUsZdHnqNwqPLxwZyk="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:y3m2F6Gdpfy6Ut/GBsUqTWZqCUvMVzSfMLjcu6wAwpE="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/prometheus/client_model@v0.6.2",
+      "type": "library",
+      "version": "v0.6.2"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/prometheus/common@v0.70.1",
+      "name": "github.com/prometheus/common",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:1HvjP4D5oL3t8RsPlwxA9onvvStjtIHYE5XuuwOi/PY="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:VdFUQDMZK3VLkurFUVhia6uys/0suUp86TJz5qbJRhc="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/prometheus/common@v0.70.1",
+      "type": "library",
+      "version": "v0.70.1"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/prometheus/procfs@v0.22.0",
+      "name": "github.com/prometheus/procfs",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:6q9+/JL9IKAPbCmBrv9n5O5Ty3NKnciV5X7YGw0oics="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:CvmFr/GVhIjIvWJZW3tgkODBQMRIf0EyWMQLHCHab58="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/prometheus/procfs@v0.22.0",
+      "type": "library",
+      "version": "v0.22.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/refraction-networking/utls@v1.8.2",
+      "name": "github.com/refraction-networking/utls",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:j4Q1gJj0xngdeH+Ox/qND11aEfhpgoEvV+S9iJ2IdQo="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:jkSOEkLqn+S/jtpEHPOsVv/4V4EVnelwbMQl4vCWXAM="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/refraction-networking/utls@v1.8.2",
+      "type": "library",
+      "version": "v1.8.2"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/segmentio/asm@v1.2.1",
+      "name": "github.com/segmentio/asm",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:DTNbBqs57ioxAD4PrArqftgypG4/qNpXoJx8TVXxPR0="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:BqMnlJP91P8d+4ibuonYZw9mfnzI9HfxselHZr5aAcs="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/segmentio/asm@v1.2.1",
+      "type": "library",
+      "version": "v1.2.1"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/segmentio/encoding@v0.5.4",
+      "name": "github.com/segmentio/encoding",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:OW1VRern8Nw6ITAtwSZ7Idrl3MXCFwXHPgqESYfvNt0="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:HS1ZKa3kSN32ZHVZ7ZLPLXWvOVIiZtyJnO1gPH1sKt0="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/segmentio/encoding@v0.5.4",
+      "type": "library",
+      "version": "v0.5.4"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/tetratelabs/wazero@v1.11.0",
+      "name": "github.com/tetratelabs/wazero",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:+gKemEuKCTevU4d7ZTzlsvgd1uaToIDtlQlmNbwqYhA="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:eV28rsN8Q+xwjogd7f4/Pp4xFxO7uOGbLcD/LzB1wiU="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/tetratelabs/wazero@v1.11.0",
+      "type": "library",
+      "version": "v1.11.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/tidwall/gjson@v1.20.6",
+      "name": "github.com/tidwall/gjson",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:Wk62aj5eK6e5MC+hn9fkRb4KndcvFWAtKIMVN/naHxQ="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:jV1Xkr7LRLVFhesDFU/nInoQ+MjVlnuqkUreTWMveUo="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/tidwall/gjson@v1.20.6",
+      "type": "library",
+      "version": "v1.20.6"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/tidwall/match@v1.1.1",
+      "name": "github.com/tidwall/match",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:+Ho715JplO36QYgwN9PGYNhgZvoUSc9X2c80KVTi+GA="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:eRSPERbgtNPcGhD8UCthc6PmLEQXEWd3PRB5JTxsfmM="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/tidwall/match@v1.1.1",
+      "type": "library",
+      "version": "v1.1.1"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/tidwall/pretty@v1.3.0",
+      "name": "github.com/tidwall/pretty",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:DZmEzADnMIbThFXXslDgq9C0LCC/xzMrONm7iM77RM0="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:ITEVvHYasfjBbM0u2Pg8T2nJnzm8xPwvNhhsoaGGjNU="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/tidwall/pretty@v1.3.0",
+      "type": "library",
+      "version": "v1.3.0"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/tidwall/sjson@v1.2.5",
+      "name": "github.com/tidwall/sjson",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:kLy8mja+1c9jlljvWTlSazM7cKDRfJuR/bOJhcY5NcY="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:Fvgq9kS/6ociJEDnK0Fk1cpYF4FIW6ZF7LAe+6jwd28="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/tidwall/sjson@v1.2.5",
+      "type": "library",
+      "version": "v1.2.5"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/yosida95/uritemplate/v3@v3.0.2",
+      "name": "github.com/yosida95/uritemplate/v3",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:ILOh0sOhIJR3+L/8afwt/kE++YT040gmv5BQTMR2HP4="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/yosida95/uritemplate/v3@v3.0.2",
+      "type": "library",
+      "version": "v3.0.2"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/yuin/goldmark@v1.8.6",
+      "name": "github.com/yuin/goldmark",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:d0VcaP1sx9GkFVkoW+KtggpGi2KZ965i14b0+bDQST4="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:ip/1k0VRfGynBgxOz0yCqHrbZXhcjxyuS66Brc7iBKg="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/yuin/goldmark@v1.8.6",
+      "type": "library",
+      "version": "v1.8.6"
+    },
+    {
+      "bom-ref": "pkg:golang/go.opentelemetry.io/auto/sdk@v1.2.1",
+      "name": "go.opentelemetry.io/auto/sdk",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:KRTj+aOaElaLi+wW1kO/DZRXwkF4C5xPbEe3ZiIhN7Y="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/go.opentelemetry.io/auto/sdk@v1.2.1",
+      "type": "library",
+      "version": "v1.2.1"
+    },
+    {
+      "bom-ref": "pkg:golang/go.opentelemetry.io/otel@v1.47.0",
+      "name": "go.opentelemetry.io/otel",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:j7ALJ/zgkS7Z6aeJW09p8VC9804bC+PpeTfCD4XPnOM="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:8wS9O2qfXrYrzp6hIF/HOYJJf/wIhFPhR2xLuP+iXQU="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/go.opentelemetry.io/otel@v1.47.0",
+      "type": "library",
+      "version": "v1.47.0"
+    },
+    {
+      "bom-ref": "pkg:golang/go.opentelemetry.io/otel/exporters/otlp/otlptrace@v1.46.0",
+      "name": "go.opentelemetry.io/otel/exporters/otlp/otlptrace",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:OFnwLJr+pF3iHrlGSzbxyuo6/6HyBlnlN1CWEJmBVcw="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:716wFneO0ov19A2beH5hjfh9AK5z/VWNAtDijp1Y0/g="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/go.opentelemetry.io/otel/exporters/otlp/otlptrace@v1.46.0",
+      "type": "library",
+      "version": "v1.46.0"
+    },
+    {
+      "bom-ref": "pkg:golang/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.46.0",
+      "name": "go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:KrC1YrQeSt46ITMWAbgQx1M1eV1/1TKzttrBzymPmss="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:zDSEzoEqsOrgBeGvH66KRgxh90VonFyJqBHA0Pk3+rM="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp@v1.46.0",
+      "type": "library",
+      "version": "v1.46.0"
+    },
+    {
+      "bom-ref": "pkg:golang/go.opentelemetry.io/otel/log@v1.47.0",
+      "name": "go.opentelemetry.io/otel/log",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:cOTS1CcLbSQeZKanGJ+0JpF/+t4PELi3O3bbl2lqCcI="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:9byitSQ5pLC6PpqwGXjqdMKya6ZTswHRZh2vvXT33nw="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/go.opentelemetry.io/otel/log@v1.47.0",
+      "type": "library",
+      "version": "v1.47.0"
+    },
+    {
+      "bom-ref": "pkg:golang/go.opentelemetry.io/otel/metric@v1.47.0",
+      "name": "go.opentelemetry.io/otel/metric",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:4PptaldXx3Eat1XjMZ68pPJEs5wrhlemctZE9a3UdWY="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:ADGSXxRrXM6bjbvLo535EstVFlPpPYZm4LBKixjDHwU="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/go.opentelemetry.io/otel/metric@v1.47.0",
+      "type": "library",
+      "version": "v1.47.0"
+    },
+    {
+      "bom-ref": "pkg:golang/go.opentelemetry.io/otel/sdk@v1.47.0",
+      "name": "go.opentelemetry.io/otel/sdk",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:zWXEr4j2lFefG87TU6Yg8a7ngfohIKFZHKp0Hf5hC6I="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:VUc24kiOeoGsxG8G9ULx3fWKvB7jMhnGE8Oi607lgR0="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/go.opentelemetry.io/otel/sdk@v1.47.0",
+      "type": "library",
+      "version": "v1.47.0"
+    },
+    {
+      "bom-ref": "pkg:golang/go.opentelemetry.io/otel/trace@v1.47.0",
+      "name": "go.opentelemetry.io/otel/trace",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:JOjX/Oci8K94QHddo+bbfya/Ai/nf6/dt9ZfrFNWSrM="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:jNaSLa2PZEYFG6fRjJABAu+bw4FS08uDmPg28lTghu0="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/go.opentelemetry.io/otel/trace@v1.47.0",
+      "type": "library",
+      "version": "v1.47.0"
+    },
+    {
+      "bom-ref": "pkg:golang/go.opentelemetry.io/proto/otlp@v1.11.0",
+      "name": "go.opentelemetry.io/proto/otlp",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:5rrYs0Ykyj50sdU/JU0x8etU+LubXWb+gED6TbEdMIk="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:SmVizdCOAm3XBtG1g1NnOdhW6jtddT72hLMhv8VwA8E="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/go.opentelemetry.io/proto/otlp@v1.11.0",
+      "type": "library",
+      "version": "v1.11.0"
+    },
+    {
+      "bom-ref": "pkg:golang/go.uber.org/multierr@v1.11.0",
+      "name": "go.uber.org/multierr",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:blXXJkSxSSfBVBlC76pxqeO+LN3aDfLQo+309xJstO0="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:20+QtiLqy0Nd6FdQB9TLXag12DsQkrbs3htMFfDN80Y="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/go.uber.org/multierr@v1.11.0",
+      "type": "library",
+      "version": "v1.11.0"
+    },
+    {
+      "bom-ref": "pkg:golang/golang.org/x/crypto@v0.58.0",
+      "name": "golang.org/x/crypto",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:COkYLr4k7nDI4r6QtMML2AfzeIswWHAJthLS6K/M/54="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:Xh+kl5A+M0gMiWDytH2Hhr5Z7WbNCpv/eB/EFgfSk+w="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/golang.org/x/crypto@v0.58.0",
+      "type": "library",
+      "version": "v0.58.0"
+    },
+    {
+      "bom-ref": "pkg:golang/golang.org/x/image@v0.46.0",
+      "name": "golang.org/x/image",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:b1+oYj0Jbp6K5MDT4i4/eZpYlk3V8SJhhDKh6LBHAyQ="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:3B3W05VGVQyuXucLINLjXKrqISASfi4Xj+iCVkLMwew="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/golang.org/x/image@v0.46.0",
+      "type": "library",
+      "version": "v0.46.0"
+    },
+    {
+      "bom-ref": "pkg:golang/golang.org/x/net@v0.62.0",
+      "name": "golang.org/x/net",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:WgDCOTH8iwtB66T4/GfI94AHo/hhdb7Hah9NDseQfiI="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/golang.org/x/net@v0.62.0",
+      "type": "library",
+      "version": "v0.62.0"
+    },
+    {
+      "bom-ref": "pkg:golang/golang.org/x/oauth2@v0.36.0",
+      "name": "golang.org/x/oauth2",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:peZ/1z27fi9hUOFCAZaHyrpWG5lwe0RJEEEeH0ThlIs="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:YDBUJMTkDnJS+A4BP4eZBjCqtokkg1hODuPjwiGPO7Q="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/golang.org/x/oauth2@v0.36.0",
+      "type": "library",
+      "version": "v0.36.0"
+    },
+    {
+      "bom-ref": "pkg:golang/golang.org/x/sync@v0.24.0",
+      "name": "golang.org/x/sync",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:iqiDrGoDgyuvAKrhLQthUEzU/R378N78gXbBjxed7oA="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:sUUOizhqBxiL6pEWpqNLUiaJn1ShEbZ6BBqskPbjZm0="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/golang.org/x/sync@v0.24.0",
+      "type": "library",
+      "version": "v0.24.0"
+    },
+    {
+      "bom-ref": "pkg:golang/golang.org/x/sys@v0.49.0",
+      "name": "golang.org/x/sys",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/golang.org/x/sys@v0.49.0",
+      "type": "library",
+      "version": "v0.49.0"
+    },
+    {
+      "bom-ref": "pkg:golang/golang.org/x/text@v0.43.0",
+      "name": "golang.org/x/text",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:1QivrlhwAsnMOcqgOdl9my7s9OyZl8O5/UGUTJVXoWc="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:hbSIYA/amXcRXTFSZqh8tWHEoqRvvbKPJ2uz/KU+a+s="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/golang.org/x/text@v0.43.0",
+      "type": "library",
+      "version": "v0.43.0"
+    },
+    {
+      "bom-ref": "pkg:golang/golang.org/x/time@v0.15.0",
+      "name": "golang.org/x/time",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:bbrp8t3bGUeFOx08pvsMYRTCVSMk89u4tKbNOZbp88U="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:Y4YMaQmXwGQZoFaVFk4YpCt4FLQMYKZe9oeV/f4MSno="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/golang.org/x/time@v0.15.0",
+      "type": "library",
+      "version": "v0.15.0"
+    },
+    {
+      "bom-ref": "pkg:golang/google.golang.org/genai@v1.85.0",
+      "name": "google.golang.org/genai",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:BNe7OS4a6XbkawMjyajfmTO1Q/deFwaRpNqL4tJdaZc="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:XTYQT1qTkN5laC3YARQcUvSmDgcN6gSLmc3tiknGRzk="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/google.golang.org/genai@v1.85.0",
+      "type": "library",
+      "version": "v1.85.0"
+    },
+    {
+      "bom-ref": "pkg:golang/google.golang.org/genproto/googleapis/api@v0.0.0-20260819154853-08b0e4226688",
+      "name": "google.golang.org/genproto/googleapis/api",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:ax2KzoSRIZU/M0cIxri3pKxy99vniH1PVxWC6si/eZI="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:1RJ9BQGyNdZwkGc1eTqkErfRZ6RJyYPHZo73BZ1vQqI="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/google.golang.org/genproto/googleapis/api@v0.0.0-20260819154853-08b0e4226688",
+      "type": "library",
+      "version": "v0.0.0-20260819154853-08b0e4226688"
+    },
+    {
+      "bom-ref": "pkg:golang/google.golang.org/genproto/googleapis/rpc@v0.0.0-20260831171406-18b4a7587f8a",
+      "name": "google.golang.org/genproto/googleapis/rpc",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:3Dnd1cDaZlB68lziofO+bJXpjOy8UfRv8Unt+yH8tQ4="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:DjtHYE8FKJLivXcBEjGwndXfIC23G0VpXiXKqG179uA="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/google.golang.org/genproto/googleapis/rpc@v0.0.0-20260831171406-18b4a7587f8a",
+      "type": "library",
+      "version": "v0.0.0-20260831171406-18b4a7587f8a"
+    },
+    {
+      "bom-ref": "pkg:golang/google.golang.org/grpc@v1.83.2",
+      "name": "google.golang.org/grpc",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:EManeRomTObA0BU7I8vXgg/78uE5MJ9M8B39EX2WscU="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:YPI1hK3kDked6iHvgX3tR0y+nX/qpMFKhPgFsokw1S8="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/google.golang.org/grpc@v1.83.2",
+      "type": "library",
+      "version": "v1.83.2"
+    },
+    {
+      "bom-ref": "pkg:golang/google.golang.org/protobuf@v1.36.12",
+      "name": "google.golang.org/protobuf",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/google.golang.org/protobuf@v1.36.12",
+      "type": "library",
+      "version": "v1.36.12"
+    },
+    {
+      "bom-ref": "pkg:golang/rsc.io/qr@v0.2.0",
+      "name": "rsc.io/qr",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:6vBLea5/NRMVTz8V66gipeLycZMl/+UlFmk8DvqQ6WY="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:IF+uZjkb9fqyeF/4tlBoynqmQxUoPfWEKh921coOuXs="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/rsc.io/qr@v0.2.0",
+      "type": "library",
+      "version": "v0.2.0"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/resvg.wasm",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b8bf23a430a976110ba17a746b91ee8994577a806adc068dd5f731a6adc2a89e"
+        }
+      ],
+      "name": "adapters/videoengine/assets/resvg.wasm",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/DejaVuSans-Bold.ttf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e6476c1b80502924294eed40894c5b18e06c181444ca953e5334262df9c27724"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/DejaVuSans-Bold.ttf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/DejaVuSans-BoldOblique.ttf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "eb436dca0c2594b73d8b603b892e374fdfd8d885d25ffb4f18df4c4c0b49e50f"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/DejaVuSans-BoldOblique.ttf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/DejaVuSans-Oblique.ttf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "4af75fa16ee6d3ad43e1ecec41862c24954af26a55c6bb1ebb27bd486a50f5f4"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/DejaVuSans-Oblique.ttf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/DejaVuSans.ttf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7da195a74c55bef988d0d48f9508bd5d849425c1770dba5d7bfc6ce9ed848954"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/DejaVuSans.ttf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/DejaVuSansMono-Bold.ttf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/DejaVuSansMono-Bold.ttf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/DejaVuSansMono.ttf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/DejaVuSansMono.ttf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/DejaVuSerif-Bold.ttf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c47b5527bcdc8dcf9ea8c77054454c5a884beaca2f44851a2a823ee639cbf07f"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/DejaVuSerif-Bold.ttf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/DejaVuSerif-BoldItalic.ttf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8d3dd3d31350309042ed226af82b34539bd773518e6107cb352712853ba80308"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/DejaVuSerif-BoldItalic.ttf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/DejaVuSerif-Italic.ttf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2e39b1d50f90b933b00c7bb54a96afd3f86419b3d717c7cf202e36f2d4973e47"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/DejaVuSerif-Italic.ttf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/DejaVuSerif.ttf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "42d1edeb7952f31b1f96d767ed7030b08a39e0c372b0071641518864e2bffb51"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/DejaVuSerif.ttf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/texgyreschola-bold.otf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "988c7b2a0ff0eae77d1df3338751b3c47a5e759117734a375b8e7f9de80e698b"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/texgyreschola-bold.otf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/texgyreschola-bolditalic.otf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "95f085da44c04817771f2a3a754b6eeb442b9a79e79f51dc3b0612e3cc0d75cc"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/texgyreschola-bolditalic.otf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/texgyreschola-italic.otf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2f45b8c394037951aaec73d947f0b0c3af715950f8f207c9f4290ba37a53a4d2"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/texgyreschola-italic.otf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    },
+    {
+      "bom-ref": "adapters/videoengine/assets/fonts/texgyreschola-regular.otf",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "935b82e25f56b1d1276ca82793205e8ce254fbb37ebd38bedf7388cef21fbf44"
+        }
+      ],
+      "name": "adapters/videoengine/assets/fonts/texgyreschola-regular.otf",
+      "properties": [
+        {
+          "name": "breans:notice_inventory",
+          "value": "UPSTREAM-NOTICES.json"
+        }
+      ],
+      "type": "file"
+    }
+  ],
+  "compositions": [
+    {
+      "aggregate": "incomplete"
+    }
+  ],
+  "metadata": {
+    "component": {
+      "name": "Breans My Computer",
+      "type": "application"
+    },
+    "properties": [
+      {
+        "name": "breans:scope",
+        "value": "selected Go modules and embedded third-party video assets"
+      }
+    ]
+  },
+  "specVersion": "1.6",
+  "version": 1
+}

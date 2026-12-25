@@ -1,22 +1,19 @@
-# SVG rasterizer source and third-party notices
+# Third-party notices of the SVG rasterizer
 
-The client embeds `resvg.wasm`. The Rust wrapper and its locked build inputs
-are in `resvgwasm/`. `INVENTORY.json` records SHA-256 digests of the exported
-source files, every registry package in the lockfile and each copied notice.
+The program embeds `resvg.wasm`. The Rust wrapper and its locked build inputs
+are in [`adapters/videoengine/resvgwasm`](../adapters/videoengine/resvgwasm).
+`INVENTORY.json` records SHA-256 digests of these files, every registry package
+in the lockfile and each copied notice.
 
-The original build used Rust 1.100.1, the `wasm32-wasip1` target and SIMD.
-To rebuild, install that toolchain and add the target, then run:
+The committed file was built with Rust 1.100.1, the `wasm32-wasip1` target and
+SIMD. To rebuild it for comparison, install that toolchain and run:
 
 ```sh
 rustup target add --toolchain 1.100.1 wasm32-wasip1
-cd resvgwasm
+cd adapters/videoengine/resvgwasm
 RUSTFLAGS="-C target-feature=+simd128" cargo +1.100.1 build --locked --release --target wasm32-wasip1
-shasum -a 256 target/wasm32-wasip1/release/breans_resvg.wasm
+shasum -a 256 target/wasm32-wasip1/release/breans_resvg.wasm ../assets/resvg.wasm
 ```
-
-The original `resvgwasm/build.sh` expects a sibling `assets` directory in
-the source layout. The commands above leave the rebuilt file in Cargo's
-output directory so it can be compared with the embedded asset.
 
 Each package's Cargo license declaration is recorded verbatim. License,
 copyright and attribution files from its crates.io release archive are
@@ -27,6 +24,6 @@ accompany the upstream attribution, which includes the original copyright
 notice. License declarations and notices can also cover files in the
 crate's source distribution that the WASM build does not use, such as tests.
 
-This inventory covers the Cargo lockfile and the exported rebuild inputs.
-Rust toolchain and target runtime components have their own provenance and
-notices outside the Cargo lockfile.
+This inventory covers the Cargo lockfile and the build inputs. Rust toolchain
+and target runtime components have their own provenance and notices outside
+the Cargo lockfile.

@@ -1,0 +1,59 @@
+# Building Breans — My Computer
+
+Three programs are built from this repository: `hostpair` (connects the computer), `hostworker` (carries out tasks) and `workcore` (the local Work core). They target macOS and Linux on arm64 and amd64. Being able to build for a system does not by itself confirm that every function works there.
+
+## Quick start
+
+Use Python 3.9 or later and the exact Go version of `go.mod`. The result appears in a new directory outside the repository.
+
+```sh
+python3 -B build.py ../breans-bin --target darwin/arm64
+```
+
+Choose darwin/arm64, darwin/amd64, linux/arm64 or linux/amd64. Omit `--target` to build all 12 executables. Go downloads modules from the public Go Module Proxy and checks them against `go.sum`. Use `--offline` with a populated module cache. The build needs no account, no `.env`, no Breans server and no Telegram application variables.
+
+In the output directory `BUILD.json` names the commit, the Go version, the targets, and the size and SHA-256 of every file, and `SHA256SUMS` lists the checksums. `WORKCORE.md` is generated from the `guide` inputs. Local builds are labeled `dev-source-…`. The official package adds trust keys, CLI and tool metadata, the Telegram application parameters and its own label, so its bytes differ.
+
+## Where things are
+
+| Folder | What it holds |
+| --- | --- |
+| `cmd` | The three programs, and `personalclis`, which prepares the list of provider CLIs for a release |
+| `app`, `domain`, `ports` | What the program does, its rules and the interfaces it needs |
+| `adapters`, `platform` | Provider CLIs, files, SQLite, Telegram, the browser, meetings, video and other outside things |
+| `shared` | A copy of the code that the program has in common with the Breans server, see [its README](shared/README.md). Do not edit it here |
+| `release` | Installer, launcher, lifecycle commands, the official build recipe and their tests |
+| `guide` | The WorkCore guide for local clients and the product requests it quotes |
+| `ci`, `verify.py`, `trust` | Checks of this repository, verification of downloads and the public keys |
+| `third-party`, `wasm` | Notices of the Go modules and of the SVG rasterizer |
+
+Dependencies point inward: `domain`, then `app`, `ports`, `adapters` and `cmd`. `golangci-lint` holds the borders.
+
+## Tests
+
+```sh
+go test ./...
+(cd release && python3 -B -m unittest discover -p 'test_*.py')
+python3 -B -m unittest discover -s ci -p 'test_*.py'
+python3 -B ci/check.py --target linux/amd64
+```
+
+Tests that need a real provider, a real browser or a real meeting have build tags and do not run by default. The checks that run the program together with the server are in the server repository, which is not public.
+
+After a change of `go.mod` run `python3 release/inventory.py`, after a change of `adapters/videoengine/resvgwasm/Cargo.lock` run `python3 release/wasm_notices.py`. `ci/check.py` refuses outdated lists.
+
+## Data and permissions
+
+The owner confirms the computer's enrollment code in Breans. The computer keeps its own key and exchanges registration, permissions, tasks and results with Breans. Selected model providers receive the inputs they need for a turn. GitHub is handled by Breans. The Telegram integration connects to Telegram and keeps its session on the computer. WorkCore stores local Work state and results in SQLite. Its Unix socket trusts the OS user ID, so use trusted local clients. Role and project permissions govern access to the selected Work folder and to platform execution. Screen viewing and input have separate authorizations. Frames pass through Breans in memory and stay out of chat history and session logs. Stop the local worker, disable start on login, revoke the server registration and revoke external access separately. A standard uninstall preserves WorkCore data and user projects.
+
+Process control needs `ps` with the `lstart` field (procps or procps-ng on Linux). The installed program synchronizes startup with `lockf` on macOS or `flock` on Linux. Background startup uses launchd or user systemd.
+
+## Official releases
+
+`release/build.sh` is the official recipe. It needs the lists of provider CLIs and tools (`go run ./cmd/personalclis`) and takes the release label from the deployment that will publish the package. Signing happens in the Breans pipeline. The archive tool takes an already signed feed, checks the selected files against its manifest and writes an archive. Signature trust and installation are checked separately on an approved package.
+
+The CycloneDX 1.6 inventory is marked incomplete: it lists the linked Go modules and the embedded third-party video assets. The Rust toolchain and WASI system components, the provider CLIs, the desktop agent, ffmpeg, speech tools and voices are supplied separately.
+
+## Contributions and support
+
+For a change, describe the affected system and permission boundary and attach focused build or test results. For support, give the OS, architecture, build label or commit and short steps to reproduce. Remove credentials and personal content from logs. See the [home page](README.md#feedback) for reporting channels.

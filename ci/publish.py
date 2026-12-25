@@ -72,10 +72,10 @@ def signed_feed(work, tool, release, serial, target_only=None):
     if len(files) != len(data["files"]) or sum(size for _, size in files.values()) > 2**30:
         raise ValueError("unexpected signed file set or total size")
     for name in verify.packer.SHARED:
-        if verify.build.sha256(verify.SOURCE / "release" / name) != files[name][0]:
+        if verify.build.sha256(verify.ROOT / "release" / name) != files[name][0]:
             raise ValueError(f"the published source does not match signed {name}")
     guide = work / "WORKCORE.md"
-    render = verify.SOURCE / "guide"
+    render = verify.ROOT / "guide"
     subprocess.run([sys.executable, "-B", render / "render-workcore-guide.py",
                     render / "WORKCORE.md", render / "operations.json", guide], check=True)
     guide_name = next(name for name in files if name.startswith("workcore-guide-"))
@@ -155,8 +155,8 @@ def prepare(output, stage_sha, serial, offline):
                     verify.verify_bundle(path, item["target"], tool, release, serial) != receipt):
                 raise ValueError("download verification failed")
             print(f"Verified {item['target']} {item['sha256']}")
-    for filename in ("SOURCE.json", "SBOM.cdx.json", "UPSTREAM-NOTICES.json", "RELEASE-SOURCE.json"):
-        shutil.copyfile(verify.SOURCE / filename, output / filename)
+    for filename in ("SBOM.cdx.json", "UPSTREAM-NOTICES.json"):
+        shutil.copyfile(repo / filename, output / filename)
     shutil.copyfile(repo / "wasm/INVENTORY.json", output / "WASM-INVENTORY.json")
     tag = f"v{serial}-{release}"
     run = os.getenv("GITHUB_RUN_ID")
@@ -167,8 +167,7 @@ def prepare(output, stage_sha, serial, offline):
         "publicTag": tag,
         "stageCommit": stage_sha,
         "publisherRun": f"{home}/actions/runs/{run}" if run else None,
-        "sourceCommit": json.loads((output / "SOURCE.json").read_bytes())["monorepoCommit"],
-        "sourceChecksumsSha256": verify.build.sha256(verify.SOURCE / "SHA256SUMS"),
+        "publicTree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], cwd=repo, text=True).strip(),
         "trustListSha256": verify.build.sha256(verify.TRUST),
         "archives": index["downloads"],
     })
