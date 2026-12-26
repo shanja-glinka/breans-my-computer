@@ -105,7 +105,8 @@ const (
 
 func (s State) showsRunFacts(it Item) bool {
 	if it.AssigneeID == s.cooperator() && it.AssigneeID != "" {
-		return it.internalPart() || s.Project.group(it.ID) >= 0 || s.Project.organizer(it.ID)
+		return it.internalPart() || s.Project.group(it.ID) >= 0 || s.Project.organizer(it.ID) ||
+			it.Kind == ItemKindCoordination && len(s.awaitingAcceptance(it.AssigneeID)) > 0
 	}
 	if it.AssigneeID != s.Work.RepresentativeID || it.AssigneeID == "" {
 		return false
@@ -113,12 +114,64 @@ func (s State) showsRunFacts(it Item) bool {
 	return isHumanRoot(it) || len(s.awaitingAcceptance(it.AssigneeID)) > 0
 }
 
+// assignmentRuns limits the computer's work-wide journal to the assignment
+// being judged. A coordination turn can cover several pending packets. Older
+// journals without item ids are ambiguous as soon as a second root exists.
+func (s State) assignmentRuns(ii int, facts []RunFact) []RunFact {
+	if facts == nil {
+		return nil
+	}
+	it := s.Items[ii]
+	roots := map[int]bool{s.assignmentRoot(ii): true}
+	if it.Kind == ItemKindCoordination || it.AssigneeID == s.Work.RepresentativeID && !isHumanRoot(it) {
+		for _, part := range s.awaitingAcceptance(it.AssigneeID) {
+			roots[s.assignmentRoot(part)] = true
+		}
+	}
+	unlinked := s.Project == nil && len(roots) == 1
+	for i, candidate := range s.Items {
+		if isHumanRoot(candidate) && !roots[i] {
+			unlinked = false
+			break
+		}
+	}
+	out := make([]RunFact, 0, len(facts))
+	for _, fact := range facts {
+		if fact.AttemptID != "" {
+			if ai := s.attemptIndex(fact.AttemptID); ai >= 0 {
+				attempt := s.Attempts[ai]
+				if fact.ItemID != "" && fact.ItemID != attempt.ItemID {
+					continue
+				}
+				fact.ItemID = attempt.ItemID
+			}
+		}
+		if fact.ItemID == "" {
+			if !unlinked {
+				continue
+			}
+		} else if i := s.itemIndex(fact.ItemID); i < 0 || !roots[s.assignmentRoot(i)] {
+			continue
+		}
+		out = append(out, fact)
+	}
+	return out
+}
+
 func (c *contextBuilder) runFactsSection(facts []RunFact) {
 	if facts == nil {
 		return
 	}
-	facts = slices.Clone(facts)
 	slices.SortStableFunc(facts, func(a, b RunFact) int {
+		if (a.ItemID == "") != (b.ItemID == "") {
+			if a.ItemID == "" {
+				return 1
+			}
+			return -1
+		}
+		if a.ItemID != "" && a.AtMs != b.AtMs {
+			return cmp.Compare(b.AtMs, a.AtMs)
+		}
 		if a.ByChecker != b.ByChecker {
 			if a.ByChecker {
 				return -1
@@ -129,15 +182,18 @@ func (c *contextBuilder) runFactsSection(facts []RunFact) {
 	})
 	var out strings.Builder
 	fmt.Fprintf(&out, "## %s\n", titleRunFacts)
+	if len(facts) > 0 {
+		out.WriteString("Past runs only. Read-only access alone cannot prove independent review. Match the exact tree and current conditions before citing a check.\n")
+	}
 	limit := min(maxRunFactsBytes, c.room()-1)
 	lines := 0
 	for _, fact := range facts {
 		if fact.Kind != "run" && fact.Kind != "check" && fact.Kind != "look" {
 			continue
 		}
-		source := "writing participant"
+		source := "write access"
 		if fact.ByChecker {
-			source = "checker"
+			source = "read-only"
 		}
 		name := oneLine(fact.Name, 96)
 		if strings.ContainsAny(name, "/\\") {
@@ -153,6 +209,8 @@ func (c *contextBuilder) runFactsSection(facts []RunFact) {
 		}
 		if projectCommitID(fact.Tree) {
 			line += " | tree " + fact.Tree
+		} else {
+			line += " | tree unknown"
 		}
 		switch {
 		case fact.TimedOut:
@@ -186,7 +244,7 @@ func (c *contextBuilder) runFactsSection(facts []RunFact) {
 		}
 	}
 	if lines == 0 {
-		out.WriteString("The computer ran nothing\n")
+		out.WriteString("No matching run in the available journal.\n")
 	}
 	if out.Len() > limit {
 		c.omitted = append(c.omitted, titleRunFacts)

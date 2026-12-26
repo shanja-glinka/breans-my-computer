@@ -106,6 +106,7 @@ Commands:
             file allow PATH and permits edits separately with file write NAME. See file folders|readonly NAME|forget NAME.
   works     list the registered works
   command   apply any command: --work W --op OP [--payload JSON] [--actor A] [--command-id ID]
+  agent-grant  preview (same options as issue) shows the proposed scope, MCP and revoke arguments without granting access
   agent-grant  issue --work W --participant A --credential-file NEW [--recipients B,C] [--broadcast] [--read-inbox] [--read-own-profile] [--wake-recipient B] [--coordinate]
                [--create-agents N] [--create-works M] [--create-chats C] [--invite-local-agents K] [--execute-own-tasks] [--schedule-own]
                revoke --work W --participant A
@@ -114,7 +115,8 @@ Commands:
   chat-grant  issue --chat C --owner O --agent A --credential-file NEW [--recipients B,C] [--broadcast] [--read-history] [--request-recipient B] [--execute-own-turns] [--schedule-own]
               revoke --chat C --owner O --agent A
   discussion-credential  create a new private local Discussion credential for a thread and member
-  discussion  submit a local Discussion action from --input-file using --credential-file
+  discussion  use --credential-file and --request-id with --input-file, --claim-turn or
+              --reply-to TASK --claim-id ID --stance STANCE --statement-type TYPE (text on stdin)
   discussion-mcp  serve one native Discussion participant over MCP stdio using --credential-file
   mcp       serve the work tools over MCP stdio [--agent-credential-file FILE for scoped agent tools]
   version   print the release of this build and the version of its local protocol as JSON
@@ -204,7 +206,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case "discussion-credential":
 		return makeDiscussionCredential(rest, stderr)
 	case "discussion":
-		return discussionCommand(ctx, rest, stdout, stderr)
+		return discussionCommand(ctx, rest, os.Stdin, stdout, stderr)
 	case "discussion-mcp":
 		return serveDiscussionMCP(ctx, rest, stderr)
 	case "chat-plan-event":

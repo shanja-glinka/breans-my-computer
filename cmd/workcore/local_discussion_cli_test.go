@@ -14,6 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/contract"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/config"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/localdiscussionv1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workv1"
@@ -251,7 +252,72 @@ func TestLocalDiscussionNativeStandaloneRoundsAndQuietPlan(t *testing.T) {
 	if bobTurn == nil || bobTurn.CycleID != posted.ID || bobTurn.Round != 0 || bobTurn.RLeft != 1 {
 		t.Fatalf("the targeted human contribution did not open a new bounded cycle: %+v", bobTurn)
 	}
+	// Switch clients without losing the turn or acquiring a second one.
+	short := func(actor, request, input string, want int, flags ...string) *localdiscussionv1.Answer {
+		t.Helper()
+		var out, diag strings.Builder
+		args := append([]string{"--credential-file", credentials[actor], "--request-id", request}, flags...)
+		code := discussionCommand(ctx, args, strings.NewReader(input), &out, &diag)
+		if code != want {
+			t.Fatalf("discussion %s: exit %d: %s %s", request, code, out.String(), diag.String())
+		}
+		if want != exitOK {
+			return nil
+		}
+		var resp workv1.Response
+		if err := json.Unmarshal([]byte(out.String()), &resp); err != nil || resp.LocalDiscussion == nil {
+			t.Fatalf("missing discussion answer: %s", out.String())
+		}
+		return resp.LocalDiscussion
+	}
+	got := short("bob", "bob-turn-standby", "", exitOK, "--claim-turn")
+	// CLI indentation also affects raw public reply JSON inside the history.
+	recovered, err := json.Marshal(got.Task)
+	original, originalErr := json.Marshal(bobTurn)
+	if !got.Replayed || err != nil || originalErr != nil || string(recovered) != string(original) {
+		t.Fatalf("CLI failed to recover the MCP turn: %s vs %s", recovered, original)
+	}
+	flags := []string{"--reply-to", bobTurn.ID, "--claim-id", bobTurn.ClaimID, "--stance", "objects", "--statement-type", "fact"}
+	const reply = "The two changes overlap.\nI will move mine."
+	short("alice", "wrong-actor", reply, exitRefused, flags...)
+	short("bob", "mixed", reply, exitUsage, append(flags, "--claim-turn")...)
+	short("bob", "short-reply", "  ", exitUsage, flags...)
+	answered := short("bob", "short-reply", reply+"\r\n", exitOK, flags...)
+	again := short("bob", "short-reply", reply, exitOK, flags...)
+	if answered.Status != "accepted" || !again.Replayed || again.ID != answered.ID {
+		t.Fatalf("CLI retry: %+v, %+v", answered, again)
+	}
+	short("bob", "short-reply", "Changed answer", exitRefused, flags...)
+	snap := ownerCall("owner", "after-short", localdiscussionv1.Call{Action: "view"}, "").Snapshot
+	last := snap.Messages[len(snap.Messages)-1]
+	var pos contract.Position
+	if last.ActorID != "bob" || last.Text != reply || last.ID != answered.ID || last.Seq != before.Through+2 ||
+		len(snap.Positions) != 2 || snap.Positions[1].MessageID != last.ID || json.Unmarshal(snap.Positions[1].Value, &pos) != nil ||
+		pos.Thesis != reply || pos.Stance != contract.StanceObjects || pos.StatementType != contract.StatementFact {
+		t.Fatalf("CLI reply and position diverged: %+v", snap)
+	}
 	t.Log("Native MCP: separate human contributions, blind initial round, linked positions, R=1, persistent plans, scoped standby and timeout.")
+}
+
+func TestLocalDiscussionShortReplyValidation(t *testing.T) {
+	reply := discussionReply{task: "task", claim: "claim", stance: "supports", kind: "preference"}
+	for _, invalid := range []string{"", "\xff", strings.Repeat("x", contract.MaxReplyLength+1), strings.Repeat("x", 10000)} {
+		if _, err := reply.action(strings.NewReader(invalid)); err == nil {
+			t.Fatal("invalid reply accepted")
+		}
+	}
+	if _, err := reply.action(strings.NewReader(strings.Repeat("🌱", contract.MaxReplyLength) + "\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []discussionReply{
+		{task: "task", stance: "supports", kind: "fact"},
+		{task: "task", claim: "claim", stance: "not_evaluated", kind: "fact"},
+		{task: "task", claim: "claim", stance: "supports"},
+	} {
+		if _, err := bad.action(strings.NewReader("Text")); err == nil {
+			t.Fatalf("accepted %+v", bad)
+		}
+	}
 }
 
 func connectDiscussionAgentTest(ctx context.Context, t *testing.T, dir, path string) *mcp.ClientSession {

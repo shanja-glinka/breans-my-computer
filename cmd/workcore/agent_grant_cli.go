@@ -20,11 +20,11 @@ import (
 // agentGrantCommand issues a new posting credential to a private file or
 // revokes the named participant's grant as the local Work owner.
 func agentGrantCommand(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || (args[0] != "issue" && args[0] != "revoke") {
-		say(stderr, "workcore agent-grant: choose issue or revoke\n")
+	if len(args) == 0 || (args[0] != "preview" && args[0] != "issue" && args[0] != "revoke") {
+		say(stderr, "workcore agent-grant: choose preview, issue or revoke\n")
 		return exitUsage
 	}
-	issue := args[0] == "issue"
+	grant := args[0] != "revoke"
 	fs, data := newFlags("agent-grant "+args[0], stderr)
 	workID := fs.String("work", "", "Work ID")
 	participant := fs.String("participant", "", "agent participant ID")
@@ -45,9 +45,9 @@ func agentGrantCommand(ctx context.Context, args []string, stdout, stderr io.Wri
 		return exitUsage
 	}
 	if fs.NArg() != 0 || *workID == "" || *participant == "" || *agentLimit < 0 || *workLimit < 0 || *chatLimit < 0 || *inviteLimit < 0 ||
-		(issue && *credentialFile == "") ||
-		(!issue && (*recipients != "" || *broadcast || *readInbox || *readProfile || *coordinate || *agentLimit != 0 || *workLimit != 0 || *chatLimit != 0 || *inviteLimit != 0 || *execute || *schedule || *wakeRecipient != "" || *credentialFile != "")) {
-		say(stderr, "workcore agent-grant: use --work and --participant, plus --credential-file for issue\n")
+		(grant && *credentialFile == "") ||
+		(!grant && (*recipients != "" || *broadcast || *readInbox || *readProfile || *coordinate || *agentLimit != 0 || *workLimit != 0 || *chatLimit != 0 || *inviteLimit != 0 || *execute || *schedule || *wakeRecipient != "" || *credentialFile != "")) {
+		say(stderr, "workcore agent-grant: use --work and --participant, plus --credential-file for preview or issue\n")
 		return exitUsage
 	}
 	cfg, err := loadConfig(*data)
@@ -56,11 +56,15 @@ func agentGrantCommand(ctx context.Context, args []string, stdout, stderr io.Wri
 		return exitUsage
 	}
 	client := clientOf(cfg)
-	owner, code := actorOf(ctx, client, *workID, "", stderr)
+	w, code := readOwnedWork(ctx, client, *workID, stderr)
 	if code != exitOK {
 		return code
 	}
-	if !issue {
+	if args[0] == "preview" {
+		return previewAgentGrant(w, *participant, *credentialFile, fs, stdout, stderr)
+	}
+	owner := w.OwnerID
+	if !grant {
 		payload, err := json.Marshal(workv1.AgentPostRevokePayload{ParticipantID: *participant})
 		if err != nil {
 			return exitFailure

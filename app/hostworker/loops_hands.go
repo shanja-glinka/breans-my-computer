@@ -156,9 +156,24 @@ func (l *AssistantLoops) nativeCall(ctx context.Context, source *loopServer, cal
 	return ports.NativeVerdict{Allow: true}
 }
 
+// Older inputs can have a document (or its name alone) without a foreign mark.
+func foreignInputHere(in loopv1.Input) bool {
+	return in.ForeignHere || len(in.Attachments) != 0 || len(in.Images) != 0
+}
+
+// pauseHandsForRead invalidates the previous grant before exposing outside words.
+// A late delivery event for a word queued before the read must not open it again.
+// The caller holds the session lock and saves before returning any content.
+func (s *loopSession) pauseHandsForRead() {
+	s.st.HandsWord, s.st.HandsWhy, s.st.HandsOpen = "", loopv1.HandsForeignText, false
+	for _, in := range s.st.Inputs {
+		in.handsSteer = ""
+	}
+}
+
 // handsWord identifies a delivered input that can authorize computer work.
 func handsWord(in loopv1.Input) string {
-	if in.HandsOff != "" || in.TelegramScope != "" {
+	if in.HandsOff != "" || in.TelegramScope != "" || foreignInputHere(in) {
 		return ""
 	}
 	return in.CommandID
@@ -195,7 +210,7 @@ func (l *AssistantLoops) handsNote(s *loopSession, args loopv1.InputArgs) string
 		return cut
 	}
 	granted := l.cfg.Devices != nil && l.cfg.Devices.Allowed(s.st.ConversationID)
-	open := granted && (handsWord(args.Input) != "" || s.st.ActiveTurn != "" && s.st.HandsWord != "")
+	open := granted && (handsWord(args.Input) != "" || s.st.ActiveTurn != "" && s.st.HandsWord != "" && !foreignInputHere(args.Input))
 	var note string
 	switch {
 	case open && !s.st.HandsOpen:

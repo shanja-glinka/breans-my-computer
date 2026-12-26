@@ -83,17 +83,22 @@ func ParseCLIManifest(raw []byte) (CLIManifest, error) {
 			}
 			if executor == clisupport.Codex {
 				root, err := codexTreeRoot(t.Bin)
-				triples := map[string]string{
-					"darwin-arm64": "aarch64-apple-darwin", "darwin-amd64": "x86_64-apple-darwin",
-					"linux-amd64": "x86_64-unknown-linux-musl", "linux-arm64": "aarch64-unknown-linux-musl",
-				}
-				if err != nil || root != "package/vendor/"+triples[target] {
+				if err != nil || root != "package/vendor/"+CodexVendorTarget(target) {
 					return m, fmt.Errorf("неверный bin/codex для %s", target)
 				}
 			}
 		}
 	}
 	return m, nil
+}
+
+// CodexVendorTarget names the native tree of a supported Codex installation for GOOS-GOARCH.
+// Both the release archive and the owner's npm installation use this layout.
+func CodexVendorTarget(platform string) string {
+	return map[string]string{
+		"darwin-arm64": "aarch64-apple-darwin", "darwin-amd64": "x86_64-apple-darwin",
+		"linux-amd64": "x86_64-unknown-linux-musl", "linux-arm64": "aarch64-unknown-linux-musl",
+	}[platform]
 }
 
 // RegistryURL refuses every origin except the public npm HTTPS registry, including redirect destinations.

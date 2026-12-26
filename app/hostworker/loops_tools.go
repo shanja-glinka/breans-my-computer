@@ -108,7 +108,7 @@ func (l *AssistantLoops) toolCall(ctx context.Context, call ports.ToolCall) port
 	}
 	if out.Foreign && call.Tool != loopv1.ToolComputerTask {
 		// A helper tells what its own commands saw on this computer, as the output of a native call does: the owner's word still stands.
-		s.st.HandsWord, s.st.HandsWhy, s.st.HandsOpen = "", loopv1.HandsForeignText, false
+		s.pauseHandsForRead()
 	}
 	if err := l.save(s); err != nil {
 		return ports.ToolResult{Text: "This computer could not keep its notes, so the answer is not shown. Try again."}

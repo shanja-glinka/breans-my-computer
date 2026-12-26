@@ -37,7 +37,9 @@ func TestRunsOfKeepsTheLastRunOfEachSubject(t *testing.T) {
 		}
 	}
 	page := &PageSeen{Title: "Clinic", Text: "Book", URL: "http://127.0.0.1:3000/", Console: []string{"error"}, Steps: []StepSeen{{OK: true}, {Note: "no button"}}}
-	add(Request{Kind: KindRun, Script: "test", Write: true, Participant: "maker", ExecutionID: "e1"}, StatusDone, Outcome{ExitCode: 1, Detail: "stack /secret"})
+	add(Request{Kind: KindRun, Script: "test"}, StatusDone, Outcome{ExitCode: 3}) // legacy history without an item
+	add(Request{Kind: KindRun, Script: "test", Write: true, Participant: "maker", ExecutionID: "e1", ItemID: "build"}, StatusDone, Outcome{ExitCode: 1, Detail: "stack /secret"})
+	add(Request{Kind: KindRun, Script: "test", Participant: "checker", ExecutionID: "early", ItemID: "review"}, StatusDone, Outcome{ExitCode: 2})
 	add(Request{Kind: KindRun, Script: "test", Dir: ".", Participant: "checker", ExecutionID: "e2", ItemID: "review"}, StatusDone, Outcome{Tree: "t"})
 	add(Request{Kind: KindRun, Script: "test", Dir: "web", Write: true}, StatusDone, Outcome{ExitCode: -1, TimedOut: true})
 	add(Request{Kind: KindCheck}, StatusFailed, Outcome{Reason: ReasonInterrupted})
@@ -53,7 +55,7 @@ func TestRunsOfKeepsTheLastRunOfEachSubject(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(got)
-	if len(got) != 5 || strings.Contains(string(raw), "secret") || strings.Contains(string(raw), "127.0.0.1") {
+	if len(got) != 7 || strings.Contains(string(raw), "secret") || strings.Contains(string(raw), "127.0.0.1") {
 		t.Fatalf("%s", raw)
 	}
 	if phone := got[0]; phone.Kind != "look" || phone.Page.Width != 390 || phone.Page.ConsoleErrors != 1 || phone.Page.FailedSteps != 1 || !phone.ByChecker {
@@ -70,6 +72,12 @@ func TestRunsOfKeepsTheLastRunOfEachSubject(t *testing.T) {
 	}
 	if test := got[4]; test.ExitCode != 0 || !test.ByChecker || test.ParticipantID != "checker" || test.AttemptID != "e2" || test.ItemID != "review" || test.Tree != "t" {
 		t.Errorf("the last run of test: %+v", test)
+	}
+	if build := got[5]; build.ItemID != "build" || build.ExitCode != 1 || build.AttemptID != "e1" || build.ByChecker {
+		t.Errorf("another item's run replaced the build: %+v", build)
+	}
+	if legacy := got[6]; legacy.ItemID != "" || legacy.ExitCode != 3 {
+		t.Errorf("legacy history was attributed to a current item: %+v", legacy)
 	}
 	if few, err := service.RunsOf("w1", 2); err != nil || len(few) != 2 {
 		t.Errorf("limit: %+v, %v", few, err)

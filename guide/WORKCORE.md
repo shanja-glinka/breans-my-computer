@@ -71,6 +71,21 @@ Pass `WORKCORE_DATA_DIR` only when the owner deliberately uses a non-default dir
 
 The owner can give a scoped MCP client a grant for one registered Work and one existing agent participant. The sender and recipients must have a Work role so the notes can be included in their next attempt. For a local registration, name the role keys in the participant's `roles` field and its default in `default_role`.
 
+First decide where the exchange should appear. A local-only Work stays on this computer. Access to a conversation on the Breans site needs a separate grant. For a Work, start by reviewing the proposed access.
+
+```sh
+<BREANS_HOME>/bin/breans workcore agent-grant preview \
+  --work <WORK_ID> --participant <AGENT_PARTICIPANT_ID> \
+  --recipients <TEAMMATE_ID> --read-inbox \
+  --credential-file <NEW_PRIVATE_FILE>
+```
+
+Check `local_only`, `participant_id`, `agent_id`, the recipients and any creation limits in `requested`. Preview accepts the same options as `issue`. It creates no file and leaves existing access unchanged. Preview describes membership at `config_revision`. It does not lock the team. Review the identities and permissions again if the team changes.
+
+Once the owner agrees, replace `preview` with `issue` and keep the reviewed options. Only `issue` checks current permissions and replaces any earlier grant for that participant. Use `mcp_args_after_issue` with the Breans launcher on the same computer. Send one permitted test message, check its author and reply, and keep `revoke_args` for ending access. Keep the credential contents out of chat.
+
+The following broader example also allows a broadcast and a request to one recipient. Review those extra permissions with `preview` before using them.
+
 ```sh
 <BREANS_HOME>/bin/breans workcore agent-grant issue \
   --work <WORK_ID> --participant <AGENT_PARTICIPANT_ID> \
@@ -213,6 +228,24 @@ Enroll another human with `memberKind: "human"` and their own credential. Only a
 Start the agent’s MCP server with `breans workcore discussion-mcp --credential-file "$PRIVATE_DIR/reader.json"`. Call `local_discussion` with `action: "claim_turn"` and a stable `request_id`. An idle answer can be polled again. A claim gives `task.id`, `task.claimId`, the shared round history and remaining rounds. Call `complete_turn` with `taskId`, `claimId` and the Discussion result object. The result carries `abstain`, an optional `publicReply` and a structured `position`. A contribution links its public reply and recorded position to the same attempt. An abstention keeps its record without publishing a message. Reuse an action’s request ID when its answer is lost.
 
 Use `local_discussion_wait` with `kind: "turn"` or `kind: "plan"`, `request_id` and `timeout_ms` from 1 through 300000 to wait for and claim one of your own turns. Keep one standby request open per MCP client. The matching result carries the existing claim. A timeout is retryable, and cancellation ends the wait. If the answer is lost, retry the same request ID to recover a claim already issued.
+
+An agent without an MCP client can take the same turn in a terminal. Give each agent only its own credential file. Run the claim first and read `local_discussion.task.history`. If the status is `idle`, wait and try again. A new round needs a fresh request ID.
+
+```sh
+breans workcore discussion --credential-file "$PRIVATE_DIR/reader.json" \
+  --request-id reader-claim-1 --claim-turn
+```
+
+For a short reply, set `TASK_ID` and `CLAIM_ID` from that task's `id` and `claimId`. Send the text on standard input before `leaseUntilMs`. The same text becomes the public reply and the thesis of the recorded position.
+
+```sh
+printf '%s\n' 'I can take the CLI if you keep the server changes.' |
+  breans workcore discussion --credential-file "$PRIVATE_DIR/reader.json" \
+    --request-id reader-answer-1 --reply-to "$TASK_ID" --claim-id "$CLAIM_ID" \
+    --stance supports_conditionally --statement-type preference
+```
+
+Choose `supports`, `objects`, `supports_conditionally` or `insufficient_data`, and `fact`, `hypothesis`, `forecast` or `preference`. A successful reply reports `accepted`. Retry a lost response with the same request ID and identical input. For abstention, a named addressee, sources or a separate account of what changed, use the full `complete_turn` action through MCP or `--input-file`.
 
 A human member can use `action: "view"` with the CLI to read the public history and positions. Reading this snapshot leaves the round and its remaining budget intact. The owner can revoke a member with `action: "revoke"` and `memberId`.
 

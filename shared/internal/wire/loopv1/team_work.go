@@ -14,12 +14,16 @@ const (
 	TeamWorkAssemble = "assemble"
 	// TeamWorkAnswer passes the owner's answer to the question of a team that is being made.
 	TeamWorkAnswer = "answer"
-	// TeamWorkStatus tells how the latest works and the teams being made go.
+	// TeamWorkStatus shows recent works and teams, or one owner's work by ID.
 	TeamWorkStatus = "status"
 	// TeamWorkKeep points to the owner button.
 	TeamWorkKeep = "keep"
 	// TeamWorkStop ends assembly or an active trial.
 	TeamWorkStop = "stop"
+	// TeamWorkUpdate passes the owner's current words to a work started from this chat.
+	TeamWorkUpdate = "update"
+	// TeamWorkStopWork proposes stopping one whole work. Only the owner can confirm it.
+	TeamWorkStopWork = "stop_work"
 )
 
 // TeamWorkToolProfile allows personal messages and the placement used by a project choice (D-247).
@@ -61,15 +65,31 @@ type TeamWorkArgs struct {
 	Note string `json:"note,omitempty"`
 	// SourcePosition is the bracket number of the owner's message that holds the request; the message of this turn when it is absent.
 	SourcePosition int64 `json:"sourcePosition,omitempty"`
-	// ID and Text are the request of a team that asks and the owner's answer to it.
-	ID   string `json:"id,omitempty"`
+	// ID selects a work for status, update and stop_work, or a team request for answer, keep and stop.
+	ID string `json:"id,omitempty"`
+	// Text is the answer to a team being assembled. An update takes no model-supplied text.
 	Text string `json:"text,omitempty"`
+	// QuestionID binds an update that answers a specific question to the question just shown by status.
+	QuestionID string `json:"questionId,omitempty"`
 }
 
 // Validate reports ErrInvalid unless the arguments carry one operation with only its own fields.
 func (a TeamWorkArgs) Validate() error {
+	if a.QuestionID != "" && (a.Op != TeamWorkUpdate || !assignmentID(a.QuestionID, 256)) {
+		return ErrInvalid
+	}
 	switch a.Op {
-	case TeamWorkOptions, TeamWorkStatus:
+	case TeamWorkUpdate, TeamWorkStopWork:
+		if !assignmentID(a.ID, 128) || a != (TeamWorkArgs{Op: a.Op, ID: a.ID, QuestionID: a.QuestionID}) {
+			return ErrInvalid
+		}
+		return nil
+	case TeamWorkStatus:
+		if a != (TeamWorkArgs{Op: a.Op, ID: a.ID}) || a.ID != "" && !assignmentID(a.ID, 128) {
+			return ErrInvalid
+		}
+		return nil
+	case TeamWorkOptions:
 		if a != (TeamWorkArgs{Op: a.Op}) {
 			return ErrInvalid
 		}

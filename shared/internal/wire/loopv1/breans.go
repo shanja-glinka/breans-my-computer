@@ -34,6 +34,8 @@ func (m Manifest) UsesBreans() bool {
 
 // Operations of [ToolBreans].
 const (
+	// BreansHelp describes ways to reach a goal in this turn, without starting anything.
+	BreansHelp = "help"
 	// BreansFind looks for a chat, a discussion or an assistant by a part of its name and changes nothing.
 	BreansFind = "find"
 	// BreansTheme sets the theme of the device the owner wrote from.
@@ -93,6 +95,11 @@ const (
 	BreansPlaceAppearance = "appearance"
 	BreansPlaceHours      = "hours"
 	BreansPlaceChanges    = "changes"
+	BreansPlacePersonCard = "person_card"
+	BreansPlaceDevices    = "devices"
+	BreansPlaceArchive    = "archive"
+	BreansPlaceConnectors = "connectors"
+	BreansPlaceModels     = "models"
 )
 
 // Bounds of the words an assistant writes in [BreansArgs], in characters. The owner of a scenario may be stricter.
@@ -108,9 +115,14 @@ const (
 // BreansOps lists the operations of [ToolBreans].
 func BreansOps() []string {
 	return []string{
-		BreansFind, BreansTheme, BreansTextSize, BreansLanguage, BreansMute, BreansPin, BreansRename,
+		BreansHelp, BreansFind, BreansTheme, BreansTextSize, BreansLanguage, BreansMute, BreansPin, BreansRename,
 		BreansAddAssistant, BreansCreateAssistant, BreansDelete, BreansOpen, BreansUndo, BreansGuideFix,
 	}
+}
+
+// BreansHelpTopics lists the topics of [BreansHelp]. Use query instead for a specific action, or omit both for an overview.
+func BreansHelpTopics() []string {
+	return []string{"work", "computer", "memory", "skills", "services", "everyday", "group", "external", "results", "settings"}
 }
 
 // BreansPlaces lists the places [BreansOpen] can open.
@@ -118,6 +130,7 @@ func BreansPlaces() []string {
 	return []string{
 		BreansPlaceMail, BreansPlaceCalendar, BreansPlaceTelegram, BreansPlaceComputer, BreansPlacePayment,
 		BreansPlaceInvite, BreansPlaceAppearance, BreansPlaceHours, BreansPlaceChanges,
+		BreansPlacePersonCard, BreansPlaceDevices, BreansPlaceArchive, BreansPlaceConnectors, BreansPlaceModels,
 	}
 }
 
@@ -199,6 +212,13 @@ func (a BreansArgs) Validate() error {
 func (a BreansArgs) valid() bool {
 	own := BreansArgs{Op: a.Op}
 	switch a.Op {
+	case BreansHelp:
+		if a.Query != "" {
+			own.Query = a.Query
+			return a == own && breansText(a.Query, BreansQueryMaxRunes, false)
+		}
+		own.What = a.What
+		return a == own && (a.What == "" || slices.Contains(BreansHelpTopics(), a.What))
 	case BreansFind:
 		own.What, own.Query = a.What, a.Query
 		return a == own && slices.Contains(breansSubjects(a.Op), a.What) && breansText(a.Query, BreansQueryMaxRunes, false)
@@ -277,9 +297,9 @@ func BreansInputSchema() json.RawMessage {
 		"type": "object", "additionalProperties": false, "required": []string{"op"},
 		"properties": map[string]any{
 			"op":           map[string]any{"type": "string", "enum": BreansOps()},
-			"what":         map[string]any{"type": "string", "maxLength": 16384, "description": "guide_fix: repeat the administrator’s request for a teaching text, including what to improve on a reply to a card. find: chat (a group too), discussion or assistant. mute, rename: chat or discussion. pin: chat. delete: chat, group or discussion."},
+			"what":         map[string]any{"type": "string", "maxLength": 16384, "description": "help: omit for overview or choose " + strings.Join(BreansHelpTopics(), ", ") + ". guide_fix: repeat the administrator’s request for a teaching text, including what to improve on a reply to a card. find: chat (a group too), discussion or assistant. mute, rename: chat or discussion. pin: chat. delete: chat, group or discussion."},
 			"id":           id("The id find returned. mute and pin of a chat without it act on this chat. undo: the id of the card, or nothing for the last change here."),
-			"query":        words(BreansQueryMaxRunes, "find: a part of the name."),
+			"query":        words(BreansQueryMaxRunes, "help: instead of what, search a feature by short RU or EN keywords, e.g. скачать данные, leave group. No personal data. find: a part of the name."),
 			"value":        map[string]any{"type": "string", "enum": values, "description": "theme: light, dark, auto, colored. text_size: larger, smaller, or a step 0-6, 3 is regular. language: ru, en. mute, pin: on, off."},
 			"title":        words(BreansTitleMaxRunes, "rename: the new name."),
 			"chat":         id("add_assistant: the group. open invite: the group. open payment: the chat, this one without it."),

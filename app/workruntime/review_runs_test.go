@@ -90,7 +90,12 @@ func TestReviewKeepsFailedThenPassedProjectRun(t *testing.T) {
 	if got := r.st.states[testWorkID].Decisions; len(got) != 1 || got[0].Basis != work.BasisCheck || got[0].Quote != "test" {
 		t.Fatalf("condition after approval: %+v", got)
 	}
-	if got := runFacts(journal, testWorkID); len(got) != 1 || got[0].ItemID != last || got[0].ExitCode != 0 {
+	// Each review is a distinct item. A successful rerun on the fix must not
+	// erase the failed check on the original submission from the journal.
+	if got := runFacts(journal, testWorkID); len(got) != 2 ||
+		got[0].ItemID != last || got[0].ExitCode != 0 ||
+		got[1].ItemID != first || got[1].ExitCode != 1 ||
+		got[0].AtMs <= got[1].AtMs {
 		t.Fatalf("participant summary: %+v", got)
 	}
 }

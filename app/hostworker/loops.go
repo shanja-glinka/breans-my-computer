@@ -1454,12 +1454,16 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 	previousGiven, previousThread := in.Given, in.ThreadID
 	previousContext, previousForeignTurn, previousService := in.ForeignContext, s.st.ForeignTurn, s.st.ForeignServiceID
 	in.Given, in.ThreadID = true, thread
-	in.ForeignContext = !args.Manifest.GenerateImages && args.Input.Foreign && (fresh || strings.TrimSpace(args.Input.CatchUp) != "")
+	here := foreignInputHere(args.Input)
+	in.ForeignContext = !args.Manifest.GenerateImages && (here || args.Input.Foreign && (fresh || strings.TrimSpace(args.Input.CatchUp) != ""))
 	if in.ForeignContext && s.st.ActiveTurn != "" {
 		s.st.ForeignTurn, s.st.ForeignServiceID = s.st.ActiveTurn, ""
 	}
-	if args.Input.Foreign {
+	if args.Input.Foreign || here {
 		s.st.OwnWordsThread = ""
+	}
+	if here && args.Manifest.Hands {
+		s.pauseHandsForRead()
 	}
 	s.st.OwnerCard = s.st.OwnerCard || args.Input.Card != nil
 	if err := l.save(s); err != nil {
@@ -1593,7 +1597,9 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 	if args.Manifest.Hands {
 		s.st.HandsWord = handsWord(args.Input)
 	}
-	if s.st.HandsWord == "" {
+	if args.Manifest.Hands && here {
+		s.st.HandsWhy = loopv1.HandsForeignText
+	} else if s.st.HandsWord == "" {
 		s.st.HandsWhy = loopv1.HandsNotAsked
 	}
 	s.st.HandsOpen = args.Manifest.Hands && s.st.HandsWord != "" && l.cfg.Devices.Allowed(s.st.ConversationID)

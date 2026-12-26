@@ -625,20 +625,28 @@ func actorOf(ctx context.Context, client *workapi.Client, workID, given string, 
 	if given != "" {
 		return given, exitOK
 	}
+	w, code := readOwnedWork(ctx, client, workID, stderr)
+	if code != exitOK {
+		return "", code
+	}
+	return w.OwnerID, exitOK
+}
+
+func readOwnedWork(ctx context.Context, client *workapi.Client, workID string, stderr io.Writer) (w *workv1.WorkConfig, code int) {
 	resp, err := client.Do(ctx, workv1.Request{Op: workv1.OpLoad, WorkID: workID})
 	if err != nil {
 		say(stderr, "the work core did not answer (%v); start it with workcore serve --executor=none\n", err)
-		return "", exitUnreachable
+		return nil, exitUnreachable
 	}
 	if resp.Error != nil {
 		say(stderr, "workcore: the owner of the work could not be read: %s\n", resp.Error.Message)
-		return "", exitFor(resp)
+		return nil, exitFor(resp)
 	}
 	if resp.State == nil || resp.State.Work.OwnerID == "" {
 		say(stderr, "workcore: the work names no owner to send the command as\n")
-		return "", exitFailure
+		return nil, exitFailure
 	}
-	return resp.State.Work.OwnerID, exitOK
+	return &resp.State.Work, exitOK
 }
 
 // newID returns the given id, or a generated one when the flag is empty.

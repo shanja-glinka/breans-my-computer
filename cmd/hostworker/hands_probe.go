@@ -77,7 +77,15 @@ func handsKey(executor, digest string) handsProbeKey {
 
 // observe queues a proof for the binary in this executor's inventory.
 func (p *handsProbe) observe(executor string, caps ports.Capabilities) {
-	if p == nil || caps.BinaryDigest == "" || !clisupport.Hands(executor, caps.CLIVersion) {
+	if p == nil {
+		return
+	}
+	// A wrapper may be unchanged while its native package disappeared. Do not
+	// let last inventory's proof stand in for a failed observation.
+	p.mu.Lock()
+	delete(p.announced, executor)
+	p.mu.Unlock()
+	if caps.BinaryDigest == "" || !clisupport.Hands(executor, caps.CLIVersion) {
 		return
 	}
 	var login providerlogins.Login
@@ -210,6 +218,9 @@ func (p *handsProbe) checkVersion(ctx context.Context, executor string, bin port
 	if !clisupport.Hands(executor, version) {
 		return errors.New("CLI version is outside the native approval range")
 	}
+	if executor == clisupport.Codex && !codexPackageMatches(bin.Path, version) {
+		return errCodexPackage
+	}
 	return nil
 }
 
@@ -241,6 +252,9 @@ func (p *handsProbe) resolve(executor string, login providerlogins.Login, owned 
 	}
 	selected, err = p.runner.Resolve(path)
 	bin = selected
+	if err == nil && executor == clisupport.Codex {
+		bin, err = p.codexHandsBinary(selected)
+	}
 	if err == nil && executor == clisupport.Claude && selected.LauncherTarget != "" {
 		bin, err = p.runner.Resolve(clisupport.Claude)
 	}

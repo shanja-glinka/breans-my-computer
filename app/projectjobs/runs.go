@@ -11,7 +11,8 @@ import (
 // defaultPageWidth is the window of a look that named none, in CSS pixels.
 const defaultPageWidth = 1280
 
-// RunsOf returns up to limit recent results, newest first, keeping the latest of each kind, name, directory and window width.
+// RunsOf returns up to limit recent results, newest first, keeping the latest of each kind, name, directory and window width
+// per item. A run on another assignment must not replace the only observation on the one being judged.
 // It omits unfinished and cancelled jobs, local paths and program output.
 func (s *Service) RunsOf(workID string, limit int) ([]work.RunFact, error) {
 	jobs, err := s.Store.List()
@@ -19,9 +20,9 @@ func (s *Service) RunsOf(workID string, limit int) ([]work.RunFact, error) {
 		return nil, err
 	}
 	type subject struct {
-		kind        Kind
-		script, dir string
-		width       int
+		kind                Kind
+		itemID, script, dir string
+		width               int
 	}
 	out := []work.RunFact{}
 	seen := map[subject]bool{}
@@ -31,7 +32,7 @@ func (s *Service) RunsOf(workID string, limit int) ([]work.RunFact, error) {
 		if len(out) >= limit || r.Work != workID || r.Kind == KindPrepare || st.Status != StatusDone && st.Status != StatusFailed {
 			continue
 		}
-		key := subject{kind: r.Kind, script: r.Script, dir: path.Clean(r.Dir)}
+		key := subject{kind: r.Kind, itemID: r.ItemID, script: r.Script, dir: path.Clean(r.Dir)}
 		if r.Page != nil {
 			key.width = cmp.Or(r.Page.Width, defaultPageWidth)
 		}

@@ -9,10 +9,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
+	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/contract"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/localdiscussionv1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workv1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/workmcp"
@@ -68,13 +71,19 @@ func readDiscussionCredential(path string) (out localdiscussionv1.Credential, er
 	return out, nil
 }
 
-func discussionCommand(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func discussionCommand(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs, data := newFlags("discussion", stderr)
 	path := fs.String("credential-file", "", "private Discussion credential file")
 	memberPath := fs.String("member-credential-file", "", "new member's private file for grant")
 	inputPath := fs.String("input-file", "", "JSON action file")
 	id := fs.String("request-id", "", "stable action id")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *path == "" || *inputPath == "" || !localdiscussion.ValidID(*id) {
+	claim := fs.Bool("claim-turn", false, "claim this agent's next turn with its history")
+	var reply discussionReply
+	fs.StringVar(&reply.task, "reply-to", "", "claimed task id to answer with text from stdin")
+	fs.StringVar(&reply.claim, "claim-id", "", "claim id from that task")
+	fs.StringVar(&reply.stance, "stance", "", "supports, objects, supports_conditionally or insufficient_data")
+	fs.StringVar(&reply.kind, "statement-type", "", "fact, hypothesis, forecast or preference")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *path == "" || !localdiscussion.ValidID(*id) {
 		return exitUsage
 	}
 	cfg, err := loadConfig(*data)
@@ -86,19 +95,20 @@ func discussionCommand(ctx context.Context, args []string, stdout, stderr io.Wri
 		say(stderr, "invalid Discussion credential\n")
 		return exitUsage
 	}
-	input, err := os.Open(filepath.Clean(*inputPath))
-	if err != nil {
-		return exitUsage
-	}
-	defer func() { _ = input.Close() }()
 	var call localdiscussionv1.Call
-	dec := json.NewDecoder(io.LimitReader(input, 32<<10))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&call); err != nil || call.MemberKey != "" {
-		say(stderr, "invalid Discussion action\n")
+	switch {
+	case *claim && *inputPath == "" && *memberPath == "" && reply == (discussionReply{}):
+		call.Action = "claim_turn"
+	case !*claim && *inputPath == "" && *memberPath == "" && reply.task != "":
+		call, err = reply.action(stdin)
+	case !*claim && *inputPath != "" && reply == (discussionReply{}):
+		call, err = readDiscussionAction(*inputPath)
+	default:
+		say(stderr, "choose one of --input-file, --claim-turn or --reply-to with its reply options\n")
 		return exitUsage
 	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+	if err != nil {
+		say(stderr, "%v\n", err)
 		return exitUsage
 	}
 	if call.Action == "grant" {
@@ -114,6 +124,63 @@ func discussionCommand(ctx context.Context, args []string, stdout, stderr io.Wri
 		return exitUsage
 	}
 	return sendRequest(ctx, clientOf(cfg), workv1.Request{Op: localdiscussionv1.Op, Actor: cred.ActorID, CommandID: *id, Payload: payload}, stdout, stderr)
+}
+
+func readDiscussionAction(path string) (localdiscussionv1.Call, error) {
+	input, err := os.Open(filepath.Clean(path))
+	if err != nil {
+		return localdiscussionv1.Call{}, errors.New("cannot open Discussion action")
+	}
+	defer func() { _ = input.Close() }()
+	var call localdiscussionv1.Call
+	dec := json.NewDecoder(io.LimitReader(input, 32<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&call); err != nil || call.MemberKey != "" {
+		return localdiscussionv1.Call{}, errors.New("invalid Discussion action")
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return localdiscussionv1.Call{}, errors.New("expected a single Discussion action")
+	}
+	return call, nil
+}
+
+type discussionReply struct {
+	task, claim, stance, kind string
+}
+
+// A short reply publishes the same text as its thesis. The caller supplies
+// both classifications. Never infer agreement from the presence of text.
+func (r discussionReply) action(stdin io.Reader) (localdiscussionv1.Call, error) {
+	var call localdiscussionv1.Call
+	if !localdiscussion.ValidID(r.task) || !localdiscussion.ValidID(r.claim) {
+		return call, errors.New("use the task id and claim id from --claim-turn")
+	}
+	stance, err := contract.ParseStance(r.stance)
+	if err != nil || stance == contract.StanceNotEvaluated {
+		return call, errors.New("a public reply requires an evaluated --stance")
+	}
+	kind, err := contract.ParseStatementType(r.kind)
+	if err != nil {
+		return call, errors.New("specify --statement-type fact, hypothesis, forecast or preference")
+	}
+	const maxBytes = contract.MaxReplyLength*utf8.UTFMax + 2 // allow a final CRLF
+	raw, err := io.ReadAll(io.LimitReader(stdin, maxBytes+1))
+	if err != nil || len(raw) > maxBytes || !utf8.Valid(raw) {
+		return call, errors.New("expected a short UTF-8 reply on stdin")
+	}
+	text := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
+	result, err := json.Marshal(contract.Result{
+		PublicReply: &contract.PublicReply{Text: text, Sources: []string{}},
+		Position:    contract.Position{Stance: stance, StatementType: kind, Thesis: text},
+	})
+	if err != nil {
+		return call, err
+	}
+	// Reject invalid text locally so a typo does not consume an attempt.
+	if _, err := contract.Parse(result); err != nil {
+		return call, err
+	}
+	return localdiscussionv1.Call{Action: "complete_turn", TaskID: r.task, ClaimID: r.claim, Result: result}, nil
 }
 
 func serveDiscussionMCP(ctx context.Context, args []string, stderr io.Writer) int {

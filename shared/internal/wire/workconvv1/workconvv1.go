@@ -111,6 +111,9 @@ const (
 	// CommandIDPrefixStopWork starts the ids reserved for the stops of works Messenger asks for when the owner deletes the conversation of a
 	// work (StopPath); the id of one stop is [StopWorkCommandID].
 	CommandIDPrefixStopWork = "stop-work:"
+	// MaxStopRounds bounds the chain of old expired stops. Current stops
+	// no longer expire. Core and readers must follow the same chain.
+	MaxStopRounds = 8
 )
 
 // StopWorkCommandID is the command id of the stop of the work in the container (StopPath): CommandIDPrefixStopWork and the container of the

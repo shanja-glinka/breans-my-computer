@@ -341,7 +341,7 @@ func (s State) assembleLayerWith(ii int, events []ObservedEvent, docs []RepoDoc,
 		c.acceptSection(s, it)
 	}
 	if s.showsRunFacts(it) {
-		c.runFactsSection(team.Runs)
+		c.runFactsSection(s.assignmentRuns(ii, team.Runs))
 	}
 	if s.Work.Coop && it.AssigneeID == s.cooperator() {
 		c.pictureSection(s)

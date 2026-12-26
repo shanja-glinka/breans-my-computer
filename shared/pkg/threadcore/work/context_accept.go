@@ -84,6 +84,7 @@ func (s State) acceptancePacket(ii int) (packet longEntry, sourceVersion string)
 		reviewItem = &s.Items[reviewIndex]
 		reviewResult = s.lastResult(reviewItem.ID)
 	}
+	changes := s.conditionsSinceJudgment(ii, standingAttempt, reviewItem)
 
 	fields := []string{
 		"acceptance-packet-v1", "item-id", it.ID, "item-revision", strconv.FormatInt(it.Revision, 10),
@@ -118,6 +119,9 @@ func (s State) acceptancePacket(ii int) (packet longEntry, sourceVersion string)
 				fields = append(fields, "review-evidence", evidence)
 			}
 		}
+	}
+	if changes != "" {
+		fields = append(fields, "conditions-after-judgment", changes)
 	}
 	version := acceptancePacketVersion(fields)
 	what := fmt.Sprintf("acceptance packet for part [%s] version %s", frameToken(it.ID), version)
@@ -163,12 +167,40 @@ func (s State) acceptancePacket(ii int) (packet longEntry, sourceVersion string)
 	if manifest != "" {
 		body.WriteString(manifest + "\n")
 	}
-	if stale {
+	switch {
+	case changes != "":
+		body.WriteString("Conditions: stale_conditions. The last judgment did not cover the following conditions. Check what changed before accepting. A previous check alone cannot establish the new outcome.\n")
+		body.WriteString(changes)
+	case stale:
 		body.WriteString("Conditions: stale_conditions; this result was made without a newer standing condition of its root.\n")
-	} else {
+	default:
 		body.WriteString("Conditions: the result was made with the standing conditions of its root.\n")
 	}
 	return longEntry{what: what, text: body.String()}, version
+}
+
+// conditionsSinceJudgment closes the gap between a submission (or its approval)
+// and acceptance. A later owner correction changes just the affected root's
+// packet, even when the accepting turn already read every page of the old one.
+func (s State) conditionsSinceJudgment(ii, standing int, review *Item) string {
+	if standing < 0 || len(s.Conditions) == 0 {
+		return ""
+	}
+	judge := s.Attempts[standing]
+	if review != nil && review.ReviewOf == judge.ItemID {
+		if ai := s.resultAttempt(review.ID); ai > standing {
+			judge = s.Attempts[ai]
+		}
+	}
+	root := s.Items[s.assignmentRoot(ii)].ID
+	var changes strings.Builder
+	for _, c := range s.Conditions {
+		if c.RootItemID != root || c.Seq <= judge.Snapshot.ConditionsUpTo || c.ExecutionRequestID != "" && c.ExecutionRequestID == judge.ExecutionRequestID {
+			continue
+		}
+		changes.WriteString(s.conditionEntry(c))
+	}
+	return changes.String()
 }
 
 // acceptancePacketVersion hashes length-delimited source fields so different field boundaries always produce different
