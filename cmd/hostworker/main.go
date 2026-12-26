@@ -23,6 +23,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/personalkey"
+
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/webpage"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
@@ -283,7 +285,11 @@ func run() error {
 			cliEnv = ownProviderEnv(baseEnv, cfg.ClaudeBin)
 		}
 		executors["codex"] = codexcli.New(codexcli.Config{NativeImages: nativeWorkImage(runner), Bin: cfg.CodexBin, ManagedVersion: cliPlan.installed["codex"], ModelCatalogFile: cfg.CodexModelCatalogFile, Runner: runner, Env: cliEnv, Isolated: isolation != nil, OwnLogin: ownLogin})
-		apiPrincipals := addAPIExecutors(cfg, executors, config.PersonalProviderAPIKey)
+		readSDK := config.PersonalProviderAPIKey
+		if cfg.VaultKeyID == config.DeviceVaultID {
+			readSDK = personalkey.SDKKey
+		}
+		apiPrincipals := addAPIExecutors(cfg, executors, readSDK)
 		executors["claude"] = claudecli.New(claudecli.Config{Bin: cfg.ClaudeBin, ManagedVersion: cliPlan.installed["claude"], Runner: runner, Env: cliEnv, OwnLogin: ownLogin})
 		if ownLogin {
 			// The sign-in of the owner's CLIs is read again between registrations by local files only (IMPL-077 G11).
@@ -943,6 +949,9 @@ func run() error {
 		loops.Go(hostworker.ScopeWatch{
 			Read: func(ctx context.Context) (hostworker.ScopeReading, error) {
 				out, err := readApprovedScope(ctx, machine)
+				if err == nil && out.State == "active" {
+					pollSignIns(ctx, machine, state)
+				}
 				return hostworker.ScopeReading{Executors: out.Executors, State: out.State}, err
 			},
 			// The running set is what the launcher started the program with: HOST_PERSONAL_EXECUTOR. Seeded with it, a launcher that

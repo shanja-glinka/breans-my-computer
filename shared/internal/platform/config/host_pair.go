@@ -17,7 +17,7 @@ type HostPairConfig struct {
 	// VaultKeyID is HOST_PROVIDER_VAULT_KEY_ID: an independently managed sealing key reference.
 	VaultKeyID string `env:"HOST_PROVIDER_VAULT_KEY_ID,required,notEmpty"`
 	// VaultKey is HOST_PROVIDER_VAULT_KEY: base64 AES-256 key, never a machine/operator fallback.
-	VaultKey string `env:"HOST_PROVIDER_VAULT_KEY,required,notEmpty"`
+	VaultKey string `env:"HOST_PROVIDER_VAULT_KEY"`
 	// VaultPreviousKeys is HOST_PROVIDER_VAULT_PREVIOUS_KEYS: retained key IDs for reading sealed state.
 	VaultPreviousKeys string `env:"HOST_PROVIDER_VAULT_PREVIOUS_KEYS"`
 }
@@ -35,7 +35,7 @@ func LoadHostPair() (HostPairConfig, error) {
 			return cfg, err
 		}
 	}
-	if _, err := cfg.VaultKeys(); err != nil {
+	if err := validatePersonalVault(cfg.VaultKeyID, cfg.VaultKey, cfg.VaultPreviousKeys); err != nil {
 		return cfg, err
 	}
 	return cfg, nil

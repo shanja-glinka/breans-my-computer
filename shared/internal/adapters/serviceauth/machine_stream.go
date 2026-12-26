@@ -2,13 +2,10 @@ package serviceauth
 
 import (
 	"context"
-	"crypto/ed25519"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"net/http"
-	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/machinehttp"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workfilesv1"
@@ -54,14 +51,7 @@ func (s *keySigner) SignStream(req *http.Request, route string, bodySHA256 []byt
 		}
 		digest = base64.RawURLEncoding.EncodeToString(bodySHA256)
 	}
-	now := time.Now()
-	payload, err := json.Marshal(keyClaims{ServiceClaims{Version: 1, Issuer: HostIssuer(s.hostID), Audience: AudienceOrchestrator, Route: route, Method: req.Method, Path: requestTarget(req), BodySHA256: digest, IssuedAt: now.Unix(), ExpiresAt: now.Add(machineTTL).Unix()}, s.generation})
-	if err != nil {
-		return err
-	}
-	sig := ed25519.Sign(s.key, append([]byte(s.domain), payload...))
-	req.Header.Set(s.header, base64.RawURLEncoding.EncodeToString(payload)+"."+base64.RawURLEncoding.EncodeToString(sig))
-	return nil
+	return s.signDigest(req, route, digest)
 }
 
 // DeclaredBodySHA256 returns the 32 raw bytes of the sha256 the assertion declares for the body, or false when the claim is not

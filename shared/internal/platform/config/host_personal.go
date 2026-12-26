@@ -34,7 +34,7 @@ func (c HostWorkerConfig) ValidatePersonal() error {
 		// The owner's computer uses the owner's own CLI login, never the platform's isolated agent user.
 		return errors.New("personal worker runs the CLI with the owner's own login; unset HOST_AGENT_USER")
 	}
-	if _, err := c.VaultKeys(); err != nil {
+	if err := validatePersonalVault(c.VaultKeyID, c.VaultKey, c.VaultPreviousKeys); err != nil {
 		return err
 	}
 	return nil
@@ -65,4 +65,19 @@ func (c HostWorkerConfig) PersonalExecutors() []string {
 		out = append(out, e)
 	}
 	return out
+}
+
+// DeviceVaultID selects a local platform keystore. No key material travels through
+// the environment in this mode. The executable must open the device envelope.
+const DeviceVaultID = "device-v2"
+
+func validatePersonalVault(id, key, previous string) error {
+	if id == DeviceVaultID {
+		if key != "" || previous != "" {
+			return errors.New("device vault refuses environment keys")
+		}
+		return nil
+	}
+	_, err := (HostWorkerConfig{VaultKeyID: id, VaultKey: key, VaultPreviousKeys: previous}).VaultKeys()
+	return err
 }

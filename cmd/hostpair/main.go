@@ -38,7 +38,7 @@ var buildRelease string
 
 func main() {
 	mode := flag.String("mode", modePersonal, "personal (owner computer) or shared (administrator-created worker)")
-	action := flag.String("action", "", "generate, public, enroll, install-start, install-wait or provider-key")
+	action := flag.String("action", "", "generate, secure, protect, resume, public, enroll, install-start, install-wait or provider-key")
 	root := flag.String("key-root", "", "absolute private directory for the machine's keys")
 	provider := flag.String("provider", "", "provider-key: SDK provider (gemini or deepseek)")
 	removeProviderKey := flag.Bool("remove-provider-key", false, "provider-key: remove the saved key instead of reading stdin")
@@ -103,18 +103,45 @@ func run(ctx context.Context, mode, action, root, challengePath string, ownLogin
 		return err
 	}
 	hostID := cfg.HostID
-	keys, err := cfg.VaultKeys()
-	if err != nil {
-		return err
+	if action == "protect" && mode == modePersonal && cfg.VaultKeyID == config.DeviceVaultID {
+		return personalkey.ProtectBeforeReset(root)
 	}
-	store, err := personalkey.New(root, cfg.VaultKeyID, keys)
+	if action == "resume" && mode == modePersonal && cfg.VaultKeyID == config.DeviceVaultID {
+		if cfg.OrchURL == "" {
+			return personalkey.ErrUnavailable
+		}
+		store, err := personalkey.Open(root, cfg.VaultKeyID, nil, false)
+		if err != nil {
+			return err
+		}
+		identity, key, err := store.Load(hostID)
+		if err != nil {
+			return err
+		}
+		defer clear(key)
+		if err := verifyReplacement(ctx, cfg.OrchURL, identity, key); err != nil {
+			return err
+		}
+		return personalkey.CompleteReplacement(root)
+	}
+	if action == "secure" && mode == modePersonal && cfg.VaultKeyID == config.DeviceVaultID {
+		identity, err := personalkey.PrepareReplacement(root, hostID)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(identity)
+	}
+	if mode == modeShared && cfg.VaultKeyID == config.DeviceVaultID {
+		return personalkey.ErrUnavailable
+	}
+	store, err := personalkey.Open(root, cfg.VaultKeyID, cfg.VaultKeys, action == "generate")
 	if err != nil {
 		return err
 	}
 	switch action {
 	case "public":
 		// Reads the key that exists; it never creates one.
-		if _, err := os.Lstat(filepath.Join(root, keyFile)); errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Lstat(filepath.Join(root, store.FileName())); errors.Is(err, os.ErrNotExist) {
 			return errNoKey
 		}
 		identity, _, err := store.Load(hostID)

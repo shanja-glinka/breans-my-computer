@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/shanja-glinka/agent-threads/services/main/internal/adapters/serviceauth"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/config"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/machinehttp"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/personalkey"
@@ -29,21 +28,5 @@ func checkExecutorMode(mode string, cfg config.WorkCoreConfig) error {
 // built exactly as the host worker builds its own. The key is read here only, never written, and it is
 // never logged; a failure names the step and not the key material.
 func hostSigner(cfg config.WorkCoreConfig) (machinehttp.Signer, error) {
-	keys, err := cfg.VaultKeys()
-	if err != nil {
-		return nil, err
-	}
-	store, err := personalkey.New(cfg.PersonalKeyRoot, cfg.VaultKeyID, keys)
-	if err != nil {
-		return nil, fmt.Errorf("open personal key store: %w", err)
-	}
-	identity, key, err := store.Load(cfg.HostID)
-	if err != nil {
-		return nil, fmt.Errorf("load personal key of host %q: %w", cfg.HostID, err)
-	}
-	signer, err := serviceauth.NewPersonalSigner(key, identity.HostID, identity.Generation)
-	if err != nil {
-		return nil, fmt.Errorf("build personal signer: %w", err)
-	}
-	return signer, nil
+	return personalkey.Signer(cfg.PersonalKeyRoot, cfg.HostID, cfg.VaultKeyID, cfg.VaultKeys)
 }

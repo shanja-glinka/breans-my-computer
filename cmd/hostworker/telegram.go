@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/personalkey"
+
 	"github.com/shanja-glinka/agent-threads/services/main/internal/adapters/keycipher"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/config"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
@@ -36,9 +38,11 @@ const telegramRetention = 14 * 24 * time.Hour
 // telegramPruneEvery is how often the downloaded Telegram media is swept for files past the retention.
 const telegramPruneEvery = time.Hour
 
-// telegramCipher opens the keyring of this computer for the Telegram session. It is the managed keyring that also seals the personal
-// machine identity (HOST_PROVIDER_VAULT_KEY_ID and HOST_PROVIDER_VAULT_KEY); no key is generated for Telegram.
+// telegramCipher selects the device Telegram envelope for installed computers.
 func telegramCipher(cfg config.HostWorkerConfig) (*keycipher.Cipher, error) {
+	if cfg.VaultKeyID == config.DeviceVaultID {
+		return personalkey.TelegramCipher(cfg.PersonalKeyRoot)
+	}
 	keys, err := cfg.VaultKeys()
 	if err != nil {
 		return nil, err

@@ -393,6 +393,13 @@ fi
 if [ -f "$computer_dir/orch-url" ]; then
   # Each follow-up autostart command takes its own lock and checks pairing again.
   exec 9>&-
+  if [ -f "$computer_dir/identity.next" ] && [ -n "${BREANS_CONNECT:-}" ]; then
+    "$bin_dir/breans" connect </dev/null
+    exit $?
+  fi
+  if [ -f "$computer_dir/vault.key" ]; then
+    say "Для защиты прежнего подключения выполните: $bin_dir/breans secure" "To protect the legacy pairing run: $bin_dir/breans secure"
+  fi
   if [ -z "$local_feed" ] && [ "$legacy" = 1 ]; then "$bin_dir/breans" autostart refresh >/dev/null 2>&1 || true; fi
   if [ -z "$local_feed" ] && [ -f "$home_dir/$restore_mark" ]; then
     if [ "$activated" = 1 ] && "$bin_dir/breans" autostart on; then rm -f "$home_dir/$restore_mark"; else
@@ -409,12 +416,15 @@ if [ ! -f "$computer_dir/identity.json" ]; then
   ( umask 077
     mkdir -p "$computer_dir"
     chmod 700 "$computer_dir"
-    suffix=$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 6)
-    printf 'my-computer-%s\n' "$suffix" > "$computer_dir/host-id"
-    [ -f "$computer_dir/vault.key" ] || head -c 32 /dev/urandom | base64 > "$computer_dir/vault.key"
+    [ ! -e "$computer_dir/machine/machine-key.json" ] && [ ! -e "$computer_dir/vault.key" ] || die "Сохранились прежние ключи. Проверьте подключение." "Existing keys found. Check the pairing."
+    if [ ! -f "$computer_dir/host-id" ]; then
+      [ ! -e "$computer_dir/machine/device-key.json" ] && [ ! -L "$computer_dir/host-id" ] || die "Не найден идентификатор компьютера." "Missing computer identifier."
+      suffix=$(LC_ALL=C tr -dc 'a-z0-9' </dev/urandom | head -c 6)
+      printf 'my-computer-%s\n' "$suffix" > "$computer_dir/host-id"
+    fi
   )
-  "$bin_dir/breans" generate >/dev/null || die "не удалось создать ключ компьютера. Если папка $computer_dir осталась от прежней попытки, удалите её и повторите." \
-    "could not create the key of this computer. If the folder $computer_dir is left from an earlier try, delete it and run the command again."
+  "$bin_dir/breans" generate >/dev/null || die "не удалось создать ключ компьютера. Проверьте доступ к системному хранилищу ключей." \
+    "could not create the key of this computer. Check access to the operating system key store."
 fi
 exec 9>&-
 

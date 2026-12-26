@@ -584,3 +584,17 @@ func TestStoppingTheWatchDoesNotWaitForAPingInFlight(t *testing.T) {
 		t.Fatalf("stopping took %s", took)
 	}
 }
+
+func TestDeviceWorkCoreGetsNoSecretsEvenFromInheritedEnvironment(t *testing.T) {
+	t.Setenv("HOST_PROVIDER_VAULT_KEY", "synthetic")
+	cfg := config.HostWorkerConfig{VaultKeyID: config.DeviceVaultID, VaultKey: "synthetic", VaultPreviousKeys: "synthetic"}
+	env := workCoreEnv(cfg, t.TempDir())
+	if !slices.Contains(env, "HOST_PROVIDER_VAULT_KEY_ID=device-v2") {
+		t.Fatal("missing device vault reference")
+	}
+	for _, entry := range env {
+		if strings.HasPrefix(entry, "HOST_PROVIDER_VAULT_KEY=") || strings.HasPrefix(entry, "HOST_PROVIDER_VAULT_PREVIOUS_KEYS=") {
+			t.Fatal("vault material exported to WorkCore")
+		}
+	}
+}

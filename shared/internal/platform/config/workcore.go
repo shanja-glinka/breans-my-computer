@@ -100,7 +100,7 @@ func (c WorkCoreConfig) ValidateBridge() error {
 	if c.VaultKeyID == "" {
 		return errors.New("HOST_PROVIDER_VAULT_KEY_ID is required by the core executor")
 	}
-	if _, err := c.VaultKeys(); err != nil {
+	if err := validatePersonalVault(c.VaultKeyID, c.VaultKey, c.VaultPreviousKeys); err != nil {
 		return err
 	}
 	return nil

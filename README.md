@@ -17,6 +17,16 @@ The program runs with your user's permissions. For a first try, choose a separat
 - While an agent works, and for two minutes after, the program keeps the computer from falling asleep on its own. It needs no administrator rights and leaves the screen settings alone. A closed lid, the Sleep command and an empty battery still put the computer to sleep, and the work goes on when it wakes. On Linux the system may refuse the request; the work then runs without it.
 - Screen viewing and input control need separate permissions. Frames pass through Breans in memory. See [data and permissions](BUILDING.md#data-and-permissions) for details.
 
+### Unlocking the computer key
+
+On a Mac the login Keychain must be unlocked. On Linux the client uses user credentials from systemd 256 or later. A visible TPM2 must participate in sealing. On systems without a TPM, a machine secret managed by systemd or an unlocked Secret Service with `secret-tool` provides software protection. If none is available, setup stops. A copied program folder cannot unlock the keys on another computer. A full backup of a software keystore or unrestricted commands running as your OS user can still expose credentials.
+
+An activation command works once for five minutes. Confirm the code on the page within five minutes of starting the request. After that the client reconnects after sign-in without another code. If the keystore is unavailable, restore access before retrying.
+
+If the installer asks you to migrate an older pairing, wait until current tasks finish and run `breans secure`. This prepares a replacement key and stops the worker. Use a fresh installation command from the same Breans site and confirm its code in the browser. The client preserves the computer's permissions and re-encrypts the Telegram session and local SDK keys before removing the old key. If interrupted, run `breans connect` to resume. The client checks the replacement key with the server even after the code expires. Keep the existing files until it succeeds.
+
+If the old pairing was revoked, belongs to a project, or was never activated, use `breans reset` and confirm that the next pairing should inherit the local Telegram and provider logins. Reset seals these credentials before removing the old pairing. Revoke the old registration in Breans if it still exists. Then install again and confirm a new pairing for the same owner. Project access requires a fresh grant. If a new installation stopped after creating its key, repeat the install command to recover the public identity from that key.
+
 ## Download and verify
 
 Choose one archive in the [latest release](https://github.com/shanja-glinka/breans-my-computer/releases/latest). Run `uname -m` to find the processor architecture. On a Mac with Apple Silicon choose arm64 even in a Rosetta terminal; `sysctl -n hw.optional.arm64` prints `1` on such a Mac.

@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/personalkey"
+
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/config"
 )
 
@@ -25,7 +27,11 @@ func runProviderKey(mode, root, provider string, remove bool) error {
 		// the input without requiring the person to close the terminal.
 		input = terminalKeyLine{bufio.NewReader(os.Stdin)}
 	}
-	return config.StorePersonalProviderAPIKey(root, provider, input)
+	cipher, err := personalkey.ProviderCipher(root)
+	if err != nil {
+		return err
+	}
+	return config.StoreSealedProviderAPIKey(root, provider, input, cipher)
 }
 
 // terminalKeyLine treats Enter as EOF even when stdin itself stays open.

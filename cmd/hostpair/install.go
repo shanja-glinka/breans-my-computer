@@ -8,9 +8,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/shanja-glinka/agent-threads/services/main/internal/adapters/serviceauth"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/hostv1"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/adapters/personalclient"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/config"
@@ -57,11 +62,7 @@ func runInstall(ctx context.Context, action, root, tokenPath, installID string) 
 	if cfg.OrchURL == "" {
 		return errors.New("HOST_ORCH_URL is required")
 	}
-	keys, err := cfg.VaultKeys()
-	if err != nil {
-		return err
-	}
-	store, err := personalkey.New(root, cfg.VaultKeyID, keys)
+	store, err := personalkey.Open(root, cfg.VaultKeyID, cfg.VaultKeys, false)
 	if err != nil {
 		return err
 	}
@@ -69,6 +70,9 @@ func runInstall(ctx context.Context, action, root, tokenPath, installID string) 
 	if err != nil {
 		return err
 	}
+	defer clear(key)
+	_, legacyErr := os.Lstat(filepath.Join(filepath.Dir(root), "vault.key"))
+	replacing := cfg.VaultKeyID == config.DeviceVaultID && !errors.Is(legacyErr, os.ErrNotExist)
 	api := personalclient.New(machinehttp.NewClient(cfg.OrchURL, 10*time.Second, enrollmentSigner{}))
 	switch action {
 	case actionInstallStart:
@@ -76,9 +80,23 @@ func runInstall(ctx context.Context, action, root, tokenPath, installID string) 
 		if err != nil {
 			return errors.New("install token unavailable")
 		}
-		return installStart(ctx, api, identity, key, strings.TrimSpace(string(raw)), os.Stdout)
+		var previous ed25519.PrivateKey
+		if replacing {
+			previous, err = personalkey.Previous(root, cfg.HostID)
+			if err != nil {
+				return err
+			}
+			defer clear(previous)
+		}
+		return installStart(ctx, api, identity, key, previous, strings.TrimSpace(string(raw)), os.Stdout)
 	default:
-		return installWait(ctx, api, identity, key, installID, installPollEvery, installWaitLimit, os.Stdout)
+		if err := installWait(ctx, api, identity, key, installID, installPollEvery, installWaitLimit, os.Stdout); err != nil {
+			return err
+		}
+		if replacing {
+			return personalkey.CompleteReplacement(root)
+		}
+		return nil
 	}
 }
 
@@ -96,7 +114,7 @@ func machineLabels() (name, osName string) {
 	return name, osName + " " + runtime.GOARCH
 }
 
-func installStart(ctx context.Context, api installAPI, identity personalkey.Identity, key ed25519.PrivateKey, token string, out io.Writer) error {
+func installStart(ctx context.Context, api installAPI, identity personalkey.Identity, key, previous ed25519.PrivateKey, token string, out io.Writer) error {
 	if token == "" || len(token) > maxInstallToken {
 		return errors.New("invalid install token")
 	}
@@ -104,6 +122,9 @@ func installStart(ctx context.Context, api installAPI, identity personalkey.Iden
 	req, err := personalclient.ProveInstallStart(token, identity.HostID, name, osName, identity.PublicKey, key)
 	if err != nil {
 		return err
+	}
+	if previous != nil {
+		req.PreviousSignature = ed25519.Sign(previous, personalv1.ReplacementProof(req.Signature))
 	}
 	started, err := api.InstallStart(ctx, req)
 	if err != nil {
@@ -166,4 +187,22 @@ func installWait(ctx context.Context, api installAPI, identity personalkey.Ident
 		case <-time.After(every):
 		}
 	}
+}
+
+// verifyReplacement checks the staged key against current server authority.
+// This works even after the transient approval and its poll record have expired.
+func verifyReplacement(ctx context.Context, url string, identity personalkey.Identity, key ed25519.PrivateKey) error {
+	signer, err := serviceauth.NewPersonalSigner(key, identity.HostID, identity.Generation)
+	if err != nil {
+		return err
+	}
+	client := machinehttp.NewClient(url, 10*time.Second, signer)
+	var out personalv1.ScopeResponse
+	if err := client.Post(ctx, personalv1.ScopePath, hostv1.RouteClass, wire.V1(), &out); err != nil {
+		return err
+	}
+	if wire.CheckVersion(out.ContractVersion()) != nil || out.State != "active" {
+		return personalkey.ErrUnavailable
+	}
+	return nil
 }

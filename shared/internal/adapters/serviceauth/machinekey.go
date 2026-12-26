@@ -5,12 +5,14 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/hmac"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/hostv1"
@@ -33,13 +35,16 @@ type KeyPeerReader func(context.Context, string) (peer KeyPeer, found bool, err 
 // keyClaims is the signed projection of one key-authenticated machine request.
 type keyClaims struct {
 	ServiceClaims
-	Generation int64 `json:"generation"`
+	Generation  int64               `json:"generation"`
+	Nonce       []byte              `json:"nonce,omitempty"`
+	Certificate *processCertificate `json:"certificate,omitempty"`
 }
 
 // keySigner signs the outbound pull protocol with one enrolled machine key. Its
 // header and domain prefix separate the key families, so a proof of one family
 // never verifies in another.
 type keySigner struct {
+	process    *shortProcess
 	key        ed25519.PrivateKey
 	hostID     string
 	generation int64
@@ -66,14 +71,79 @@ func (s *keySigner) Sign(req *http.Request, route string) error {
 	if len(body) > maxMachineBody {
 		return ErrInvalidAssertion
 	}
+	return s.signDigest(req, route, bodyDigest(body))
+}
+
+func (s *keySigner) signDigest(req *http.Request, route, digest string) error {
 	now := time.Now()
-	payload, err := json.Marshal(keyClaims{ServiceClaims{Version: 1, Issuer: HostIssuer(s.hostID), Audience: AudienceOrchestrator, Route: route, Method: req.Method, Path: requestTarget(req), BodySHA256: bodyDigest(body), IssuedAt: now.Unix(), ExpiresAt: now.Add(machineTTL).Unix()}, s.generation})
+	request := ServiceClaims{Version: 1, Issuer: HostIssuer(s.hostID), Audience: AudienceOrchestrator, Route: route, Method: req.Method, Path: requestTarget(req), BodySHA256: digest, IssuedAt: now.Unix(), ExpiresAt: now.Add(machineTTL).Unix()}
+	claims := keyClaims{Generation: s.generation, ServiceClaims: request}
+	key := s.key
+	if s.header == PersonalMachineHeader {
+		claims.Nonce = make([]byte, 24)
+		if _, err := rand.Read(claims.Nonce); err != nil {
+			return ErrInvalidAssertion
+		}
+		var err error
+		key, claims.Certificate, err = s.process.authorize(s.hostID, s.generation, now)
+		if err != nil {
+			return err
+		}
+	}
+	payload, err := json.Marshal(claims)
 	if err != nil {
 		return err
 	}
-	sig := ed25519.Sign(s.key, append([]byte(s.domain), payload...))
+	sig := ed25519.Sign(key, append([]byte(s.domain), payload...))
 	req.Header.Set(s.header, base64.RawURLEncoding.EncodeToString(payload)+"."+base64.RawURLEncoding.EncodeToString(sig))
 	return nil
+}
+
+// The machine authorizes only this random, memory-only signing key for a bounded
+// time. Requests carry the certificate and are verified against the live registry.
+type processCertificate struct {
+	Host       string `json:"host"`
+	Generation int64  `json:"generation"`
+	Public     []byte `json:"public"`
+	Issued     int64  `json:"issued"`
+	Until      int64  `json:"until"`
+	Proof      []byte `json:"proof,omitempty"`
+}
+
+const processTTL = 5 * time.Minute
+
+func (c processCertificate) signingBytes() []byte {
+	c.Proof = nil
+	raw, _ := json.Marshal(c)
+	return append([]byte("breans-personal-process-v1:"), raw...)
+}
+
+type shortProcess struct {
+	mu          sync.Mutex
+	load        func() (ed25519.PrivateKey, error)
+	certificate *processCertificate
+	key         ed25519.PrivateKey
+}
+
+func (p *shortProcess) authorize(host string, generation int64, now time.Time) (ed25519.PrivateKey, *processCertificate, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.certificate != nil && p.certificate.Until > now.Add(machineTTL).Unix() && p.certificate.Issued <= now.Unix() {
+		return p.key, p.certificate, nil
+	}
+	machine, err := p.load()
+	if err != nil || len(machine) != ed25519.PrivateKeySize {
+		return nil, nil, ErrInvalidAssertion
+	}
+	defer clear(machine)
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, nil, ErrInvalidAssertion
+	}
+	cert := &processCertificate{Host: host, Generation: generation, Public: pub, Issued: now.Unix(), Until: now.Add(processTTL).Unix()}
+	cert.Proof = ed25519.Sign(machine, cert.signingBytes())
+	p.key, p.certificate = key, cert
+	return key, cert, nil
 }
 
 // keyVerifier checks dynamic machine keys of one family. A request without this
@@ -81,12 +151,35 @@ func (s *keySigner) Sign(req *http.Request, route string) error {
 // family. A request with this family's header must prove by the key of a known
 // host of this family; any other request is refused.
 type keyVerifier struct {
+	claim    func(context.Context, string, []byte, int64, string, []byte) bool
 	header   string
 	domain   string
 	peers    KeyPeerReader
 	fallback interface {
 		VerifyHTTP(string, http.Handler, ...string) http.Handler
 	}
+}
+
+func (v *keyVerifier) verified(peer KeyPeer, c keyClaims, payload, sig []byte) bool {
+	key := peer.PublicKey
+	if len(key) != ed25519.PublicKeySize {
+		return false
+	}
+	if v.header == PersonalMachineHeader {
+		cert := c.Certificate
+		if cert == nil || len(c.Nonce) != 24 || cert.Host != HostID(c.Issuer) || cert.Generation != c.Generation ||
+			len(cert.Public) != ed25519.PublicKeySize || cert.Issued <= 0 || cert.Issued > c.IssuedAt || cert.Until <= cert.Issued ||
+			cert.Until-cert.Issued > int64(processTTL/time.Second) || cert.Until < c.ExpiresAt || c.ExpiresAt <= c.IssuedAt ||
+			!ed25519.Verify(key, cert.signingBytes(), cert.Proof) {
+			return false
+		}
+		key = cert.Public
+	}
+	return ed25519.Verify(key, append([]byte(v.domain), payload...), sig)
+}
+
+func (v *keyVerifier) fresh(ctx context.Context, host string, peer KeyPeer, c keyClaims) bool {
+	return v.header != PersonalMachineHeader || (v.claim != nil && v.claim(ctx, host, peer.PublicKey, peer.Generation, peer.State, c.Nonce))
 }
 
 func decodeKeyAssertion(assertion string) (claims keyClaims, payload, provided []byte, err error) {
@@ -165,7 +258,7 @@ func (v *keyVerifier) VerifyHTTP(route string, next http.Handler, issuers ...str
 			return
 		}
 		peer, found, err := v.peers(r.Context(), hostID)
-		if err != nil || !found || len(peer.PublicKey) != ed25519.PublicKeySize || !ed25519.Verify(peer.PublicKey, append([]byte(v.domain), payload...), sig) {
+		if err != nil || !found || !v.verified(peer, claims, payload, sig) {
 			keyUnauthorized(w)
 			return
 		}
@@ -178,7 +271,7 @@ func (v *keyVerifier) VerifyHTTP(route string, next http.Handler, issuers ...str
 			return
 		}
 		now := time.Now().Unix()
-		if claims.Version != 1 || claims.Audience != AudienceOrchestrator || route != hostv1.RouteClass || claims.Route != route || claims.Method != r.Method || claims.Path != requestTarget(r) || !hmac.Equal([]byte(claims.BodySHA256), []byte(bodyDigest(body))) || claims.ExpiresAt < now || claims.IssuedAt > now+5 || claims.ExpiresAt-claims.IssuedAt > int64(machineTTL/time.Second) || claims.Generation != peer.Generation || (len(issuers) > 0 && !slices.Contains(issuers, claims.Issuer)) || (peer.State != "active" && !finishingRoute(r)) {
+		if claims.Version != 1 || claims.Audience != AudienceOrchestrator || route != hostv1.RouteClass || claims.Route != route || claims.Method != r.Method || claims.Path != requestTarget(r) || !hmac.Equal([]byte(claims.BodySHA256), []byte(bodyDigest(body))) || claims.ExpiresAt < now || claims.IssuedAt > now+5 || claims.ExpiresAt-claims.IssuedAt > int64(machineTTL/time.Second) || claims.Generation != peer.Generation || (len(issuers) > 0 && !slices.Contains(issuers, claims.Issuer)) || (peer.State != "active" && !finishingRoute(r)) || !v.fresh(r.Context(), hostID, peer, claims) {
 			keyUnauthorized(w)
 			return
 		}

@@ -7,9 +7,14 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/shanja-glinka/agent-threads/services/main/internal/adapters/serviceauth"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/hostv1"
 
 	orch "github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
@@ -78,7 +83,7 @@ func TestInstallStartPrintsTheRequestAndSignsWithTheMachineKey(t *testing.T) {
 	identity, key := installIdentity(t)
 	api := &fakeInstallAPI{t: t, public: identity.PublicKey}
 	var out bytes.Buffer
-	if err := installStart(context.Background(), api, identity, key, "ci1.token", &out); err != nil {
+	if err := installStart(context.Background(), api, identity, key, nil, "ci1.token", &out); err != nil {
 		t.Fatal(err)
 	}
 	var printed installStartOut
@@ -88,7 +93,7 @@ func TestInstallStartPrintsTheRequestAndSignsWithTheMachineKey(t *testing.T) {
 	if api.started == nil || api.started.Token != "ci1.token" || api.started.HostID != identity.HostID || api.started.OS == "" {
 		t.Fatalf("started %+v", api.started)
 	}
-	if err := installStart(context.Background(), api, identity, key, "", &out); err == nil {
+	if err := installStart(context.Background(), api, identity, key, nil, "", &out); err == nil {
 		t.Fatal("an empty token started a request")
 	}
 }
@@ -157,5 +162,35 @@ func TestInstallWaitRecoversFromALostEnrollmentAnswer(t *testing.T) {
 	broken := &fakeInstallAPI{t: t, public: identity.PublicKey, enrollErrs: 1 << 20, answers: []personalv1.InstallPollResponse{approved}}
 	if err := installWait(context.Background(), broken, identity, key, "req-1", time.Microsecond, time.Minute, &bytes.Buffer{}); err == nil || broken.polls != installPollFailures {
 		t.Fatalf("a broken enrollment: %v after %d polls", err, broken.polls)
+	}
+}
+
+func TestResumeReplacementRequiresLiveAuthorityForStagedKey(t *testing.T) {
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := personalkey.Identity{HostID: "fixture", Generation: 1, PublicKey: pub}
+	verifier := serviceauth.NewPersonalVerifier(func(_ context.Context, host string) (serviceauth.PersonalPeer, bool, error) {
+		return serviceauth.PersonalPeer{PublicKey: pub, Generation: 1, State: "active"}, host == id.HostID, nil
+	}, nil)
+	mux := http.NewServeMux()
+	mux.Handle(personalv1.ScopePath, verifier.VerifyHTTP(hostv1.RouteClass, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(personalv1.ScopeResponse{Header: wire.V1(), State: "active"}); err != nil {
+			t.Error(err)
+		}
+	})))
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	if err := verifyReplacement(t.Context(), server.URL, id, key); err != nil {
+		t.Fatal(err)
+	}
+	_, other, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if verifyReplacement(t.Context(), server.URL, id, other) == nil {
+		t.Fatal("unregistered key confirmed")
 	}
 }

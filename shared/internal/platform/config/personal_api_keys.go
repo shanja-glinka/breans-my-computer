@@ -20,6 +20,24 @@ var (
 
 // PersonalProviderAPIKey reads the local key for an SDK provider, or returns an empty key when none is saved.
 func PersonalProviderAPIKey(keyRoot, provider string) (string, error) {
+	return readProviderKey(keyRoot, provider, nil)
+}
+
+// ProviderKeyCipher protects a local SDK credential for exactly one provider.
+type ProviderKeyCipher interface {
+	Seal(plain, aad []byte) ([]byte, error)
+	Open(sealed, aad []byte) ([]byte, error)
+}
+
+// SealedProviderAPIKey refuses plaintext and foreign credentials in device mode.
+func SealedProviderAPIKey(keyRoot, provider string, c ProviderKeyCipher) (string, error) {
+	if c == nil {
+		return "", errPersonalProviderAPIKey
+	}
+	return readProviderKey(keyRoot, provider, c)
+}
+
+func readProviderKey(keyRoot, provider string, c ProviderKeyCipher) (string, error) {
 	name, err := personalProviderAPIKeyName(provider)
 	if err != nil {
 		return "", err
@@ -40,9 +58,15 @@ func PersonalProviderAPIKey(keyRoot, provider string) (string, error) {
 		return "", errPersonalProviderAPIKey
 	}
 	defer func() { _ = file.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(file, maxPersonalProviderAPIKeyBytes+1))
+	raw, err := io.ReadAll(io.LimitReader(file, 8193))
 	if err != nil {
 		return "", errPersonalProviderAPIKey
+	}
+	if c != nil {
+		raw, err = c.Open(raw, []byte("breans-sdk-v2:"+provider))
+		if err != nil {
+			return "", errPersonalProviderAPIKey
+		}
 	}
 	key := string(raw)
 	if !validPersonalProviderAPIKey(key) {
@@ -53,6 +77,18 @@ func PersonalProviderAPIKey(keyRoot, provider string) (string, error) {
 
 // StorePersonalProviderAPIKey replaces one SDK key with a credential read from the given input.
 func StorePersonalProviderAPIKey(keyRoot, provider string, input io.Reader) error {
+	return storeProviderKey(keyRoot, provider, input, nil)
+}
+
+// StoreSealedProviderAPIKey validates the input before replacing the file with ciphertext.
+func StoreSealedProviderAPIKey(keyRoot, provider string, input io.Reader, c ProviderKeyCipher) error {
+	if c == nil {
+		return errPersonalProviderAPIKey
+	}
+	return storeProviderKey(keyRoot, provider, input, c)
+}
+
+func storeProviderKey(keyRoot, provider string, input io.Reader, c ProviderKeyCipher) error {
 	if _, err := personalProviderAPIKeyName(provider); err != nil {
 		return err
 	}
@@ -63,6 +99,13 @@ func StorePersonalProviderAPIKey(keyRoot, provider string, input io.Reader) erro
 	key := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
 	if !validPersonalProviderAPIKey(key) {
 		return errPersonalProviderAPIKeyValue
+	}
+	if c != nil {
+		sealed, err := c.Seal([]byte(key), []byte("breans-sdk-v2:"+provider))
+		if err != nil || len(sealed) == 0 || len(sealed) > 8192 {
+			return errPersonalProviderAPIKey
+		}
+		key = string(sealed)
 	}
 	return updatePersonalProviderAPIKey(keyRoot, provider, key)
 }

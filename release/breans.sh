@@ -51,12 +51,12 @@ unit_name=breans-my-computer-worker.service
 # identity_env exports the computer's identity into the current shell. It runs only where the shell is about to
 # exec the worker, or in a subshell.
 identity_env() {
-  [ -f "$computer_dir/host-id" ] && [ -f "$computer_dir/vault.key" ] || die "компьютер ещё не подготовлен. Выполните команду установки со страницы «Breans — My Computer»." \
+  [ -f "$computer_dir/host-id" ] || die "компьютер ещё не подготовлен. Выполните команду установки со страницы «Breans — My Computer»." \
     "this computer is not prepared yet. Run the install command from the page \"Breans — My Computer\"."
   HOST_ID=$(cat "$computer_dir/host-id")
-  HOST_PROVIDER_VAULT_KEY_ID=personal
-  HOST_PROVIDER_VAULT_KEY=$(cat "$computer_dir/vault.key")
-  export HOST_ID HOST_PROVIDER_VAULT_KEY_ID HOST_PROVIDER_VAULT_KEY
+  unset HOST_PROVIDER_VAULT_KEY HOST_PROVIDER_VAULT_PREVIOUS_KEYS
+  HOST_PROVIDER_VAULT_KEY_ID=device-v2
+  export HOST_ID HOST_PROVIDER_VAULT_KEY_ID
 }
 
 # Runs "$@" with the computer's identity in the environment of that one process.
@@ -73,9 +73,35 @@ decode_base64() {
 
 valid_url() { case "$1" in http://*|https://*) case "$1" in *[!A-Za-z0-9.:/_-]*) return 1 ;; *) return 0 ;; esac ;; *) return 1 ;; esac; }
 
+secure() {
+  umask 077
+  owned_dir "$computer_dir" && owned_dir "$computer_dir/machine" || ambiguous_layout "$computer_dir"
+  [ -f "$computer_dir/vault.key" ] && [ -f "$computer_dir/orch-url" ] || die "Нет прежнего подключения для переноса." "No legacy pairing to secure."
+  for f in vault.key orch-url identity.next machine/machine-key.json machine/device-key.json machine/device-v2.json; do
+    check_optional_file "$computer_dir/$f"
+  done
+  tmp=$(mktemp "$computer_dir/.identity.XXXXXXXX") || exit 1
+  if ! with_identity "$prog_dir/hostpair" -action secure -key-root "$computer_dir/machine" > "$tmp"; then
+    rm -f "$tmp"
+    die "Не удалось открыть ключи. Прежние данные сохранены." "Cannot open the credentials. Previous data has been kept."
+  fi
+  stop_local keep
+  mv "$tmp" "$computer_dir/identity.next"
+  say "Новый ключ подготовлен. Выполните свежую команду подключения со страницы «Мой компьютер» и подтвердите код в браузере." \
+    "New key prepared. Run a fresh install command from My Computer and confirm the code in the browser."
+}
+
 generate() {
-  with_identity "$prog_dir/hostpair" -action generate -key-root "$computer_dir/machine" > "$computer_dir/identity.json.tmp" \
-    && mv "$computer_dir/identity.json.tmp" "$computer_dir/identity.json"
+  action=generate
+  if [ -e "$computer_dir/machine/device-key.json" ] || [ -L "$computer_dir/machine/device-key.json" ]; then
+    action=public
+  fi
+  tmp=$(mktemp "$computer_dir/.identity.XXXXXXXX") || exit 1
+  if ! with_identity "$prog_dir/hostpair" -action "$action" -key-root "$computer_dir/machine" > "$tmp" || [ ! -s "$tmp" ]; then
+    rm -f "$tmp"
+    return 1
+  fi
+  mv "$tmp" "$computer_dir/identity.json"
 }
 
 # own_login_answer prints yes or no for the owner's answer to «use my sign-in in Claude/Codex» read from the terminal (D-165 item 1,
@@ -203,11 +229,34 @@ enroll() {
 # pairing approval by itself and enrolls: no line is copied back and forth. The token reaches hostpair on its stdin, so it is
 # on no command line, and it is dropped from the environment at once. The computer is connected with its program alone; the
 # providers are chosen later on the page "Breans — My Computer". enroll stays as the manual way for a place without a browser.
+finish_replacement() {
+  saved_executor=$(cat "$computer_dir/executor")
+  valid_executors "$saved_executor" || die "Повреждён список исполнителей." "Invalid provider list."
+  tmp=$(mktemp "$computer_dir/.identity.XXXXXXXX") || exit 1
+  cp "$computer_dir/identity.next" "$tmp"
+  mv "$tmp" "$computer_dir/identity.json"
+  rm -f "$computer_dir/vault.key" "$computer_dir/machine/machine-key.json" "$computer_dir/identity.next"
+  finish_pairing "$orch" "$saved_executor" keep
+}
+
 connect() {
   token=${BREANS_CONNECT:-}
   orch=${BREANS_ORCH:-}
   unset BREANS_CONNECT BREANS_ORCH
   [ -f "$computer_dir/identity.json" ] || die "сначала выполните команду установки со страницы «Breans — My Computer»." "run the install command from the page \"Breans — My Computer\" first."
+  if [ -f "$computer_dir/vault.key" ]; then
+    [ -f "$computer_dir/identity.next" ] || die "Сначала выполните breans secure." "Run breans secure first."
+    stop_local keep
+  fi
+  if [ -f "$computer_dir/identity.next" ]; then
+    existing=$(cat "$computer_dir/orch-url")
+    valid_url "$existing" || die "Неверный адрес сервера." "Invalid server address."
+    if with_identity env HOST_ORCH_URL="$existing" "$prog_dir/hostpair" -action resume -key-root "$computer_dir/machine" </dev/null >/dev/null 2>&1; then
+      orch=$existing
+      finish_replacement
+      return
+    fi
+  fi
   if [ -z "$token" ] && [ -f "$computer_dir/install-request" ]; then
     # A request this computer started earlier and did not finish (the window was closed, the answer of the enrollment was lost):
     # it is followed again with the same key; the server says whether the computer is already enrolled (D-177).
@@ -222,9 +271,12 @@ connect() {
     esac
     case "$token" in *[!A-Za-z0-9._-]*) die "код подключения в команде повреждён. Скопируйте команду ещё раз." "the connection token in the command is damaged. Copy the command again." ;; esac
     valid_url "$orch" || die "адрес подключения в команде выглядит неверно. Скопируйте команду со страницы ещё раз." "the connection address in the command looks wrong. Copy the command from the page again."
+    if [ -f "$computer_dir/identity.next" ] && [ "$orch" != "$(cat "$computer_dir/orch-url")" ]; then
+      die "Адрес сервера изменился." "The server address has changed."
+    fi
     if ! started=$(printf '%s\n' "$token" | with_identity env HOST_ORCH_URL="$orch" "$prog_dir/hostpair" -action install-start -key-root "$computer_dir/machine" -challenge-file - 2>&1); then
-      die "запрос на подключение не принят: $started. Команда действует 15 минут и один раз — получите новую на странице." \
-        "the connection request was not accepted: $started. The command works once, for 15 minutes — get a new one on the page."
+      die "запрос на подключение не принят: $started. Команда действует 5 минут и один раз — получите новую на странице." \
+        "the connection request was not accepted: $started. The command works once, for 5 minutes — get a new one on the page."
     fi
     request_id=$(printf '%s\n' "$started" | sed -n 's/.*"id":"\([A-Za-z0-9-]*\)".*/\1/p')
     user_code=$(printf '%s\n' "$started" | sed -n 's/.*"userCode":"\([A-Z0-9-]*\)".*/\1/p')
@@ -234,13 +286,20 @@ connect() {
     say "" ""
     say "Код этого компьютера: $user_code" "The code of this computer: $user_code"
   fi
-  say "Введите код и подтвердите подключение в браузере. После подтверждения программа запустится в фоне при этом и следующих входах в систему. Ждём до 10 минут…" \
-    "Enter the code and confirm pairing in the browser. Confirming starts the program in the background now and at future sign-ins. Waiting up to 10 minutes…"
+  say "Введите код и подтвердите подключение в браузере. После подтверждения программа запустится в фоне при этом и следующих входах в систему. Ждём до 5 минут…" \
+    "Enter the code and confirm pairing in the browser. Confirming starts the program in the background now and at future sign-ins. Waiting up to 5 minutes…"
+  if [ -f "$computer_dir/identity.next" ] && [ "$orch" != "$(cat "$computer_dir/orch-url")" ]; then
+    die "Адрес сервера изменился." "The server address has changed."
+  fi
   if ! out=$(with_identity env HOST_ORCH_URL="$orch" "$prog_dir/hostpair" -action install-wait -install-id "$request_id" -key-root "$computer_dir/machine" 2>&1 </dev/null); then
     case "$out" in *expired*) rm -f "$computer_dir/install-request" ;; esac
     die "подключение не завершено: $out. Запустите «$bin_dir/breans connect» ещё раз или получите новую команду на странице." "the connection was not completed: $out. Run \"$bin_dir/breans connect\" again or get a new command on the page."
   fi
-  finish_pairing "$orch" none no
+  if [ -f "$computer_dir/identity.next" ]; then
+    finish_replacement
+  else
+    finish_pairing "$orch" none no
+  fi
 }
 
 # valid_executors succeeds for one executor or a set of them separated by commas: codex and claude, or an API provider, each at most once, and for
@@ -1008,17 +1067,23 @@ check_optional_file() {
 
 reset() (
   check_consent_option "$@"
-  confirm_change "${1:-}" "Остановить программу, отключить автозапуск и удалить локальный ключ подключения? (y/N)" \
-    "Stop the program, turn off autostart and delete the local pairing key? (y/N)" || return 0
+  confirm_change "${1:-}" "Остановить программу, отключить автозапуск и удалить локальный ключ подключения, сохранив входы Telegram и провайдеров для нового подключения? (y/N)" \
+    "Stop the program, turn off autostart and delete the local pairing key, retaining Telegram and provider logins for the next pairing? (y/N)" || return 0
   begin_removal
   owned_dir "$computer_dir" || ambiguous_layout "$computer_dir"
   if [ -e "$computer_dir/machine" ] || [ -L "$computer_dir/machine" ]; then
     owned_dir "$computer_dir/machine" || ambiguous_layout "$computer_dir/machine"
   fi
-  set -- "$computer_dir/orch-url" "$computer_dir/machine/machine-key.json" "$computer_dir/identity.json" \
+  check_optional_file "$computer_dir/vault.key"
+  set -- "$computer_dir/orch-url" "$computer_dir/machine/device-key.json" "$computer_dir/identity.next" "$computer_dir/machine/machine-key.json" "$computer_dir/identity.json" \
     "$computer_dir/identity.json.tmp" "$computer_dir/host-id" "$computer_dir/executor" "$computer_dir/install-request"
   for file do check_optional_file "$file"; done
   stop_local off
+  if [ -f "$computer_dir/vault.key" ]; then
+    with_identity "$prog_dir/hostpair" -action protect -key-root "$computer_dir/machine" </dev/null || die \
+      "Не удалось защитить входы. Прежние ключи сохранены." "Cannot protect local credentials. The old keys were kept."
+    rm -f "$computer_dir/vault.key"
+  fi
   rm -f "$@"
   say "Локальное подключение сброшено. Чтобы подключить компьютер заново, выполните команду установки. Для отзыва старой регистрации удалите компьютер на странице «Мой компьютер»." \
     "Local pairing was reset. To connect the computer again, run the install command. To revoke the old registration, remove the computer on the My Computer page."
@@ -1174,8 +1239,8 @@ uninstall() (
 )
 
 help_commands() {
-  say "Использование: breans status | diagnostics [--save КАТАЛОГ] | start | stop | autostart on|off | restart | reset [--yes] | uninstall [--yes] | enroll [--use-my-login] | connect | update [--cli] | passcode reset | work on|off | workcore <команда> | folders [allow ПУТЬ|write ИМЯ|readonly ИМЯ|forget ИМЯ] | devices [allow КОД|forget КОД] | logins list|add|confirm|remove | provider-key gemini|deepseek [--remove] | screen install|prepare|start|status|stop" \
-    "Usage: breans status | diagnostics [--save DIRECTORY] | start | stop | autostart on|off | restart | reset [--yes] | uninstall [--yes] | enroll [--use-my-login] | connect | update [--cli] | passcode reset | work on|off | workcore <command> | folders [allow PATH|write NAME|readonly NAME|forget NAME] | devices [allow CODE|forget CODE] | logins list|add|confirm|remove | provider-key gemini|deepseek [--remove] | screen install|prepare|start|status|stop"
+  say "Использование: breans status | diagnostics [--save КАТАЛОГ] | start | stop | autostart on|off | restart | secure | reset [--yes] | uninstall [--yes] | enroll [--use-my-login] | connect | update [--cli] | passcode reset | work on|off | workcore <команда> | folders [allow ПУТЬ|write ИМЯ|readonly ИМЯ|forget ИМЯ] | devices [allow КОД|forget КОД] | logins list|add|confirm|remove | provider-key gemini|deepseek [--remove] | screen install|prepare|start|status|stop" \
+    "Usage: breans status | diagnostics [--save DIRECTORY] | start | stop | autostart on|off | restart | secure | reset [--yes] | uninstall [--yes] | enroll [--use-my-login] | connect | update [--cli] | passcode reset | work on|off | workcore <command> | folders [allow PATH|write NAME|readonly NAME|forget NAME] | devices [allow CODE|forget CODE] | logins list|add|confirm|remove | provider-key gemini|deepseek [--remove] | screen install|prepare|start|status|stop"
 }
 
 # passcode_reset loads only this computer's existing identity and makes one signed call.
@@ -1483,6 +1548,7 @@ case "${1:-}" in
   logins) shift; logins_command "$@" ;;
   provider-key) shift; provider_key "$@" ;;
   passcode) passcode_reset "${2:-}" ;;
+  secure) with_change secure ;;
   generate) generate ;;
   enroll) shift; with_change enroll "$@" ;;
   connect) with_change connect ;;

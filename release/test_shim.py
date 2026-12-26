@@ -709,7 +709,7 @@ case $action in
 esac
 """
 
-FAKE_HOSTPAIR = "#!/bin/sh\necho '{\"identity\":\"fake\"}'\n"
+FAKE_HOSTPAIR = "#!/bin/sh\nif [ -f \"$4/device-key.json\" ]; then [ \"$2\" = public ] || exit 1; fi\necho '{\"identity\":\"fake\"}'\n"
 
 # A stand-in for curl: it serves the names of the feed directory and logs each request.
 FAKE_CURL = r"""#!/bin/sh
@@ -852,6 +852,19 @@ class InstallTest(unittest.TestCase):
         with open(os.path.join(fx.home, "bin", "breans"), "rb") as shim, open(SHIM, "rb") as src:
             self.assertEqual(shim.read(), src.read())
 
+    def test_install_recovers_the_public_identity_after_interrupted_generation(self):
+        fx = InstallFixture(self)
+        computer = Path(fx.home, "computer")
+        (computer / "machine").mkdir(parents=True)
+        (computer / "host-id").write_text("fixture-host\n")
+        key = computer / "machine/device-key.json"
+        key.write_text("sealed")
+        result = fx.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((computer / "host-id").read_text().strip(), "fixture-host")
+        self.assertEqual(key.read_text(), "sealed")
+        self.assertTrue((computer / "identity.json").exists())
+
     def test_the_address_is_recorded_by_the_program_that_verifies_the_feed_and_not_by_a_second_call(self):
         fx = InstallFixture(self)
         result = fx.install("http://127.0.0.1:18080")
@@ -903,6 +916,7 @@ class InstallTest(unittest.TestCase):
         fx = InstallFixture(self)
         self.assertEqual(fx.install().returncode, 0)
         computer = os.path.join(fx.home, "computer")
+        self.assertFalse(Path(computer, "vault.key").exists())
         before = {name: Path(computer, name).read_bytes() for name in os.listdir(computer) if os.path.isfile(os.path.join(computer, name))}
 
         result = fx.install()
@@ -1228,7 +1242,7 @@ class EnrollAutostartTest(unittest.TestCase):
         os.symlink(os.path.join("versions", "v1"), os.path.join(self.home, "current"))
         computer = os.path.join(self.home, "computer")
         os.makedirs(computer, mode=0o700)
-        for name, text in (("host-id", "my-computer-ab12cd"), ("vault.key", "dGVzdA=="), ("identity.json", "{}")):
+        for name, text in (("host-id", "my-computer-ab12cd"), ("identity.json", "{}")):
             with open(os.path.join(computer, name), "w") as f:
                 f.write(text + "\n")
         self.stubs = os.path.join(self.root, "stubs")
@@ -1458,6 +1472,8 @@ IFS= read -r line || exit 1
         # A stand-in for the two actions of the one-command connection: install-start answers with the request and its code and
         # keeps the token it read on stdin; install-wait answers with an enrolled computer.
         self.write_exe(os.path.join(self.version, "hostpair"), f'''#!/bin/sh
+[ "$HOST_PROVIDER_VAULT_KEY_ID" = device-v2 ] || exit 4
+[ -z "$HOST_PROVIDER_VAULT_KEY$HOST_PROVIDER_VAULT_PREVIOUS_KEYS" ] || exit 5
 echo "$*" >> "$(dirname "$0")/hostpair-args"
 case "$*" in
   *install-start*)
@@ -1473,6 +1489,15 @@ esac
     def hostpair_calls(self):
         with open(os.path.join(self.version, "hostpair-args")) as f:
             return f.read().splitlines()
+
+    def test_legacy_pairing_needs_explicit_migration(self):
+        self.device_hostpair()
+        legacy = Path(self.home, "computer", "vault.key")
+        legacy.write_text("synthetic")
+        result = self.connect()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("breans secure", result.stderr)
+        self.assertEqual(legacy.read_text(), "synthetic")
 
     def test_connect_pairs_with_one_command_and_shows_the_code_to_compare(self):
         # D-177: the token comes in the environment and reaches hostpair on its stdin only; the code is printed; the computer is

@@ -37,7 +37,7 @@ const (
 )
 
 const (
-	installStartDomain = "breans-personal-install-start-v1:"
+	installStartDomain = "breans-personal-install-start-v2:"
 	installPollDomain  = "breans-personal-install-poll-v1:"
 )
 
@@ -110,12 +110,18 @@ type InstallApproveRequest struct {
 // InstallStartRequest starts a request from the computer; Signature proves the private key of PublicKey.
 type InstallStartRequest struct {
 	wire.Header
-	Token       string `json:"token"`
-	HostID      string `json:"hostId"`
-	PublicKey   []byte `json:"publicKey"`
-	MachineName string `json:"machineName,omitempty"`
-	OS          string `json:"os,omitempty"`
-	Signature   []byte `json:"signature"`
+	Token             string `json:"token"`
+	HostID            string `json:"hostId"`
+	PublicKey         []byte `json:"publicKey"`
+	MachineName       string `json:"machineName,omitempty"`
+	OS                string `json:"os,omitempty"`
+	Signature         []byte `json:"signature"`
+	PreviousSignature []byte `json:"previousSignature,omitempty"`
+}
+
+// ReplacementProof binds the previous machine key to the new signed installation.
+func ReplacementProof(signature []byte) []byte {
+	return append([]byte("breans-personal-replacement-v1:"), signature...)
 }
 
 // InstallStarted is what the program shows the person: the request and the code to compare with the page.

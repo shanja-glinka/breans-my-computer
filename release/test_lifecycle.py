@@ -346,9 +346,86 @@ with open(sys.argv[1], 'a') as lock:
         self.assertEqual(reset.returncode, 0, reset.stderr)
         self.assertFalse(key.exists())
 
+    def test_secure_keeps_old_credentials_until_confirmed_and_rewrapped(self):
+        for name, value in (("host-id", "fixture-host"), ("identity.json", "old"), ("executor", "none"),
+                            ("orch-url", "https://fixture.invalid"), ("vault.key", "synthetic"),
+                            ("machine/machine-key.json", "sealed")):
+            (self.computer / name).write_text(value + "\n")
+        hostpair = self.version / "hostpair"
+        hostpair.write_text("""#!/bin/sh
+[ "$HOST_PROVIDER_VAULT_KEY_ID" = device-v2 ] || exit 4
+[ -z "$HOST_PROVIDER_VAULT_KEY$HOST_PROVIDER_VAULT_PREVIOUS_KEYS" ] || exit 5
+case "$2" in
+  secure) echo new ;;
+  install-start) cat >/dev/null; echo '{"id":"fixture-pair","userCode":"ABCD-EFGH"}' ;;
+  install-wait) [ "$ALLOW" = yes ] || exit 2 ;;
+  *) exit 2 ;;
+esac
+""")
+        hostpair.chmod(0o700)
+        self.service()
+        result = self.run_command("secure")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.computer / "identity.next").read_text().strip(), "new")
+        self.env.update(BREANS_CONNECT="ci1.fixture", BREANS_ORCH="https://fixture.invalid",
+                        HOST_PROVIDER_VAULT_KEY="synthetic", HOST_PROVIDER_VAULT_PREVIOUS_KEYS="synthetic")
+        result = self.run_command("connect")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((self.computer / "identity.json").read_text().strip(), "old")
+        self.assertTrue((self.computer / "vault.key").exists())
+        self.assertTrue((self.computer / "machine/machine-key.json").exists())
+        self.env.pop("BREANS_CONNECT")
+        self.env["ALLOW"] = "yes"
+        result = self.run_command("connect")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.computer / "identity.json").read_text().strip(), "new")
+        for name in ("identity.next", "vault.key", "machine/machine-key.json", "install-request"):
+            self.assertFalse((self.computer / name).exists())
+
+    def test_resume_completed_replacement_after_install_request_is_gone(self):
+        for name, value in (("host-id", "fixture-host"), ("identity.json", "old"), ("executor", "none"),
+                            ("orch-url", "https://fixture.invalid"), ("vault.key", "synthetic"),
+                            ("machine/machine-key.json", "sealed"), ("identity.next", "staged")):
+            (self.computer / name).write_text(value + "\n")
+        hostpair = self.version / "hostpair"
+        hostpair.write_text("""#!/bin/sh
+[ "$2" = resume ] && [ "$HOST_ORCH_URL" = https://fixture.invalid ] && [ "$VERIFIED" = yes ]
+""")
+        hostpair.chmod(0o700)
+        self.service()
+        self.assertNotEqual(self.run_command("connect").returncode, 0)
+        self.assertTrue((self.computer / "vault.key").exists())
+        self.env["VERIFIED"] = "yes"
+        result = self.run_command("connect")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.computer / "vault.key").exists())
+        self.assertEqual((self.computer / "identity.json").read_text().strip(), "staged")
+
+    def test_reset_preserves_legacy_secrets_until_protected_even_without_enrollment(self):
+        hostpair = self.version / "hostpair"
+        hostpair.write_text("""#!/bin/sh
+[ "$2" = protect ] && [ "$PROTECTED" = yes ]
+""")
+        hostpair.chmod(0o700)
+        for paired in (True, False):
+            with self.subTest(paired=paired):
+                self.env.pop("PROTECTED", None)
+                if paired:
+                    (self.computer / "orch-url").write_text("https://fixture.invalid")
+                for name in ("host-id", "identity.json", "vault.key", "machine/machine-key.json"):
+                    (self.computer / name).write_text("fixture-host")
+                result = self.run_command("reset", "--yes")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue((self.computer / "vault.key").exists())
+                self.assertTrue((self.computer / "machine/machine-key.json").exists())
+                self.env["PROTECTED"] = "yes"
+                result = self.run_command("reset", "--yes")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                for name in ("host-id", "identity.json", "vault.key", "machine/machine-key.json", "orch-url"):
+                    self.assertFalse((self.computer / name).exists())
+
     def test_browser_pairing_blocks_reset_and_uninstall_until_it_finishes(self):
         (self.computer / "host-id").write_text("fixture-host")
-        (self.computer / "vault.key").write_text("fixture")
         (self.computer / "identity.json").write_text("{}")
         waiting, approved = self.base / "waiting", self.base / "approved"
         hostpair = self.version / "hostpair"

@@ -37,6 +37,7 @@ type sealed struct {
 // It has no mutable shared state; the private file is created once and never replaced.
 type Store struct {
 	root  string
+	file  string
 	keyID string
 	keys  map[string][]byte
 }
@@ -46,15 +47,8 @@ func New(root, keyID string, keys map[string][]byte) (*Store, error) {
 	if !filepath.IsAbs(root) || keyID == "" || len(keys[keyID]) != 32 {
 		return nil, ErrUnavailable
 	}
-	if err := os.MkdirAll(root, 0o700); err != nil {
-		return nil, ErrUnavailable
-	}
-	info, err := os.Lstat(root)
-	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0o077 != 0 {
-		return nil, ErrUnavailable
-	}
-	if stat, ok := info.Sys().(*syscall.Stat_t); !ok || int64(stat.Uid) != int64(os.Getuid()) {
-		return nil, ErrUnavailable
+	if err := checkRoot(root, true); err != nil {
+		return nil, err
 	}
 	copyKeys := make(map[string][]byte, len(keys))
 	for id, key := range keys {
@@ -63,7 +57,7 @@ func New(root, keyID string, keys map[string][]byte) (*Store, error) {
 		}
 		copyKeys[id] = append([]byte(nil), key...)
 	}
-	return &Store{root: root, keyID: keyID, keys: copyKeys}, nil
+	return &Store{root: root, file: "machine-key.json", keyID: keyID, keys: copyKeys}, nil
 }
 
 func aeadFor(key []byte) (cipher.AEAD, error) {
@@ -111,7 +105,7 @@ func (s *Store) Create(hostID string) (Identity, error) {
 		return Identity{}, ErrUnavailable
 	}
 	defer root.Close() //nolint:errcheck // read-only directory descriptor
-	file, err := root.OpenFile("machine-key.json", os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, err := root.OpenFile(s.file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return Identity{}, ErrUnavailable
 	}
@@ -146,7 +140,7 @@ func (s *Store) Load(hostID string) (Identity, ed25519.PrivateKey, error) {
 		return Identity{}, nil, ErrUnavailable
 	}
 	defer root.Close() //nolint:errcheck // read-only directory descriptor
-	file, err := root.OpenFile("machine-key.json", os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	file, err := root.OpenFile(s.file, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return Identity{}, nil, ErrUnavailable
 	}
@@ -178,3 +172,25 @@ func (s *Store) Load(hostID string) (Identity, ed25519.PrivateKey, error) {
 	}
 	return record.Identity, key, nil
 }
+
+func checkRoot(root string, create bool) error {
+	if !filepath.IsAbs(root) || filepath.Clean(root) != root {
+		return ErrUnavailable
+	}
+	if create {
+		if err := os.MkdirAll(root, 0o700); err != nil {
+			return ErrUnavailable
+		}
+	}
+	info, err := os.Lstat(root)
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || info.Mode().Perm()&0o077 != 0 {
+		return ErrUnavailable
+	}
+	if stat, ok := info.Sys().(*syscall.Stat_t); !ok || int64(stat.Uid) != int64(os.Getuid()) {
+		return ErrUnavailable
+	}
+	return nil
+}
+
+// FileName returns the expected identity file for this store.
+func (s *Store) FileName() string { return s.file }

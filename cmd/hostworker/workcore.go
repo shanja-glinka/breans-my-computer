@@ -575,16 +575,24 @@ func unlockFile(f *os.File) error {
 
 // workCoreEnv is the whole environment of the work core of a personal worker: its data directory, the identity and the
 // sealed key references of this host that `serve --executor=core` signs with (config.WorkCoreConfig.ValidateBridge), and
-// the path, home and temporary directory. The worker removed the vault key from its own environment at the start; the
-// work core gets it here, and nothing else of the worker's environment reaches it.
+// the path, home and temporary directory. Device mode passes no keys.
 func workCoreEnv(cfg config.HostWorkerConfig, dataDir string) []string {
 	env := []string{
 		"PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8",
 		"WORKCORE_DATA_DIR=" + dataDir,
 		"HOST_ID=" + cfg.HostID, "HOST_ORCH_URL=" + cfg.OrchURL, "HOST_PERSONAL_KEY_ROOT=" + cfg.PersonalKeyRoot,
-		"HOST_PROVIDER_VAULT_KEY_ID=" + cfg.VaultKeyID, "HOST_PROVIDER_VAULT_KEY=" + cfg.VaultKey,
+		"HOST_PROVIDER_VAULT_KEY_ID=" + cfg.VaultKeyID,
 	}
-	if cfg.VaultPreviousKeys != "" {
+	if cfg.VaultKeyID == config.DeviceVaultID {
+		for _, name := range []string{"DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"} {
+			if value := os.Getenv(name); value != "" {
+				env = append(env, name+"="+value)
+			}
+		}
+	} else {
+		env = append(env, "HOST_PROVIDER_VAULT_KEY="+cfg.VaultKey)
+	}
+	if cfg.VaultPreviousKeys != "" && cfg.VaultKeyID != config.DeviceVaultID {
 		env = append(env, "HOST_PROVIDER_VAULT_PREVIOUS_KEYS="+cfg.VaultPreviousKeys)
 	}
 	for _, name := range []string{"HOME", "TMPDIR", "USER", "LOGNAME"} {

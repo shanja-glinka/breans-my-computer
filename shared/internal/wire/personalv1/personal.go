@@ -289,3 +289,19 @@ type ArtifactRequest struct {
 	MediaID   string `json:"mediaId"`
 	MaxBytes  int64  `json:"maxBytes"`
 }
+
+// SignInNoticesPath carries only login times and device labels to an approved host.
+const SignInNoticesPath = wire.MachinePathPrefix + "personal/sign-in-notices"
+
+// SignInNotice is safe for the computer's notification centre. ID is unrelated to the login credential.
+type SignInNotice struct {
+	ID     string    `json:"id"`
+	At     time.Time `json:"at"`
+	Device string    `json:"device"`
+}
+
+// SignInNotices is a bounded list for offline catch-up.
+type SignInNotices struct {
+	wire.Header
+	Items []SignInNotice `json:"items"`
+}

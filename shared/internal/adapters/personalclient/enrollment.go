@@ -49,7 +49,7 @@ func ProveAnswer(challenge personalv1.ChallengeResponse, public []byte, key ed25
 	if err != nil {
 		return personalv1.EnrollRequest{}, err
 	}
-	in.Signature = ed25519.Sign(key, append([]byte("breans-personal-enrollment-v1:"), raw...))
+	in.Signature = ed25519.Sign(key, append([]byte("breans-personal-enrollment-v2:"), raw...))
 	return in, nil
 }
 

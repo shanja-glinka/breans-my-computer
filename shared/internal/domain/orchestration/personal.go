@@ -269,7 +269,7 @@ type PersonalEnrollment struct {
 func (e PersonalEnrollment) SigningBytes() []byte {
 	e.Signature = nil
 	raw, _ := json.Marshal(e) // only JSON-safe values
-	return append([]byte("breans-personal-enrollment-v1:"), raw...)
+	return append([]byte("breans-personal-enrollment-v2:"), raw...)
 }
 
 // Proves checks key possession, including host identity; a host label is insufficient.

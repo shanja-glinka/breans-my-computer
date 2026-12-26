@@ -36,26 +36,29 @@ func hostTransport(cfg config.HostWorkerConfig) (machinehttp.Signer, ports.Attac
 		signer, err := serviceauth.NewMachineSigner([]byte(cfg.OrchKey), serviceauth.HostIssuer(cfg.HostID), serviceauth.AudienceOrchestrator)
 		return signer, hostclient.NewFetcher(cfg.AttachmentFetchKey, cfg.MachineHTTPTimeout), err
 	}
-	keys, err := cfg.VaultKeys()
-	if err != nil {
-		return nil, nil, err
-	}
-	store, err := personalkey.New(root, cfg.VaultKeyID, keys)
-	if err != nil {
-		return nil, nil, err
-	}
-	identity, key, err := store.Load(cfg.HostID)
-	if err != nil {
-		return nil, nil, err
-	}
 	var signer interface {
 		machinehttp.Signer
 		hostclient.PersonalRequestSigner
 	}
 	if cfg.SharedKeyRoot != "" {
+		keys, err := cfg.VaultKeys()
+		if err != nil {
+			return nil, nil, err
+		}
+		store, err := personalkey.New(root, cfg.VaultKeyID, keys)
+		if err != nil {
+			return nil, nil, err
+		}
+		identity, key, err := store.Load(cfg.HostID)
+		if err != nil {
+			return nil, nil, err
+		}
 		signer, err = serviceauth.NewSharedSigner(key, identity.HostID, identity.Generation)
+		if err != nil {
+			return nil, nil, err
+		}
 	} else {
-		personal, err := serviceauth.NewPersonalSigner(key, identity.HostID, identity.Generation)
+		personal, err := personalkey.Signer(root, cfg.HostID, cfg.VaultKeyID, cfg.VaultKeys)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -64,9 +67,6 @@ func hostTransport(cfg config.HostWorkerConfig) (machinehttp.Signer, ports.Attac
 			return nil, nil, err
 		}
 		signer = process
-	}
-	if err != nil {
-		return nil, nil, err
 	}
 	return signer, hostclient.NewPersonalFetcher(cfg.OrchURL, cfg.MachineHTTPTimeout, signer), nil
 }
