@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/hostv1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workfilesv1"
 )
 
@@ -48,6 +49,40 @@ type genNoSign struct{}
 
 // SignStream implements WorkFileSigner.
 func (genNoSign) SignStream(*http.Request, string, []byte) error { return nil }
+
+func (genNoSign) Sign(*http.Request, string) error { return nil }
+
+func TestHelperFileUsesTheSignedRegistrationProcess(t *testing.T) {
+	signer, err := NewProcessSigner(genNoSign{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://orch.test"+hostv1.RegisterPath, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := signer.Sign(req, hostv1.RouteClass); err != nil {
+		t.Fatal(err)
+	}
+	id := req.URL.Query().Get("processRunId")
+	tr := &genFileTransport{}
+	tr.reply, err = json.Marshal(workfilesv1.HelperPutResponse{Header: wire.V1()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := NewWorkFiles("http://orch.test", "host-1", tr, signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.BindGeneration(func() int64 { return 7 })
+	if err := c.SendHelperFile(t.Context(), genFile, 1, 0, "result.xlsx", strings.NewReader("abc"), 3, abcSHA()); err != nil {
+		t.Fatal(err)
+	}
+	target, err := neturl.Parse(tr.targets[0])
+	if err != nil || id == "" || target.Query().Get("processRunId") != id || genOfLast(t, tr) != "7" {
+		t.Fatalf("upload did not carry its signed registration: %v %v", target, err)
+	}
+}
 
 func newGenClient(t *testing.T, tr *genFileTransport, bind func() int64) *WorkFiles {
 	t.Helper()

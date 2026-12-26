@@ -59,7 +59,7 @@ func (s State) clarifyReply(mi int, cmd ClarifyInput) (State, []Event, []Outgoin
 	if q.internal() {
 		return s, nil, nil, fmt.Errorf("%w: question %q is for participant %q, a clarification does not close it", ErrForbidden, q.ID, q.AddressedTo)
 	}
-	if err := refuseChoice(q, s.Messages[mi].Text); err != nil {
+	if err := s.refuseChoice(q, s.Messages[mi].AuthorID, s.Messages[mi].Text); err != nil {
 		return s, nil, nil, err
 	}
 	if !s.questionWaiting(qi) {
@@ -68,6 +68,7 @@ func (s State) clarifyReply(mi int, cmd ClarifyInput) (State, []Event, []Outgoin
 	next := s.clone()
 	ev := newEvent(&next, EventMessageClarified, q.ItemID, cmd.CommandRef, cmd.Origin)
 	evs := []Event{ev, answerQuestion(&next, qi, cmd.MessageID, cmd.CommandRef, cmd.Origin)}
+	settleAskedAction(&next, q, s.Messages[mi].Text)
 	next.Messages[mi].ItemID = q.ItemID
 	next.Messages[mi].NeedsClarification = false
 	return next, evs, nil, nil

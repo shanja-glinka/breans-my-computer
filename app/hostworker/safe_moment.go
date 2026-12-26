@@ -149,6 +149,9 @@ func (s SafeMoment) Check(ctx context.Context) bool {
 		return false
 	}
 	if !requested {
+		if s.Assistant != nil {
+			s.Assistant.clearHandsUpdate()
+		}
 		return false
 	}
 	now := s.now()
@@ -176,6 +179,10 @@ func (s SafeMoment) Check(ctx context.Context) bool {
 	}
 	if reason := s.sessionsVerdict(ctx, st, now, false); reason != "" {
 		s.hold(ctx, now, reason, label, serial)
+		return false
+	}
+	if s.Assistant != nil && !s.Assistant.updateHands(ctx, !now.Before(s.deadline(st, now))) {
+		s.hold(ctx, now, ReasonRunning, label, serial)
 		return false
 	}
 	if !s.Gate.drainForRestart(ctx, s.drainWait(), s.Assistant) {

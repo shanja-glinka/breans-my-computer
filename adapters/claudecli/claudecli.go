@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/producttools"
+
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/clisupport"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/hostworker/clipolicy"
 
@@ -198,7 +200,7 @@ func turnArgs(turn ports.Turn, systemPromptFile string, bare, webSearch bool) []
 	if turn.ComputerHelpConfigFile != "" {
 		// One file holds the host-owned servers (computer help, rich_check), so the CLI is given one --mcp-config.
 		hostTools := hostOwnedAllowedTools(turn)
-		if turn.AssistantMCPAddress != "" && turn.Tools == "none" {
+		if turn.AssistantMCPAddress != "" && turn.Tools == "none" || turn.Tools == producttools.FactsPolicy && turn.RichCheckAddress != "" {
 			// Local Work uses the representative MCP without a folder or a shell.
 			args[5] = "WebSearch"
 			hostTools = append(hostTools, "WebSearch")
@@ -364,7 +366,11 @@ func (e *Executor) Run(ctx context.Context, turn ports.Turn, events chan<- ports
 		turn.ComputerHelpConfigFile = path
 	}
 	return e.runProcess(ctx, turn, events, bin, func(systemFile string) []string {
-		return turnArgs(turn, systemFile, e.cfg.Bare, search)
+		args := turnArgs(turn, systemFile, e.cfg.Bare, search)
+		if turn.NativeSettingsFile == "" {
+			args = append(args, "--settings", noFilesSettings)
+		}
+		return args
 	}, turn.Workdir, nil)
 }
 
@@ -441,7 +447,7 @@ func (e *Executor) runProcess(ctx context.Context, turn ports.Turn, events chan<
 		}
 		return ports.TurnResult{}, errors.Join(started, err)
 	}
-	result, err := Parse(out, events)
+	result, err := parseTurn(out, events, turn.Tools == producttools.FactsPolicy, turn.HelperReads)
 	if err != nil {
 		if refused := refusedBeforeWork(out); refused != nil {
 			err = errors.Join(err, refused)
@@ -481,7 +487,8 @@ type line struct {
 	Error json.RawMessage `json:"error"`
 	// Message is the message of an assistant line; its usage is the one of that call to the model (IMPL-072 A2).
 	Message *struct {
-		Usage *struct {
+		Content json.RawMessage `json:"content"`
+		Usage   *struct {
 			InputTokens              int64 `json:"input_tokens"`
 			CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
 			CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
@@ -519,8 +526,12 @@ type line struct {
 // the lost login, the billing or the limit adds its kind to a failure of the turn (see assistantErrorKind); the same failure
 // keeps the limit receipt of a rejected event.
 func Parse(out []byte, events chan<- ports.TurnEvent) (ports.TurnResult, error) {
+	return parseTurn(out, events, false, nil)
+}
+
+func parseTurn(out []byte, events chan<- ports.TurnEvent, facts bool, reads ports.HelperReads) (ports.TurnResult, error) {
 	result := ports.TurnResult{Channel: "system"}
-	done := false
+	done, initialized := false, false
 	modelConflict := false
 	// lastContext is the prompt of the newest call to the model the stream showed: what the context of the session holds at the end of the turn.
 	var lastContext int64
@@ -544,12 +555,36 @@ func Parse(out []byte, events chan<- ports.TurnEvent) (ports.TurnResult, error) 
 	scanner.Buffer(make([]byte, 64<<10), 16<<20)
 	for scanner.Scan() {
 		raw := bytes.TrimSpace(scanner.Bytes())
-		if len(raw) == 0 || raw[0] != '{' {
+		if len(raw) == 0 {
 			continue
 		}
 		var l line
-		if json.Unmarshal(raw, &l) != nil {
+		if raw[0] != '{' || json.Unmarshal(raw, &l) != nil {
+			if reads != nil {
+				reads.Foreign()
+			}
 			continue
+		}
+		if reads != nil {
+			initialized = initialized || l.Type == "system" && l.Subtype == "init"
+			observeHelperLine(reads, l)
+		}
+		if l.Type == "assistant" && l.Message != nil {
+			var blocks []struct{ Type, Name string }
+			if json.Unmarshal(l.Message.Content, &blocks) == nil {
+				for _, block := range blocks {
+					if block.Type != "tool_use" && block.Type != "server_tool_use" {
+						continue
+					}
+					switch block.Name {
+					case "WebSearch", "web_search", "WebFetch", "web_fetch", "mcp__breans__read_page":
+						result.WebChecked = true
+						if facts && events != nil {
+							events <- ports.TurnEvent{Type: "web_search"}
+						}
+					}
+				}
+			}
 		}
 		if events != nil {
 			events <- ports.TurnEvent{Type: l.Type}
@@ -635,6 +670,9 @@ func Parse(out []byte, events chan<- ports.TurnEvent) (ports.TurnResult, error) 
 	}
 	if !done {
 		return ports.TurnResult{}, failed(&Error{Kind: "incomplete_stream"})
+	}
+	if reads != nil && initialized && scanner.Err() == nil {
+		reads.Complete()
 	}
 	return result, nil
 }
@@ -773,3 +811,6 @@ func turnOutputClass(raw []byte) (record, output bool) {
 		return false, false
 	}
 }
+
+// ReportsWebSearch marks an executor that reports its search calls without their arguments.
+func (*Executor) ReportsWebSearch() {}

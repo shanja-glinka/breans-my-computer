@@ -22,7 +22,7 @@ import (
 // check of the batch (workrole.Tool.ChecksBatch) is run by the work core of the owner's computer itself, without arguments, once on a
 // fixed version of the tree, when every part of a batch delegated in one step (work.State.Batches) is handed in: its result, or the
 // result of its open fix, is submitted, so the checks of its role ran at the hand-in. The reviews of those results wait for the outcome
-// (work.Item.ReviewHeld): a reviewer sees only a version the computer checked, or one the owner refused to check (A7.1).
+// (work.Item.ReviewHeld): a reviewer sees only a version the computer checked, or one whose checks may not run without the owner (A7.1).
 //
 // The version is the digest of the work tree ([TreeDigester]): the commit HEAD names and every change of the tree against it, without
 // a commit of the user. The intent is journalled (work.EventBatchCheckStarted) and kept as a running record before any program runs;
@@ -32,7 +32,7 @@ import (
 // stale and never carried over to the new version (A7.5, T18); the acceptance of a part compares the version of the tree at that
 // moment with the one the batch passed on (AcceptanceTree). A failed check is no ready batch (A7.1); what follows is the cooperator's
 // decision (A7.2). Every run is a record of its own (workstate.BatchCheck.Run), so the bound of MaxBatchRuns outlives a restart and
-// each run is journalled under its own command; a run that could not run (not_run) is tried again within the same bound, so a program
+// each run is journalled under its own command; a run that could not run (not_run) is tried again within the bound for its checks and decisions, so a program
 // or an environment that comes back unblocks the batch. A run the computer did not finish is found after a restart and recorded as not run; its processes are
 // not stopped then, because nothing proves the identity of a process after a restart (A6.6). Nor is a new run begun while the stop
 // of an earlier one is unproven (a run found unfinished, or one whose processes could not be stopped or counted): the old processes
@@ -72,6 +72,7 @@ const BatchCheckInterval = ToolRunTimeout / 3
 type BatchChecks struct {
 	store     workstate.Store
 	tools     workstate.RoleToolStore
+	consent   RoleCommandConsent
 	records   workstate.BatchCheckStore
 	folders   folderReader
 	exec      ToolExecutor
@@ -100,10 +101,18 @@ func (uc *BatchChecks) WithProjectWorkspace(workspace *Workspace) *BatchChecks {
 	return uc
 }
 
+// WithRoleCommandConsent provides Core's live decision for the checks that require consent.
+func (uc *BatchChecks) WithRoleCommandConsent(consent RoleCommandConsent) *BatchChecks {
+	uc.consent = consent
+	return uc
+}
+
 // batchTool is one check of a batch with the role that holds it.
 type batchTool struct {
-	role string
-	tool workstate.StoredTool
+	role       string
+	tool       workstate.StoredTool
+	alsoHeldBy []workstate.StoredTool
+	permission toolPermission
 }
 
 // Execute runs the checks that are due in the work and returns how many batches it checked. An error is a failure of this program's
@@ -128,7 +137,7 @@ func (uc *BatchChecks) Execute(ctx context.Context, workID string) (int, error) 
 	}
 	latest := map[string]workstate.BatchCheck{}
 	unproven := map[string]bool{} // batches whose earlier run has no proof that what it started is stopped
-	runs := map[string]int{}
+	runs := map[[2]string]int{}
 	since := nowMs(uc.clock) - BatchRunWindow.Milliseconds()
 	for _, rec := range records {
 		if rec.State == workstate.BatchRunning && !uc.isRunning(workID, rec.BatchID) {
@@ -158,7 +167,7 @@ func (uc *BatchChecks) Execute(ctx context.Context, workID string) (int, error) 
 			}
 		}
 		if rec.StartedAtMs > since {
-			runs[rec.BatchID]++ // every run counts, the ones that could not run as well: the records outlive a restart
+			runs[[2]string{rec.BatchID, rec.ChecksKey}]++ // The budget counts runs of these checks and decisions across restarts.
 		}
 		if prev, ok := latest[rec.BatchID]; !ok || rec.Run >= prev.Run {
 			latest[rec.BatchID] = rec
@@ -185,7 +194,8 @@ func (uc *BatchChecks) Execute(ctx context.Context, workID string) (int, error) 
 		if had && last.State == workstate.BatchRunning {
 			continue
 		}
-		if unproven[b.ID] && !uc.allRefused(ctx, st, checks) {
+		withheld := noneAllowed(checks)
+		if unproven[b.ID] && !allRefused(checks) {
 			continue // the old processes may still work in the folder: nothing runs until their stop is proven or the owner refuses
 		}
 		batchDir := dir
@@ -222,8 +232,9 @@ func (uc *BatchChecks) Execute(ctx context.Context, workID string) (int, error) 
 		}
 		// A batch never checked, an outcome that went stale, or one that could not run (the program or the environment may be back) is
 		// run again, at most MaxBatchRuns times in BatchRunWindow.
-		// A refusal of the owner runs no program, so it is recorded at once, whatever the bound, and the reviews it holds are opened.
-		if !b.Ready || (runs[b.ID] >= MaxBatchRuns && !uc.allRefused(ctx, st, checks)) {
+		// Checks that may not run without the owner start no program, so that is recorded at once, whatever the bound, and the reviews it
+		// holds are opened.
+		if !b.Ready || (runs[[2]string{b.ID, key}] >= MaxBatchRuns && !withheld) {
 			continue
 		}
 		if err := uc.run(ctx, st, b, checks, key, batchDir, now, nowErr, last.Run+1); err != nil {
@@ -298,36 +309,49 @@ func (uc *BatchChecks) checksOf(ctx context.Context, st work.State, b work.Batch
 			return nil, "", err
 		}
 		for _, t := range stored {
-			if t.Tool.ChecksBatch && !slices.ContainsFunc(out, func(o batchTool) bool { return o.tool.Digest == t.Digest }) {
-				out = append(out, batchTool{role: role, tool: t})
+			if !t.Tool.ChecksBatch {
+				continue
 			}
+			if i := slices.IndexFunc(out, func(o batchTool) bool { return o.tool.Digest == t.Digest }); i >= 0 {
+				out[i].alsoHeldBy = append(out[i].alsoHeldBy, t)
+				continue
+			}
+			out = append(out, batchTool{role: role, tool: t})
 		}
 	}
-	words := make([]string, 0, len(out))
-	for _, c := range out {
-		decision, err := uc.tools.ToolDecision(ctx, st.Work.OwnerID, c.tool.Digest)
+	for i, c := range out {
+		permission, err := uc.batchPermit(ctx, st, c)
 		if err != nil {
 			return nil, "", err
 		}
-		words = append(words, c.tool.Digest+"="+decision+"@"+c.tool.OwnerID)
+		out[i].permission = permission
+	}
+	return out, batchChecksKey(out), nil
+}
+
+// batchChecksKey binds the outcome to the commands and the decisions that governed their execution.
+func batchChecksKey(checks []batchTool) string {
+	words := make([]string, 0, len(checks))
+	for _, c := range checks {
+		words = append(words, c.tool.Digest+"="+string(c.permission)+"@"+c.tool.OwnerID)
 	}
 	slices.Sort(words)
 	sum := sha256.Sum256([]byte(strings.Join(words, "\n")))
-	return out, hex.EncodeToString(sum[:16]), nil
+	return hex.EncodeToString(sum[:16])
 }
 
 // run fixes the version, journals the intent, runs every check once and keeps and journals the outcome.
 func (uc *BatchChecks) run(ctx context.Context, st work.State, b work.Batch, checks []batchTool, key, dir, digest string, versionErr error, gen int64) error {
 	workID := st.Work.ID
 	rec := workstate.BatchCheck{WorkID: workID, BatchID: b.ID, ParentItemID: b.ParentItemID, Parts: slices.Clone(b.Parts), ChecksKey: key, StartedAtMs: nowMs(uc.clock), Run: gen}
-	if uc.allRefused(ctx, st, checks) {
-		// The owner refused every check: nothing runs on any version, so the batch is not checked by the owner's decision.
+	if noneAllowed(checks) {
+		// No check may run without the owner: nothing runs on any version, and the work does not wait for an answer (D-233).
 		if versionErr == nil {
 			rec.Digest = digest
 		}
 		rec.State, rec.DoneAtMs = work.BatchRefused, nowMs(uc.clock)
-		rec.Summary = "the owner refused every check of the batch on the computer"
-		rec.Evidence = []string{"Batch checks not run by the computer: the owner refused every check of the batch on the computer; the batch is NOT CHECKED."}
+		rec.Summary = withheldReason(checks)
+		rec.Evidence = []string{"Batch checks not run by the computer: " + rec.Summary + "; the batch is NOT CHECKED."}
 		return uc.finish(ctx, rec)
 	}
 	if versionErr != nil {
@@ -356,6 +380,7 @@ func (uc *BatchChecks) run(ctx context.Context, st work.State, b work.Batch, che
 	short := digest[:min(12, len(digest))]
 	var summary []string
 	var putErr error
+	var decisionChanged bool
 	// The group of every program is kept as the program starts, so a computer that stops while it runs still knows what to look for;
 	// before the program starts the record says that one is being started, and the group clears it. A group that cannot be kept
 	// leaves it set (the registration is unfinished) and the run stops the program at once.
@@ -375,12 +400,17 @@ func (uc *BatchChecks) run(ctx context.Context, st work.State, b work.Batch, che
 			rec.LaunchingTool = 0
 			return nil
 		})
-		out, line := uc.runOne(runCtx, st, dir, c)
+		permission, _ := uc.batchPermit(runCtx, st, c)
+		if st.Trial.Active() && !trialFolder(st, dir) {
+			permission = toolTrialRefused
+		}
+		decisionChanged = decisionChanged || permission != c.permission
+		out, line := uc.runOne(runCtx, dir, c, permission)
 		if putErr == nil {
 			rec.LaunchingTool = 0 // the program was started and kept, or none was started
 		}
 		rec.Tools = append(rec.Tools, out)
-		rec.Evidence = append(rec.Evidence, cutLine(fmt.Sprintf("Batch check run by the computer on version %s: %s", short, line), work.MaxEvidenceBytes))
+		rec.Evidence = append(rec.Evidence, cutLine(fmt.Sprintf("Batch check on version %s: %s", short, line), work.MaxEvidenceBytes))
 		summary = append(summary, fmt.Sprintf("%s (role %s) %s", out.Tool, out.Role, outcomeWords(out)))
 		if putErr != nil {
 			break // the group was not kept: the program was stopped and nothing else is started
@@ -404,6 +434,10 @@ func (uc *BatchChecks) run(ctx context.Context, st work.State, b work.Batch, che
 	}
 	rec.Evidence = append(rec.Evidence, "Processes a check moved out of its process group (setsid) are not followed by the computer; a check that starts lasting services this way leaves them running. A file git does not ignore that a check created and removed again is not seen by the witness of the tree: it is no part of the version either.")
 	rec.State = batchOutcome(rec.Tools)
+	if decisionChanged {
+		rec.State = work.BatchNotRun
+		rec.Evidence = append(rec.Evidence, "A command's permission changed before execution. The outcome does not verify the batch for the original decisions.")
+	}
 	after, errDigest := uc.tree.TreeDigest(ctx, dir)
 	afterWitness, errWitness := uc.tree.TreeWitness(ctx, dir)
 	if errDigest != nil || errWitness != nil || after != digest || afterWitness != witness {
@@ -444,35 +478,79 @@ func (uc *BatchChecks) finish(ctx context.Context, rec workstate.BatchCheck) err
 	return uc.records.PutBatchCheck(ctx, rec)
 }
 
-// allRefused reports whether the owner refused every check of the batch on this computer. A decision that cannot be read is no
-// refusal.
-func (uc *BatchChecks) allRefused(ctx context.Context, st work.State, checks []batchTool) bool {
-	for _, c := range checks {
-		decision, err := uc.tools.ToolDecision(ctx, st.Work.OwnerID, c.tool.Digest)
-		if err != nil || decision == workstate.ToolAllowed {
-			return false
-		}
+// batchPermit checks every role that holds the command before running it once for the batch.
+func (uc *BatchChecks) batchPermit(ctx context.Context, st work.State, c batchTool) (toolPermission, error) {
+	if st.Trial.Active() && !trialCommand(uc.exec, c.tool) {
+		return toolTrialRefused, nil
 	}
-	return len(checks) > 0
+	ownerID := st.Work.OwnerID
+	permission, err := permit(ctx, uc.tools, uc.consent, ownerID, c.tool)
+	for _, holder := range c.alsoHeldBy {
+		if err != nil || permission != toolPermitted {
+			break
+		}
+		permission, err = permit(ctx, uc.tools, uc.consent, ownerID, holder)
+	}
+	return permission, err
+}
+
+// allRefused reports whether the owner explicitly refused every check in the planning pass.
+func allRefused(checks []batchTool) bool {
+	return len(checks) > 0 && !slices.ContainsFunc(checks, func(c batchTool) bool {
+		return c.permission != toolLocallyRefused && c.permission != toolForeignRefused
+	})
+}
+
+// noneAllowed reports whether no check of the batch may run without the owner: each one was refused, or another person wrote it and
+// the owner has not answered yet.
+func noneAllowed(checks []batchTool) bool {
+	return len(checks) > 0 && !slices.ContainsFunc(checks, func(c batchTool) bool {
+		return c.permission != toolLocallyRefused && c.permission != toolForeignRefused && c.permission != toolForeignPending && c.permission != toolTrialRefused
+	})
+}
+
+// withheldReason says why no check of the batch ran.
+func withheldReason(checks []batchTool) string {
+	has := func(p toolPermission) bool {
+		return slices.ContainsFunc(checks, func(c batchTool) bool { return c.permission == p })
+	}
+	switch pending := has(toolForeignPending); {
+	case has(toolTrialRefused):
+		return work.TrialRefusal
+	case pending && (has(toolLocallyRefused) || has(toolForeignRefused)):
+		return "the owner refused the checks of the batch or has not enabled them yet"
+	case pending:
+		return "another person wrote the checks of the batch and the owner has not enabled them yet"
+	case has(toolForeignRefused):
+		return "the owner refused every check of the batch"
+	}
+	return "the owner refused every check of the batch on the computer"
 }
 
 // runOne runs one check of the batch and returns its outcome and the line of evidence about it.
-func (uc *BatchChecks) runOne(ctx context.Context, st work.State, dir string, c batchTool) (out workstate.BatchToolOutcome, line string) {
+func (uc *BatchChecks) runOne(ctx context.Context, dir string, c batchTool, permission toolPermission) (out workstate.BatchToolOutcome, line string) {
 	out = workstate.BatchToolOutcome{Role: c.role, Tool: c.tool.Tool.Name, Digest: c.tool.Digest, ExitCode: -1}
 	name := fmt.Sprintf("%s (role %s)", c.tool.Tool.Name, c.role)
-	if c.tool.OwnerID == "" || c.tool.OwnerID != st.Work.OwnerID {
+	switch permission {
+	case toolTrialRefused:
+		out.Outcome = work.BatchRefused
+		return out, work.TrialRefusal
+	case toolOwnerMismatch:
 		out.Outcome = work.BatchNotRun
 		return out, name + " was not run: it is not held for the owner of this work on this computer."
-	}
-	decision, err := uc.tools.ToolDecision(ctx, st.Work.OwnerID, c.tool.Digest)
-	if err != nil {
-		// Only a decision the owner made is a refusal: a decision that cannot be read leaves the check not run, and it is tried again.
-		out.Outcome = work.BatchNotRun
-		return out, name + " was not run: the owner's decision on it could not be read."
-	}
-	if decision != workstate.ToolAllowed {
+	case toolLocallyRefused:
 		out.Outcome = work.BatchRefused
 		return out, name + " was not run: the owner refused it on the computer."
+	case toolForeignRefused:
+		out.Outcome = work.BatchRefused
+		return out, name + " was not run: the owner refused it in Breans."
+	case toolForeignPending:
+		out.Outcome = work.BatchRefused
+		return out, name + " was not run: another person wrote it and the owner has not enabled it in Breans yet."
+	case toolPermitted:
+	default:
+		out.Outcome = work.BatchNotRun
+		return out, name + " was not run: the owner's decision could not be checked."
 	}
 	run, err := uc.exec.Run(ctx, dir, c.tool.Tool, nil, ToolRunTimeout)
 	if err != nil {
@@ -539,7 +617,7 @@ func outcomeWords(t workstate.BatchToolOutcome) string {
 	case work.BatchNotRun:
 		return "did not run"
 	case work.BatchRefused:
-		return "was refused by the owner"
+		return "may not run without the owner"
 	}
 	return "passed"
 }

@@ -31,6 +31,9 @@ type helperCollector struct {
 	// outPath is the out folder, keepDir the folder of the kept files of this run under the state directory.
 	outPath, keepDir string
 	skillFiles       map[string]bool
+	// sentBefore are the digests of the files of the job that are in the chat already, unchanged the names of those found again.
+	sentBefore map[string]bool
+	unchanged  []string
 
 	files []helperFile
 	notes []string
@@ -79,6 +82,14 @@ func (w *Worker) collectHelperFiles(ctx context.Context, attemptID, folder strin
 	for _, sum := range run.SkillFiles {
 		c.skillFiles[sum] = true
 	}
+	folderStays := "the folder is removed after the run"
+	if run.Job {
+		folderStays = "the folder stays on the computer with the job"
+		c.sentBefore = make(map[string]bool, len(run.Sent))
+		for _, sum := range run.Sent {
+			c.sentBefore[sum] = true
+		}
+	}
 	taken := make(map[string]bool, len(entries))
 	for _, e := range entries {
 		taken[e.Name()] = true
@@ -95,7 +106,7 @@ func (w *Worker) collectHelperFiles(ctx context.Context, attemptID, folder strin
 			continue
 		case secretFileName(e.Name()):
 			// Decided by the name alone, before the file is opened (IMPL-085 review F01).
-			c.notes = append(c.notes, "The file «"+e.Name()+"» was not sent or kept: its name marks a secret (a key, a token, a password), which never leaves the helper's folder; the folder is removed after the run.")
+			c.notes = append(c.notes, "The file «"+e.Name()+"» was not sent or kept: its name marks a secret (a key, a token, a password), which never leaves the helper's folder; "+folderStays+".")
 			continue
 		}
 		rest := len(c.files) >= helperFilesReported-2 && len(entries) > helperFilesReported
@@ -107,13 +118,19 @@ func (w *Worker) collectHelperFiles(ctx context.Context, attemptID, folder strin
 		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 			continue
 		}
+		if len(c.sentBefore) > 0 {
+			if sum, err := fileDigest(ctx, out, e.Name(), info); err == nil && c.sentBefore[sum] {
+				c.unchanged = append(c.unchanged, e.Name())
+				continue
+			}
+		}
 		switch {
 		case ctx.Err() != nil:
 			c.leave(e.Name(), info.Size(), rest, &left)
 		case !rest:
 			c.file(e.Name(), info)
 		default:
-			if _, err := keepHelperFile(ctx, out, e.Name(), info, c.keepDir); err != nil {
+			if _, err := c.keepFile(e.Name(), info); err != nil {
 				left.add(info.Size())
 				c.keep = true
 				continue
@@ -145,7 +162,19 @@ func (w *Worker) collectHelperFiles(ctx context.Context, attemptID, folder strin
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) && slices.ContainsFunc(c.files, func(f helperFile) bool { return f.KeptAt != "" }) {
 		c.notes = append(c.notes, "The time of the turn ran out before every file could be handled: what was not sent stays on the computer.")
 	}
+	if len(c.files) == 0 && len(c.unchanged) > 0 {
+		c.notes = append(c.notes, "Not sent again, because nothing changed in it since it came to this chat: "+boundedList(c.unchanged)+".")
+	}
 	return c.files, c.notes, c.keep
+}
+
+// keepFile puts the file under the kept folder of the run. A job goes on in its folder, so its file is copied; any other one is moved.
+func (c *helperCollector) keepFile(name string, info fs.FileInfo) (string, error) {
+	if c.run.Job {
+		at, _, err := copyHelperToKept(c.ctx, c.out, name, info, c.keepDir)
+		return at, err
+	}
+	return keepHelperFile(c.ctx, c.out, name, info, c.keepDir)
 }
 
 // leave records the entry name of out, of size bytes or 0 for a size that is not known, as staying where the helper left it.
@@ -232,7 +261,7 @@ func (c *helperCollector) file(name string, info fs.FileInfo) {
 		c.stream(name, at, info.Size(), hex.EncodeToString(sum))
 		return
 	}
-	kept, err := keepHelperFile(c.ctx, c.out, name, info, c.keepDir)
+	kept, err := c.keepFile(name, info)
 	if err != nil {
 		// Not kept: the file stays where the helper left it, and so does the folder.
 		kept, c.keep = filepath.Join(c.outPath, name), true
@@ -288,6 +317,11 @@ func (c *helperCollector) folder(name, zipName string, rest bool, kept, left *ke
 		return
 	}
 	if packed.count == 0 {
+		return
+	}
+	if c.sentBefore[packed.sha] {
+		_ = os.Remove(packed.path)
+		c.unchanged = append(c.unchanged, name)
 		return
 	}
 	if rest {

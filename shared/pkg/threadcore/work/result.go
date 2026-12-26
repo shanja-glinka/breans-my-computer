@@ -2,6 +2,7 @@ package work
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore"
@@ -108,7 +109,7 @@ func (s State) TeamFinished() bool {
 		switch it.State {
 		case ItemDone, ItemStopped, ItemFailed, ItemSplitInto:
 		case ItemSubmitted:
-			if !isHumanRoot(it) {
+			if !isAnswerRoot(it) {
 				return false
 			}
 		default:
@@ -124,4 +125,31 @@ func (s State) TeamFinished() bool {
 		}
 	}
 	return tasks
+}
+
+// TrialDone reports whether the original trial assignment has an accepted result.
+// A reply to the owner stays submitted. It can close a trial only after the team
+// finished and accepted work delegated on this request. Core checks each planned
+// stage and the check run against the tree recorded at this transition.
+func (s State) TrialDone() bool {
+	if !s.Trial.Active() {
+		return false
+	}
+	for _, root := range s.Items {
+		if root.ParentID != "" || root.ReviewOf != "" || root.FixOf != "" || root.SourceMessageID == "" || root.kind() != ItemKindTask {
+			continue
+		}
+		if root.State != ItemSubmitted {
+			return root.State == ItemDone
+		}
+		report := s.lastResult(root.ID)
+		if !isHumanRoot(root) || report == nil || report.ServiceAction != "" || strings.TrimSpace(report.Text) == "" || !s.TeamFinished() {
+			return false
+		}
+		return slices.ContainsFunc(s.Items, func(part Item) bool {
+			return part.SourceMessageID == root.SourceMessageID && part.ParentID != "" && part.ReviewOf == "" && part.FixOf == "" &&
+				part.kind() == ItemKindTask && part.State == ItemDone
+		})
+	}
+	return false
 }

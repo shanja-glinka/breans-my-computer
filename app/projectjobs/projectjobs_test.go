@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -49,6 +50,7 @@ type rig struct {
 	dir     string
 	service *Service
 	stop    context.CancelFunc
+	sweep   func(string) bool
 	stopped chan struct{}
 }
 
@@ -69,7 +71,7 @@ func (r *rig) start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.stop, r.stopped = cancel, make(chan struct{})
 	s := &Supervisor{
-		Store: r.service.Store, Logger: slog.New(slog.DiscardHandler),
+		Store: r.service.Store, Logger: slog.New(slog.DiscardHandler), Sweep: r.sweep,
 		Command: func(id int) *exec.Cmd {
 			cmd := exec.Command(os.Args[0], "-test.run=^TestJobProcess$")
 			cmd.Env = append(os.Environ(), "PROJECTJOBS_ROOT="+r.service.Store.root, "PROJECTJOBS_ID="+strconv.Itoa(id))
@@ -82,7 +84,7 @@ func (r *rig) start() {
 
 func (r *rig) submit(req Request) Job {
 	r.t.Helper()
-	job, err := r.service.Submit(req)
+	job, err := r.service.Submit(context.Background(), req)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -199,7 +201,7 @@ func TestAJobThatWasNotAcceptedNeverRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := &Service{Store: store}
-	read, err := service.Submit(Request{Kind: KindRun, Work: "w1", Folder: "/a"})
+	read, err := service.Submit(context.Background(), Request{Kind: KindRun, Work: "w1", Folder: "/a"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,5 +221,233 @@ func TestAJobThatWasNotAcceptedNeverRuns(t *testing.T) {
 	}
 	if got, err := store.Get(read.Request.ID); err != nil || got.State.Status != StatusCancelled {
 		t.Fatalf("%+v %v", got.State, err)
+	}
+}
+
+// Who comes to write into a copy alone gets it only when no process of a job is left there, not even one that left its group; the jobs
+// of another copy go on, and the copy takes no new job before that.
+func TestStopInProvesTheEnd(t *testing.T) {
+	r := newRig(t, nil)
+	r.stop()
+	<-r.stopped
+	var living atomic.Bool
+	living.Store(true)
+	r.sweep = func(mark string) bool { return mark == "" || !living.Load() }
+	r.start()
+	// The process of an earlier core has died and left something running.
+	left := r.submit(Request{Kind: KindRun, Work: "w1", Folder: "/a"})
+	r.until(left.Request.ID, StatusRunning)
+	if _, err := r.service.Store.Update(left.Request.ID, func(st *State) bool {
+		st.Status, st.Left, st.EndedAt = StatusDone, true, time.Now()
+		return true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	next := r.submit(Request{Kind: KindRun, Work: "w1", Folder: "/a", Write: true})
+	other := r.submit(Request{Kind: KindRun, Work: "w2", Folder: "/b"})
+	r.until(other.Request.ID, StatusRunning)
+	if in, err := r.service.RunsIn("/a"); err != nil || len(in) != 2 {
+		t.Fatalf("%+v %v", in, err)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- r.service.StopIn(context.Background(), "/a") }()
+	r.until(next.Request.ID, StatusCancelled)
+	select {
+	case err := <-ended:
+		t.Fatalf("the copy is given away while a process lives in it: %v", err)
+	case <-time.After(time.Second):
+	}
+	living.Store(false)
+	if err := os.WriteFile(filepath.Join(r.dir, "go"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+	if in, err := r.service.RunsIn("/a"); err != nil || len(in) != 0 {
+		t.Fatalf("%+v %v", in, err)
+	}
+	r.until(other.Request.ID, StatusDone)
+}
+
+// A picture is taken from the looks of the attempt that is asked about; a job written before attempts were kept answers for none.
+func TestLatestShotIsOfTheAttempt(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "jobs"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := &Service{Store: store}
+	paths := map[string]string{}
+	for _, execution := range []string{"e1", "e2", ""} {
+		job, err := service.Submit(context.Background(), Request{Kind: KindLook, Work: "w1", ExecutionID: execution, Page: &Page{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Update(job.Request.ID, func(st *State) bool { st.Status, st.Page = StatusDone, &PageSeen{}; return true }); err != nil {
+			t.Fatal(err)
+		}
+		paths[execution] = store.Files(job.Request.ID).Cover
+		if err := os.WriteFile(paths[execution], nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for execution, want := range map[string]string{"e1": paths["e1"], "": "", "e3": ""} {
+		if got, _, _ := service.LatestShot("w1", execution, "", ""); got != want {
+			t.Errorf("%q: %q, want %q", execution, got, want)
+		}
+	}
+}
+
+// The card of a result shows a page of the result, not the one an agent wrote for a moment to measure the others.
+func TestLatestShotPassesByAPageThatIsNotInTheResult(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "jobs"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "index.html"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	service := &Service{Store: store}
+	covers := map[string]string{}
+	for _, address := range []string{"/index.html", "/zz-check.html?w=390"} {
+		job, err := service.Submit(context.Background(), Request{Kind: KindLook, Work: "w1", Page: &Page{Path: address, Width: 390}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Update(job.Request.ID, func(st *State) bool { st.Status, st.Page, st.Tree = StatusDone, &PageSeen{}, "dark"; return true }); err != nil {
+			t.Fatal(err)
+		}
+		covers[address] = store.Files(job.Request.ID).Cover
+		if err := os.WriteFile(covers[address], nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tree := range []string{"light", ""} {
+		if got, _, ok := service.LatestShot("w1", "", root, tree); ok {
+			t.Fatalf("the old page %q was shown for tree %q", got, tree)
+		}
+	}
+	if got, _, _ := service.LatestShot("w1", "", root, "dark"); got != covers["/index.html"] {
+		t.Fatalf("the card shows %q", got)
+	}
+	if got, _, ok := service.LatestShot("w1", "", t.TempDir(), "dark"); !ok || got != covers["/zz-check.html?w=390"] {
+		t.Fatalf("no page is in the folder, and the last look is not shown: %q", got)
+	}
+}
+
+// A check is done once for one content of the copy: the one that goes is never started beside itself, and the one that has ended answers
+// until the content changes. What ran in the copy later may have changed what git does not list, so a failure is then checked again, and
+// after an installation everything is.
+func TestACheckAnswersForTheContentItWasDoneOn(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "jobs"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree := "t1"
+	service := &Service{Store: store, Tree: func(context.Context, string) string { return tree }}
+	ask := func(kind Kind, script string) int {
+		t.Helper()
+		job, err := service.Submit(context.Background(), Request{Kind: kind, Work: "w1", Folder: "/a", Script: script})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return job.Request.ID
+	}
+	end := func(id int, status Status, out Outcome) {
+		t.Helper()
+		if _, err := store.Update(id, func(st *State) bool { st.Status, st.Outcome = status, out; return true }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	same := func(what string, got, want int, equal bool) {
+		t.Helper()
+		if (got == want) != equal {
+			t.Errorf("%s: job %d, the earlier one is %d", what, got, want)
+		}
+	}
+	first := ask(KindCheck, "")
+	same("while it goes", ask(KindCheck, ""), first, true)
+	tree = "t2"
+	same("while it goes, on another content", ask(KindCheck, ""), first, true)
+	tree = "t1"
+	end(first, StatusDone, Outcome{Tree: "t1"})
+	same("passed", ask(KindCheck, ""), first, true)
+	same("passed, by another name", ask(KindCheck, "test"), first, false)
+	run := ask(KindRun, "build")
+	end(run, StatusDone, Outcome{Tree: "t1"})
+	same("passed, after a build", ask(KindCheck, ""), first, true)
+	same("a run asked for again", ask(KindRun, "build"), run, false)
+
+	tree = "t3"
+	failed := ask(KindCheck, "")
+	same("on a changed content", failed, first, false)
+	end(failed, StatusDone, Outcome{Tree: "t3", ExitCode: 1})
+	same("failed", ask(KindCheck, ""), failed, true)
+	end(ask(KindRun, "generate"), StatusDone, Outcome{Tree: "t3"})
+	again := ask(KindCheck, "")
+	same("failed, after a run", again, failed, false)
+
+	for what, out := range map[string]Outcome{"it changed the project": {}, "without the packages": {Tree: "t3", Unprepared: projectdeps.CauseNoNetwork}} {
+		end(again, StatusDone, out)
+		next := ask(KindCheck, "")
+		same(what, next, again, false)
+		again = next
+	}
+	end(again, StatusFailed, Outcome{Tree: "t3", Reason: ReasonInterrupted})
+	last := ask(KindCheck, "")
+	same("broken off", last, again, false)
+	end(last, StatusDone, Outcome{Tree: "t3"})
+	end(ask(KindPrepare, ""), StatusDone, Outcome{})
+	same("passed, after an installation", ask(KindCheck, ""), last, false)
+}
+
+// TestResultShotOnlyOnce proves that a failed capture stays failed across a restart and a changing copy never publishes a picture.
+func TestResultShotOnlyOnce(t *testing.T) {
+	dir := t.TempDir()
+	tree, calls := "dark", 0
+	opened := func() *Service {
+		store, err := OpenStore(dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &Service{
+			Store: store, Tree: func(context.Context, string) string { return tree },
+			Cover: func(_ context.Context, _, file string) error {
+				calls++
+				switch tree {
+				case "dark":
+					return errors.New("no browser")
+				case "changing":
+					tree = "light"
+				}
+				return os.WriteFile(file, []byte(tree), 0o600)
+			},
+		}
+	}
+	for range 2 {
+		if opened().TakeShot(t.Context(), "work", "copy", tree) {
+			t.Fatal("the failed look left a shot")
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("failed look ran %d times", calls)
+	}
+	tree = "changing"
+	if opened().TakeShot(t.Context(), "work", "copy", tree) {
+		t.Fatal("a picture of an unstable tree was published")
+	}
+	s := opened()
+	if !s.TakeShot(t.Context(), "work", "copy", tree) || opened().TakeShot(t.Context(), "work", "copy", tree) || calls != 3 {
+		t.Fatalf("expected one new look after the change, got %d calls", calls)
+	}
+	if _, _, ok := s.LatestShot("work", "", "", tree); !ok {
+		t.Fatal("the current cover is missing")
+	}
+	if _, _, ok := s.LatestShot("work", "review", "", ""); ok {
+		t.Fatal("automatic look counted as review")
+	}
+	if jobs, err := s.Store.List(); err != nil || len(jobs) > 0 {
+		t.Fatalf("automatic look entered the queue: %+v, %v", jobs, err)
 	}
 }

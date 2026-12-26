@@ -140,3 +140,34 @@ func TestSkillCommandRunsInTheHelperFolderUnderTheWorkFingerprint(t *testing.T) 
 		t.Fatalf("a skill command ran outside a helper's folder: %+v %v", result, err)
 	}
 }
+
+// A command the author wrote into the personal role itself runs in the helper's folder as a command of a skill does (D-156 item 3), and is
+// refused without ending the turn where there is no folder; the desktop commands of Breans keep the scope of a protected turn.
+func TestTheRolesOwnCommandRunsInTheHelperFolder(t *testing.T) {
+	own := orchv1.PersonalRoleTool{Name: "system_name", Purpose: "Names the system", WhenToUse: "Asked for the system", Command: "uname -sr"}
+	desktop := own
+	desktop.Name, desktop.Command = "list_windows", "agent-desktop list-windows"
+	place := helperPlace{Folder: "/state/sessions/a/files", TurnDir: "/state/sessions/a/tools"}
+	run := func(ctx context.Context, tool orchv1.PersonalRoleTool) (ports.PersonalRoleToolResult, *skillRunnerStub, error) {
+		t.Helper()
+		runner := &skillRunnerStub{personalRoleRunnerStub: &personalRoleRunnerStub{}}
+		w := &Worker{cfg: Config{HostID: "owner-host", PersonalRoleRunner: runner}}
+		ctx, cancel := context.WithCancelCause(ctx)
+		defer cancel(nil)
+		result, err := w.callPersonalRoleTool(ctx, cancel, &personalRoleLinkStub{allowed: true}, helperSkillEnvelope(tool), place.Folder, ports.PersonalRoleToolCall{ToolName: tool.Name})
+		if ctx.Err() != nil {
+			t.Fatalf("the call of %s ended the turn: %v", tool.Name, context.Cause(ctx))
+		}
+		return result, runner, err
+	}
+	inFolder := withHelperPlace(t.Context(), place)
+	if result, runner, err := run(inFolder, own); err != nil || !result.Allowed || runner.skillCalls != 1 || runner.scopedCalls != 0 || runner.folder != place.Folder {
+		t.Fatalf("the role's own command: %+v %v; runner %+v", result, err, runner)
+	}
+	if result, runner, err := run(t.Context(), own); err != nil || result.Code != "tool_refused" || runner.skillCalls != 0 || runner.scopedCalls != 0 {
+		t.Fatalf("the role's own command without a folder: %+v %v; runner %+v", result, err, runner)
+	}
+	if _, runner, err := run(inFolder, desktop); err != nil || runner.skillCalls != 0 || runner.scopedCalls != 1 {
+		t.Fatalf("a desktop command of Breans left its scope: %v; runner %+v", err, runner)
+	}
+}

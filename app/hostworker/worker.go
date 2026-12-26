@@ -74,6 +74,8 @@ type Config struct {
 	TaskSessionRetention time.Duration
 	// ToolServers creates the private per-attempt MCP transport; nil refuses this profile.
 	ToolServers ports.ToolServerFactory
+	// ReadPage reads public pages under the network policy installed by the host.
+	ReadPage func(context.Context, string) (string, string, string, error)
 	// WorkParticipantTools starts fixed attempt-scoped participant skills over private loopback MCP.
 	WorkParticipantTools ports.WorkParticipantToolServerFactory
 	// WorkParticipantCaller invokes the local Work core with the host-held attempt binding.
@@ -82,6 +84,8 @@ type Config struct {
 	PersonalRoleTools ports.PersonalRoleToolServerFactory
 	// PersonalRoleRunner executes one frozen role command through the existing no-shell role executor.
 	PersonalRoleRunner ports.PersonalRoleCommandRunner
+	// FileChanges syncs the private file-change journal with the server on this computer's connection.
+	FileChanges *FileChanges
 	// NativeTools selects the protected launcher path; the launcher and CLI
 	// still enforce it, and an unprovisioned root helper refuses before spawn.
 	NativeTools     bool
@@ -172,6 +176,11 @@ type Config struct {
 	AssistantLoop bool
 	// AssistantWriteFence reports whether an executor serves a protected live session with a verified pipe deadline.
 	AssistantWriteFence func(executor string) bool
+	// AssistantHandsProbe starts a behavioral probe and AssistantHandsReady checks its result for one binary.
+	AssistantHandsProbe func(string, ports.Capabilities)
+	AssistantHandsReady func(executor, digest string) bool
+	// StartupProbesPending reports whether background checks can still change the first inventory.
+	StartupProbesPending func() bool
 	// AssistantExecutor reports whether the assistant session of an executor runs on this host; nil announces every executor its CLI
 	// version allows. A system host sets it so it announces only the executors it isolates (IMPL-083 F01).
 	AssistantExecutor func(executor string) bool
@@ -180,6 +189,8 @@ type Config struct {
 	CommandWake <-chan struct{}
 	// UpdateWake asks the personal updater to check the signed feed when the server refuses this release.
 	UpdateWake chan<- struct{}
+	// KeepAwake holds the computer from sleep until release is called; nil on a host that is nobody's own computer (D-238).
+	KeepAwake func() (release func())
 	// Now is the clock of registration generations; nil uses time.Now.
 	Now func() time.Time
 	// Gate is the admission barrier that a personal update drains before it switches (IMPL-059 B15c): every poll for
@@ -229,7 +240,8 @@ type Worker struct {
 	// turnFilesSvc is the service of the files of the Work turns of this worker, made at its first use (see turnFiles).
 	turnFilesSvc  *WorkTurnFiles
 	turnFilesOnce sync.Once
-	// localSkills are the skills of this computer a helper of a computer task may run by (IMPL-085); nil copies none.
+	// localSkills are the skills of this computer that a helper of a computer task may run by (IMPL-085) and that the teams of the owner's
+	// personal Works read (D-251); nil on a computer that indexes none.
 	localSkillsMu sync.Mutex
 	localSkills   *LocalSkills
 	// workTelegram journals the Telegram writes of the Work attempts until the work core has their receipts; nil without a work core link or a
@@ -264,11 +276,15 @@ type Worker struct {
 	probePublishHook func(executor string)
 	// regMu serialises the registrations of this worker: a probe-and-register and a re-announcement never interleave.
 	regMu sync.Mutex
+	// startupWaited keeps failed registrations from restarting the startup budget under regMu.
+	startupWaited bool
 	// announcedLogin is, per executor, the key of the provider login (loginAnnounceKey) the last probe announced the capabilities of; guarded by
 	// mu. A computer without a login registry keeps none (IMPL-084 D-192 §4).
 	announcedLogin map[string]string
 	// refreshMu serialises the probes of a changed binary (refreshProbe).
 	refreshMu sync.Mutex
+	// jobs are the long jobs of this computer whose result is not out yet (D-238).
+	jobs jobBook
 
 	lease time.Duration
 
@@ -425,6 +441,9 @@ func (w *Worker) probeExecutors(ctx context.Context, only string, withWork bool)
 		if w.cfg.PersonalRoleTools != nil && w.cfg.PersonalRoleRunner != nil && slices.Contains(caps.Features, workParticipantMCPFeature) {
 			if _, ok := w.link.(ports.PersonalRoleToolLink); ok {
 				caps.Features = append(caps.Features, orch.CapabilityPersonalRoleToolsV1)
+				if w.cfg.FileChanges != nil {
+					caps.Features = append(caps.Features, orch.CapabilityFileChanges)
+				}
 				if _, supportsImageOutput := w.cfg.PersonalRoleRunner.(ports.PersonalRoleImageOutputCommandRunner); supportsImageOutput {
 					caps.Features = append(caps.Features, orch.CapabilityPersonalRoleImageOutputV1)
 				}
@@ -451,11 +470,20 @@ func (w *Worker) probeExecutors(ctx context.Context, only string, withWork bool)
 				// The protected transport here keeps the strict input order of IMPL-083 phase 5 P (a durable inbox receipt): every protected input
 				// carries that order from its handout (IMPL-084 phase 4-ORD), so the write fence announces it too.
 				caps.Features = append(caps.Features, loopv1.CapabilityWriteFence, loopv1.CapabilityTools, loopv1.CapabilityAssignment,
-					loopv1.CapabilityInitiativeReturn)
+					loopv1.CapabilityInitiativeReturn, loopv1.CapabilityBreans, loopv1.CapabilityGroupThoughts)
+				if w.keepsJobs(exec) {
+					caps.Features = append(caps.Features, loopv1.CapabilityComputerJob)
+				}
+				if w.cfg.Personal && w.cfg.AssistantHandsProbe != nil {
+					w.cfg.AssistantHandsProbe(name, caps)
+				}
 			}
 		}
 		// The check of the look of a message (D-183 item 5) is served only when the tool server factory can start its listener; the Orchestrator
 		// hands the policy to a host that says so and the policy "none" to an older one (IMPL-078 debt).
+		if _, ok := w.cfg.ToolServers.(ports.FactsServerFactory); ok && w.cfg.ReadPage != nil {
+			caps.Features = append(caps.Features, producttools.FactsFeature)
+		}
 		if _, ok := w.cfg.ToolServers.(ports.RichCheckServerFactory); ok {
 			caps.Features = append(caps.Features, producttools.RichCheckFeature)
 		}
@@ -468,6 +496,10 @@ func (w *Worker) probeExecutors(ctx context.Context, only string, withWork bool)
 		// This program and the local work core (cmd/workcore) are installed together, and the core records the human
 		// author of a delegated message (D-114), so the host announces it unconditionally.
 		caps.Features = append(caps.Features, workbridgev1.CapabilityWorkAuthorV1)
+		// The teams of the owner's personal Works may read the skills of this computer (D-251).
+		if w.servesOwnerSkills(caps.Features) {
+			caps.Features = append(caps.Features, workbridgev1.CapabilityWorkOwnerSkillsV1)
+		}
 		// This program reads the context of a session start apart from its task (review R4-01): the Orchestrator sends it only to
 		// a host that says so.
 		caps.Features = append(caps.Features, ws1.CapabilityStartContextV1)
@@ -486,6 +518,7 @@ func (w *Worker) probeExecutors(ctx context.Context, only string, withWork bool)
 			// A single refresh after a changed binary leaves the Work capabilities to the next full probe (item 12).
 			caps.Features = append(caps.Features, w.workProbeAt(ctx, name, exec, caps, gen)...)
 		}
+		caps.Features = w.withAssistantHands(caps.Features, name, caps.BinaryDigest)
 		raw, _ := json.Marshal(caps.Features)
 		out = append(out, ports.ExecutorInfo{Executor: name, CLIVersion: caps.CLIVersion, BinaryDigest: caps.BinaryDigest, Capabilities: raw, VerifiedVersion: caps.VerifiedVersion})
 	}
@@ -511,6 +544,14 @@ func (w *Worker) probeExecutors(ctx context.Context, only string, withWork bool)
 	w.mu.Unlock()
 	sort.Slice(out, func(i, j int) bool { return out[i].Executor < out[j].Executor })
 	return out
+}
+
+// keepsJobs reports whether a helper on this CLI gets a working folder here, so a long job can go on in it, and the journal can prove the
+// end of a leg the program lost (D-238).
+func (w *Worker) keepsJobs(exec ports.CLIExecutor) bool {
+	_, folder := exec.(WorkspaceExecutor)
+	_, proofs := w.cfg.Journal.(ports.TurnProofJournal)
+	return w.cfg.Personal && w.cfg.Work != nil && w.cfg.StateRoot != "" && folder && proofs
 }
 
 // setAnnouncedLogin records which login the probe of the executor announced.
@@ -697,7 +738,23 @@ func (w *Worker) Register(ctx context.Context) error {
 		return ErrJournalRequired
 	}
 	w.regMu.Lock()
-	err := w.sendRegistration(ctx, w.Probe(ctx))
+	executors := w.Probe(ctx)
+	if w.cfg.Personal && !w.startupWaited && w.cfg.StartupProbesPending != nil {
+		w.startupWaited = true
+		wait, cancel := context.WithTimeout(ctx, 20*time.Second)
+		for w.cfg.StartupProbesPending() {
+			if !sleep(wait, 50*time.Millisecond) {
+				break
+			}
+		}
+		cancel()
+		if ctx.Err() != nil {
+			w.regMu.Unlock()
+			return ctx.Err()
+		}
+		executors = w.announcedInventory()
+	}
+	err := w.sendRegistration(ctx, executors)
 	w.regMu.Unlock()
 	if err == nil {
 		// A withdrawal that came in while the probe ran differs from what was just accepted and goes out at once.
@@ -820,7 +877,7 @@ func (w *Worker) announcedInventory() []ports.ExecutorInfo {
 	for name, info := range w.announced {
 		var features []string
 		_ = json.Unmarshal(info.Capabilities, &features)
-		features = w.withWorkCore(features)
+		features = w.withAssistantHands(w.withWorkCore(features), name, info.BinaryDigest)
 		if st := w.workCaps[name]; len(st.caps) > 0 && st.digest == info.BinaryDigest && st.version == info.CLIVersion {
 			features = append(features, st.caps...)
 		}
@@ -829,6 +886,15 @@ func (w *Worker) announcedInventory() []ports.ExecutorInfo {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Executor < out[j].Executor })
 	return out
+}
+
+// withAssistantHands announces native approval for this executor and binary only.
+func (w *Worker) withAssistantHands(features []string, executor, digest string) []string {
+	if w.cfg.Personal && slices.Contains(features, loopv1.CapabilityWriteFence) &&
+		w.cfg.AssistantHandsReady != nil && w.cfg.AssistantHandsReady(executor, digest) {
+		return append(features, loopv1.CapabilityHands)
+	}
+	return features
 }
 
 // capsOf returns the capabilities the executor showed at its last probe.
@@ -883,6 +949,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		defer w.workTelegram.Wait()
 	}
 	w.sweepAllRestored(ctx)
+	w.loadDeliveries()
 	// The first replay pass runs before polling, so the Orchestrator learns
 	// of interrupted dispatches before new work is taken. Polling waits for
 	// that pass at most Config.StartupReplayBudget of wall time: the pass and every
@@ -908,6 +975,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		wg.Go(func() { w.watchWorkCore(ctx) })
 	}
 	wg.Go(func() { w.sweepHelperFilesPeriodically(ctx) })
+	wg.Go(func() { w.deliverJobsPeriodically(ctx) })
 	slots := make(chan struct{}, w.cfg.Concurrency)
 	// The main loop runs from here on: the journal is recovered and the commands are polled (IMPL-059 B15c).
 	w.readyOnce.Do(func() { close(w.ready) })
@@ -1100,6 +1168,8 @@ type attempt struct {
 	// run when a file the helper left could not be kept elsewhere.
 	helperFolder     *orch.WorkspaceProfile
 	keepHelperFolder bool
+	// job is the long job this helper run is a leg of (D-238), nil for every other turn.
+	job *jobLeg
 	// workParticipantMayHaveStarted is set before invoking the provider adapter. Adapter ErrNotStarted can be inferred
 	// after a CLI exit, so it is not proof that no process launched. Absence of native calls is not such proof either.
 	workParticipantMayHaveStarted bool
@@ -1110,7 +1180,11 @@ type attempt struct {
 	// (ImageOutputVersion 1); workFiles when the participant server of the attempt serves the files of the Work. Both are read once, before
 	// the session of the turn is decided, and the tools of the turn are started from them.
 	workRoleImages bool
+	workTrial      bool
 	workFiles      bool
+	// workLead is set for the representative of the Work and workEngineer while the Work has the engineering contract, as the work core said when
+	// the binding was opened; what the tools offer to return or to stop follows them (D-246).
+	workLead, workEngineer bool
 	// task is the session of a task the turn holds (IMPL-072 A1); nil for every other turn.
 	task *taskTurn
 	// taken is when this host took the attempt; the stages of a Work turn count from it.
@@ -1130,6 +1204,15 @@ type attempt struct {
 func (a *attempt) send(ctx context.Context, kind orch.ReceiptKind, body any) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if f, ok := body.(failure); ok {
+		if a.env.Payload.LoopParent != nil {
+			f.ReadForeign = new(true)
+		}
+		if a.job != nil && f.RanMS == nil {
+			f.RanMS = a.job.ran
+		}
+		body = f
+	}
 	raw, err := json.Marshal(body)
 	if err != nil {
 		raw = []byte("{}")
@@ -1257,6 +1340,11 @@ func (w *Worker) deliver(ctx context.Context, r orch.Receipt) error {
 	if err != nil && !errors.Is(err, orch.ErrStaleFence) && !errors.Is(err, orch.ErrNotFound) {
 		return err
 	}
+	if r.Kind == orch.ReceiptResult {
+		if err := w.settleJob(r.AttemptID, err == nil); err != nil {
+			return err
+		}
+	}
 	return w.cfg.Journal.Ack(ctx, r)
 }
 
@@ -1264,6 +1352,8 @@ type failure struct {
 	Code    string `json:"code"`
 	Message string `json:"message,omitempty"`
 	NoSend  bool   `json:"noSend,omitempty"`
+	// ComputerJobRunReport records an interrupted helper run and any measured runtime.
+	loopv1.ComputerJobRunReport
 }
 
 // refuse names the no_send reason of an envelope that must not run: the
@@ -1469,7 +1559,7 @@ func (w *Worker) handle(ctx context.Context, env ports.Envelope, local *localAtt
 			return
 		}
 		return
-	case env.Tools != "none" && env.Tools != producttools.Catalog && env.Tools != producttools.RichCheckPolicy:
+	case env.Tools != "none" && env.Tools != producttools.Catalog && env.Tools != producttools.RichCheckPolicy && env.Tools != producttools.FactsPolicy:
 		if err := a.send(ctx, orch.ReceiptNoSend, failure{Code: "tools_not_allowed"}); err != nil {
 			return
 		}
@@ -1544,23 +1634,29 @@ func (w *Worker) handle(ctx context.Context, env ports.Envelope, local *localAtt
 		}
 		return
 	}
-	project := false
+	project, trial := false, false
 	if env.Payload.WorkAttempt != nil {
 		// Opening can commit at the local core before its reply is lost. Revoke this binding on every return, including an
 		// unknown open outcome; revocation never serves as proof that the CLI ended.
 		defer func() { w.closeWorkParticipant(ctx, env, !a.workParticipantMayHaveStarted) }()
 		opened, err := w.openWorkParticipant(ctx, env)
 		a.workSchemaKind, a.workRoleImages = opened.SchemaKind, opened.RoleImageOutput
+		a.workLead, a.workEngineer = opened.Lead, opened.Engineer
 		if err != nil {
 			if err := a.send(ctx, orch.ReceiptNoSend, failure{Code: "work_skills_unavailable"}); err != nil {
 				return
 			}
 			return
 		}
-		project = opened.ProjectWorkspace
+		project, trial = opened.ProjectWorkspace, opened.Trial
+		a.workTrial = trial
+		if trial {
+			a.workRoleImages = false
+			env.Payload.AllowWebSearch = false
+		}
 		turn.UserPrompt = appendWorkParticipantNotices(turn.UserPrompt, opened.Notices)
 		_, takesFiles := w.cfg.WorkParticipantTools.(ports.WorkFilesToolServerFactory)
-		a.workFiles = takesFiles && w.workFilesOut()
+		a.workFiles = !trial && takesFiles && w.workFilesOut()
 		// Decided before the session of the turn: a turn that can see an image keeps no CLI session (D-156 point 6), so it never resumes one.
 		turn.WorkToolImages = w.workToolImages(a, env)
 	}
@@ -1574,13 +1670,28 @@ func (w *Worker) handle(ctx context.Context, env ports.Envelope, local *localAtt
 		}
 		return
 	}
+	if trial && workspace != nil {
+		workspace.MCP = nil
+	}
 	a.workspace, a.pin = workspace, pin
 	if pin != nil {
 		defer pin.Close()
 	}
 	if workspace == nil {
 		// A helper of a computer task works in a folder of its own run under the Work folder profile (IMPL-085, D-195 item 12).
-		helperWS, note := w.helperWorkspace(env, turn, exec)
+		job, code := w.beginJob(ctx, env)
+		if code != "" {
+			_ = a.send(ctx, orch.ReceiptNoSend, failure{Code: code})
+			return
+		}
+		a.job = job
+		defer func() { job.finish(!a.unproven) }()
+		helperWS, note := w.helperWorkspace(env, turn, exec, job)
+		if job != nil && helperWS == nil {
+			// A leg without the folder of its job would start the work anew.
+			_ = a.send(ctx, orch.ReceiptNoSend, failure{Code: "workspace_unavailable"})
+			return
+		}
 		turn.SystemPrompt += note
 		if helperWS != nil {
 			a.workspace, a.helperFolder = helperWS, helperWS
@@ -1588,7 +1699,7 @@ func (w *Worker) handle(ctx context.Context, env ports.Envelope, local *localAtt
 				// A run whose stop is not proven may still write there, and a file that could not be kept elsewhere is still there:
 				// the folder stays.
 				if !a.unproven && !a.keepHelperFolder {
-					removeHelperWorkspace(helperWS)
+					removeHelperWorkspace(helperWS, job)
 				}
 			}()
 		}
@@ -1669,6 +1780,15 @@ func (w *Worker) handle(ctx context.Context, env ports.Envelope, local *localAtt
 	if local == nil && !a.dispatch(ctx) {
 		return
 	}
+	if marker, ok := w.cfg.Journal.(ports.TurnProofJournal); ok && local == nil && w.cfg.Personal {
+		// No launcher tells the journal of the CLI here. The mark comes before the spawn, so after a crash the next start, which ends the
+		// process groups of this one first, can say that the turn is over (D-238).
+		if err := marker.MarkTurn(ctx, env.AttemptID, env.Fence, env.PrincipalID); err != nil {
+			w.log.ErrorContext(ctx, "turn not marked", slog.String("attempt", env.AttemptID), slog.Any("error", err))
+			_ = a.send(ctx, orch.ReceiptNoSend, failure{Code: "turn_not_marked"})
+			return
+		}
+	}
 	if ownKeyRoute(env) {
 		// Nothing is spawned yet, so a refused reveal still proves no_send.
 		secret, code := w.revealOwnKey(ctx, env)
@@ -1718,6 +1838,9 @@ func (w *Worker) handle(ctx context.Context, env ports.Envelope, local *localAtt
 
 func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor, turn ports.Turn, continuation contextstate.Continuation) {
 	env := a.env
+	if w.cfg.KeepAwake != nil && !wire.APIExecutor(env.Executor) {
+		defer w.cfg.KeepAwake()()
+	}
 	protected := protectedRoleProfile(env)
 	computerUseAllowed := w.cfg.Personal && !protected
 	runCtx, cancel := context.WithCancelCause(ctx)
@@ -1727,6 +1850,16 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 		var stopTimer context.CancelFunc
 		runCtx, stopTimer = context.WithTimeout(runCtx, turn.Timeout)
 		defer stopTimer()
+	}
+	var reads helperReads
+	if env.Payload.LoopParent != nil {
+		if a.helperFolder != nil {
+			reads.folder = a.helperFolder.Folder
+		}
+		if len(env.Payload.Attachments) > 0 {
+			reads.Foreign()
+		}
+		turn.HelperReads = &reads
 	}
 	if env.Payload.PersonalRole != nil && len(env.Payload.PersonalRole.Tools) > 0 {
 		grant := env.Payload.PersonalRole
@@ -1744,6 +1877,9 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 			roleDir = a.workspace.Folder
 		}
 		server, err := w.cfg.PersonalRoleTools.StartPersonalRole(runCtx, slices.Clone(grant.Tools), func(callCtx context.Context, call ports.PersonalRoleToolCall) (ports.PersonalRoleToolResult, error) {
+			if turn.HelperReads != nil {
+				reads.Foreign()
+			}
 			callCtx = trace.ContextWithSpanContext(callCtx, attemptTrace)
 			if a.helperFolder != nil {
 				// The commands a skill gives run in the helper's folder as Work runs a role command (IMPL-085 review F02).
@@ -1797,7 +1933,7 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 		nativeImages = nativeImages && nativeProtocol && slices.Contains(caps.Features, ports.NativeImageFeature)
 		legacyImages := !nativeProtocol && workCore.ImageGeneration
 		roleToolCall := func(callCtx context.Context, tool ports.WorkRoleToolCall) (ports.WorkParticipantResponse, error) {
-			if tool.Name == workskillv1.GenerateImageTool {
+			if tool.Name == workskillv1.GenerateImageTool && !a.workTrial {
 				if !filesOn {
 					return workImageUnavailable("This Work turn cannot attach generated files."), nil
 				}
@@ -1833,19 +1969,27 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 		optionsFactory, factoryTakesOptions := w.cfg.WorkParticipantTools.(ports.WorkOptionsToolServerFactory)
 		decisions := a.workSchemaKind == workbridgev1.SchemaCoop3 || a.workSchemaKind == workbridgev1.SchemaCoop4
 		handoff := a.workSchemaKind == workbridgev1.SchemaV3 || a.workSchemaKind == workbridgev1.SchemaCoop4
-		version, _ := workskillv1.IsCatalog(env.Payload.WorkSkillNames)
-		ownerQuestions := version == workskillv1.CatalogVersionV2
-		needsOptions := factoryTakesOptions && (decisions || handoff || ownerQuestions)
+		roleTools := catalogHasRoleTool(env.Payload.WorkSkillNames)
+		needsOptions := factoryTakesOptions && (decisions || handoff || roleTools || a.workLead)
+		// A turn that ended without a proof, or with the program, left the skills copied for it in the session of the task.
+		removeSkillCopies(roleToolTurnDir(a.workspace))
+		var ownerSkills ports.WorkOwnerSkills
+		if catalogHasOwnerSkills(env.Payload.WorkSkillNames) {
+			reads := w.ownerSkillsFor(env, a.workspace)
+			ownerSkills = reads
+			defer func() { reads.close(!a.unproven) }()
+		}
 		switch {
 		case needsOptions:
 			var roleTool func(context.Context, ports.WorkRoleToolCall) (ports.WorkParticipantResponse, error)
-			if version == workskillv1.CatalogVersionV2 {
+			if roleTools {
 				roleTool = roleToolCall
 			}
 			server, err = optionsFactory.StartWithOptions(runCtx, call, roleTool, ports.WorkToolOptions{
-				Files: filesOn, Decisions: decisions, Handoff: handoff, OwnerQuestions: ownerQuestions, ImageGeneration: nativeImages || legacyImages,
+				Files: filesOn, Decisions: decisions, Handoff: handoff, OwnerQuestions: roleTools, ImageGeneration: !a.workTrial && (nativeImages || legacyImages),
+				OwnerSkills: ownerSkills, Lead: a.workLead, Engineer: a.workEngineer,
 			})
-		case version == workskillv1.CatalogVersionV2:
+		case roleTools:
 			if factory, ok := w.cfg.WorkParticipantTools.(ports.WorkRoleToolServerFactory); ok {
 				if filesOn {
 					server, err = fileFactory.StartWithFiles(runCtx, call, roleToolCall)
@@ -1873,7 +2017,7 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 		if computerUseAllowed && images && a.workRoleImages {
 			turn.ComputerUseCommand = w.cfg.ComputerUseCommand
 		}
-		if version == workskillv1.CatalogVersionV2 {
+		if roleTools {
 			turn.SystemPrompt += ownerProgressGuidance
 		}
 		// The Telegram tools of a personal computer are offered with the attempt as their scope, so a repeated write of the attempt meets the
@@ -1881,7 +2025,7 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 		// is read and written only for the owner's own assignment in the owner's private Work (D-191 item 5, D-187 item 2): the work core confirms
 		// it before any Telegram tool, the reads included, is offered, and the writes go through its gate. Without that link no tool is offered.
 		// Each read asks the work core again (IMPL-084 phase 7 A13), and the sends are signed with the role of the attempt (A12).
-		if binding := workParticipantBinding(env); w.cfg.Personal && w.cfg.Telegram != nil && w.cfg.TelegramServers != nil && w.workTelegram != nil {
+		if binding := workParticipantBinding(env); !a.workTrial && w.cfg.Personal && w.cfg.Telegram != nil && w.cfg.TelegramServers != nil && w.workTelegram != nil {
 			if signer, admitted := w.workTelegram.admitsTelegram(runCtx, binding); admitted {
 				telegram := w.cfg.Telegram.WithGate(w.workTelegram.gate(binding)).WithAgent(signer).WithReadCheck(w.workTelegram.readCheck(binding))
 				if tools := telegram.OfferedTools(); len(tools) > 0 {
@@ -1941,7 +2085,12 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 			}
 		}
 		state := &toolReads{worker: w, attempt: a, env: env, workdir: turn.Workdir, nativeAllowed: turn.NativeTools, remaining: env.Authority.Bounds.MaxInputBytes - inputBytes(turn) - producttools.ToolFramingBytes, cache: map[string]cachedToolResult{}}
-		server, err := w.cfg.ToolServers.Start(runCtx, state.read)
+		server, err := w.cfg.ToolServers.Start(runCtx, func(ctx context.Context, call producttools.Call) (producttools.Result, error) {
+			if turn.HelperReads != nil {
+				reads.Foreign()
+			}
+			return state.read(ctx, call)
+		})
 		if err != nil {
 			if err := a.send(ctx, orch.ReceiptNoSend, failure{Code: "product_tools_unavailable"}); err != nil {
 				return
@@ -1967,6 +2116,17 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 	if supported, ok := exec.(interface{ SupportsPublicSearch(ports.Turn) bool }); ok && env.Tools == "none" && env.Payload.AllowWebSearch && !env.Payload.ObserveOnly && env.Payload.LoopParent == nil && supported.SupportsPublicSearch(turn) {
 		cliCtx = clipolicy.WithWebSearch(runCtx)
 	}
+	evidence, factsErr := w.facts(runCtx, env, &turn)
+	if factsErr != nil {
+		_ = a.send(ctx, orch.ReceiptNoSend, failure{Code: "product_tools_unavailable"})
+		return
+	}
+	if evidence != nil {
+		defer evidence.Close() //nolint:errcheck // The listener belongs to this attempt.
+		if !wire.APIExecutor(env.Executor) {
+			cliCtx = clipolicy.WithWebSearch(runCtx)
+		}
+	}
 	rich, richErr := w.richCheck(runCtx, env, &turn)
 	if richErr != nil {
 		// The code of a missing product tool: the turn is refused unsent, as one without its catalogue is.
@@ -1976,7 +2136,7 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 	if rich != nil {
 		defer rich.Close() //nolint:errcheck // attempt-owned listener
 	}
-	help, helpErr := w.computerHelp(runCtx, env, &turn)
+	help, helpErr := w.computerHelp(runCtx, a, &turn)
 	if helpErr != nil {
 		_ = a.send(ctx, orch.ReceiptNoSend, failure{Code: "computer_help_unavailable"})
 		return
@@ -1995,12 +2155,20 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 		}
 		w.heartbeat(runCtx, env, cancel, stopBeat)
 	}()
+	searched := false
 	events := make(chan ports.TurnEvent, 16)
 	forwarded := make(chan struct{})
 	go func() {
 		defer close(forwarded)
 		count := 0
 		for ev := range events {
+			if ev.Type == "web_search" {
+				searched = true
+				ev.Body = nil
+			}
+			if evidence != nil {
+				continue
+			}
 			if count < 256 {
 				if env.Payload.LoopParent != nil && len(ev.Body) != 0 {
 					ev.Body, _, _ = orch.SanitizeImageJSON(ev.Body)
@@ -2023,7 +2191,9 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 	a.workParticipantMayHaveStarted = true
 	stage := w.observeWorkTurn(runCtx, a, &turn)
 	endLive := a.login.begin()
+	stopClock := a.job.clock()
 	result, err := w.runTurn(cliCtx, a, exec, turn, events)
+	stopClock()
 	imageUsage.merge(&result)
 	endLive()
 	a.login.report(env.AttemptID, err)
@@ -2051,10 +2221,21 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 	stage.done(finishedAt)
 	close(events)
 	<-forwarded
+	result.WebChecked = result.WebChecked || searched
+	if evidence != nil {
+		report := evidence.Report()
+		result.WebChecked = result.WebChecked || len(report.Sources) > 0
+		report.Web = factsWeb(env.Executor)
+		_, observable := exec.(interface{ ReportsWebSearch() })
+		report.Foreign = report.Foreign || len(report.Sources) > 0 || searched || (!observable && report.Web == producttools.WebSearchAndPages)
+		result.Facts = &report
+	}
 	close(stopBeat)
 	<-beatDone
 	cause := context.Cause(runCtx)
-	if err != nil {
+	if err != nil && evidence != nil {
+		w.log.WarnContext(ctx, "author turn failed", slog.String("attempt", env.AttemptID), slog.String("executor", env.Executor))
+	} else if err != nil {
 		// The receipt carries only the safe class; the operator log keeps
 		// the CLI's own report and the end of its stderr (a launcher refusal).
 		attrs := []any{slog.String("attempt", env.AttemptID), slog.String("executor", env.Executor), slog.String("class", safeMessage(err)), slog.String("error", orch.RedactImageData(err.Error()))}
@@ -2109,7 +2290,7 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 	case closedCode != "":
 		// The circle of logins came back to its start without a login that runs the turn: every login at its limit gives the limit code
 		// with the real earliest reset, otherwise the cause and the action the logins wait for, not a bare failure (IMPL-087 F05).
-		if err := a.send(ctx, orch.ReceiptError, failure{Code: closedCode, Message: safeMessage(err)}); err != nil {
+		if err := a.send(ctx, orch.ReceiptError, failure{Code: a.limitCode(closedCode, err), Message: safeMessage(err)}); err != nil {
 			return
 		}
 	case providerLimit(err) != nil:
@@ -2121,7 +2302,7 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 		if a.login != nil {
 			code = (&ports.ProviderLimitError{ResetAt: a.login.resetAt(), Err: err}).Code()
 		}
-		if err := a.send(ctx, orch.ReceiptError, failure{Code: code, Message: safeMessage(err)}); err != nil {
+		if err := a.send(ctx, orch.ReceiptError, failure{Code: a.limitCode(code, err), Message: safeMessage(err)}); err != nil {
 			return
 		}
 	case errors.Is(err, ports.ErrNotStarted):
@@ -2152,11 +2333,20 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 				// All the work with the files shares one budget of the time of the turn, under a lease renewed from its start; a file
 				// past the inline bound is streamed to Core before the result.
 				deadline, _ := runCtx.Deadline()
+				if a.job != nil {
+					// The time of a leg belongs to its CLI: what it left is collected in full, and sent apart from it (finishJob).
+					deadline = time.Now().Add(2 * helperFilesAtMost)
+				}
 				filesCtx, send, endFiles = w.helperFileWork(ctx, env, deadline, a.local == nil)
+				if a.job != nil && send != nil {
+					send = func(int, string, *os.File, int64, string) error { return nil }
+				}
 			}
-			result, a.keepHelperFolder = w.withHelperFiles(filesCtx, env.AttemptID, folder, result, send)
+			keep := false
+			result, keep = w.withHelperFiles(filesCtx, env.AttemptID, folder, result, send)
 			endFiles()
-			if a.keepHelperFolder {
+			if keep && a.job == nil {
+				a.keepHelperFolder = true
 				w.markHelperFolder(folder)
 			}
 		}
@@ -2182,7 +2372,15 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 		// reference does, and only the session's current holder accepts it.
 		result.NativeHandle = ""
 		result.Continuation = string(continuation.Outcome)
-		if err := a.send(ctx, orch.ReceiptResult, resultReceipt{TurnResult: result, ContinuationReason: continuation.Reason, NativeState: ref}); err != nil {
+		receipt := resultReceipt{TurnResult: result, ContinuationReason: continuation.Reason, NativeState: ref}
+		if turn.HelperReads != nil {
+			receipt.ReadForeign = reads.report()
+		}
+		if a.job != nil {
+			w.finishJob(ctx, a, receipt)
+			return
+		}
+		if err := a.send(ctx, orch.ReceiptResult, receipt); err != nil {
 			return
 		}
 	}
@@ -2199,6 +2397,7 @@ func (w *Worker) heartbeat(ctx context.Context, env ports.Envelope, cancel conte
 	}
 	t := time.NewTicker(every)
 	defer t.Stop()
+	lost := false
 	for {
 		select {
 		case <-stop:
@@ -2209,6 +2408,12 @@ func (w *Worker) heartbeat(ctx context.Context, env ports.Envelope, cancel conte
 		}
 		stopNow, err := w.link.Heartbeat(ctx, env.AttemptID, env.Fence)
 		switch {
+		case errors.Is(err, orch.ErrLeaseLost) && (jobOf(env) != nil || env.Payload.WorkAttempt != nil):
+			// heartbeat keeps asking so the server can restore the lease and deliver a pending stop.
+			if !lost {
+				w.log.WarnContext(ctx, "attempt lease lost, continuing heartbeats", slog.String("attempt", env.AttemptID))
+			}
+			lost = true
 		case errors.Is(err, orch.ErrLeaseLost):
 			// Still the job's newest attempt: finish and report, so the
 			// result or usage resolves the unknown outcome.
@@ -2222,6 +2427,8 @@ func (w *Worker) heartbeat(ctx context.Context, env ports.Envelope, cancel conte
 		case stopNow:
 			cancel(errCancelRequested)
 			return
+		default:
+			lost = false
 		}
 	}
 }
@@ -2267,7 +2474,6 @@ func (w *Worker) denyPaths() []string {
 	return []string{w.cfg.WorkCoreDir}
 }
 
-// safeMessage keeps provider output out of receipts: only the error class.
 // providerLimit returns the limit of the login the adapter of the CLI recognized in err, or nil when err is no such limit.
 func providerLimit(err error) *ports.ProviderLimitError {
 	if limit, ok := errors.AsType[*ports.ProviderLimitError](err); ok {
@@ -2276,6 +2482,18 @@ func providerLimit(err error) *ports.ProviderLimitError {
 	return nil
 }
 
+// limitCode adds to the limit code of a Work turn the proof that the provider refused it before it did anything: the work then goes on by
+// itself after the reset, while a turn that may have changed something waits for the owner (IMPL-129). A turn of the local lane ends with
+// a contract of its own, which carries no such proof.
+func (a *attempt) limitCode(code string, err error) string {
+	work := a.env.Authority != nil && a.env.Authority.Origin == orch.OriginCoreWork.Scope()
+	if _, limited := workbridgev1.ParseProviderLimit(code); !work || !limited || a.local != nil || !errors.Is(err, ports.ErrRefusedBeforeWork) {
+		return code
+	}
+	return workbridgev1.IdleProviderLimit(code)
+}
+
+// safeMessage keeps provider output out of receipts: only the error class.
 func safeMessage(err error) string {
 	var e interface{ Safe() string }
 	if errors.As(err, &e) {

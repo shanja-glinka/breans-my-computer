@@ -318,6 +318,19 @@ func settledByOwner(st work.State, questionID string) (string, bool) {
 	return "", false
 }
 
+// settledByReconciliation returns the outcome the owner gave when they judged the interrupted attempt of the grant, so the same write is not
+// asked about twice (D-246).
+func settledByReconciliation(st work.State, execution string) (string, bool) {
+	action, finding, ok := st.ExternalFinding(execution)
+	if !ok || action != work.ExternalTelegram {
+		return "", false
+	}
+	if finding == work.FindingHappened {
+		return telegramOutcomeConfirmedByOwner, true
+	}
+	return telegramOutcomeNotSent, true
+}
+
 // sweepTelegramGrants settles the grants of one Work whose receipt is missing or unknown, at the time now. A grant without any receipt after
 // telegramHoldWindow is recorded as unknown. An unknown grant of an open assignment gets its question; one of a closed assignment is settled
 // as closed, and gets none. A question the owner answered settles the grant with the owner's word. A settled or closed grant is final: the
@@ -389,7 +402,11 @@ func sweepTelegramGrants(ctx context.Context, store workstate.Store, tools works
 		if err := load(); err != nil {
 			return err
 		}
-		if outcome, settled := settledByOwner(st, telegramQuestionID(key)); settled {
+		outcome, settled := settledByOwner(st, telegramQuestionID(key))
+		if !settled {
+			outcome, settled = settledByReconciliation(st, rec.execution)
+		}
+		if settled {
 			if err := record(key, rec, outcome); err != nil {
 				return err
 			}

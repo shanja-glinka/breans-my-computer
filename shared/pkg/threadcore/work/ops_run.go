@@ -66,9 +66,15 @@ func (s State) Assign(cmd AssignInput) (State, []Event, []Outgoing, error) {
 	case !assignable(it):
 		return s, nil, nil, fmt.Errorf("%w: item %q is %s and cannot be assigned", ErrInvalidTransition, it.ID, it.State)
 	}
+	if s.replacementHeld(it) {
+		return s, nil, nil, fmt.Errorf("%w: replaced item %q has not stopped", ErrInvalidTransition, it.Replaces)
+	}
 	role, err := s.roleFor(cmd.AssigneeID, cmd.Role, it.Role)
 	if err != nil {
 		return s, nil, nil, err
+	}
+	if !byCooperator && slices.Contains(s.developmentReturnAuthors(it), cmd.AssigneeID) {
+		return s, nil, nil, coded(ErrInvalidTransition, CodeDevelopmentPacket, "a writer cannot independently verify the returned board")
 	}
 	if byCooperator {
 		if failed := s.Project.failedHolders(it.ParentID); failed != nil && slices.Contains(*failed, cmd.AssigneeID) {
@@ -197,6 +203,7 @@ func (s State) scheduleReady(cmd ScheduleInput, onlyItem string, local bool) (St
 	next := s.clone()
 	var evs []Event
 	var outs []Outgoing
+	evs = append(evs, resumeInterruptedRuns(&next, cmd)...)
 	slots := cmd.Attempts
 	// The tasks of the queues of the roles go to their free holders first, without a model turn, so a task handed out may
 	// start below in the same call (IMPL-070, D-126). A held work returned above hands out nothing.
@@ -239,7 +246,7 @@ func (s State) scheduleReady(cmd ScheduleInput, onlyItem string, local bool) (St
 				break
 			}
 			it := &next.Items[ii]
-			if next.projectHeld(ii) {
+			if next.replacementHeld(*it) || next.projectHeld(ii) {
 				continue
 			}
 			if j := next.Project.review(it.ID); j >= 0 && next.Project.Reviews[j].Cause == projectDeliveryFailure {
@@ -304,9 +311,13 @@ func (s State) scheduleReady(cmd ScheduleInput, onlyItem string, local bool) (St
 				// after the request is never silent. The bound of the request stays readable as AcceptedSeq-1 (observedRange).
 				it.ObserveUpToSeq = next.NextSeq - 1
 			}
-			layer := next.assembleLayerWith(ii, cmd.Events, cmd.RepoDocs, cmd.RoleTools, cmd.Team)
+			team := cmd.Team
+			team.ProjectConditions = cmd.ProjectConditions
+			layer := next.assembleLayerWith(ii, cmd.Events, cmd.RepoDocs, cmd.RoleTools, team, cmd.Interrupted...)
 			snap := Snapshot{
-				Development:     s.developmentAssignment(ii),
+				Development: next.developmentAssignment(ii),
+				ProjectRead: next.Work.Engineer && p.kind() == ParticipantCooperator && it.kind() == ItemKindTask &&
+					cmd.Team.Folder != "" && next.Resource.AdmitsFolder(),
 				ConfigRevision:  s.Work.ConfigRevision,
 				SessionRevision: s.Work.SessionRevision,
 				Role:            it.Role,
@@ -393,14 +404,19 @@ func (s State) RecordResult(cmd RecordResultInput) (State, []Event, []Outgoing, 
 		return s, nil, nil, err
 	}
 	if prev := s.Attempts[ai].Result; prev != nil {
-		if prev.Text == cmd.Text && slices.Equal(prev.Evidence, cmd.Evidence) && sameProjectDelivery(prev.Delivery, cmd.Delivery) {
+		if prev.Text == cmd.Text && prev.ToPerson == cmd.ToPerson && slices.Equal(prev.Evidence, cmd.Evidence) && sameProjectDelivery(prev.Delivery, cmd.Delivery) {
 			return s, nil, nil, nil
 		}
 		return s, nil, nil, fmt.Errorf("%w: attempt %q already has another result", ErrConflict, cmd.ExecutionRequestID)
 	}
+	if cmd.ToPerson {
+		if err := s.checkOwnerResult(ai, cmd); err != nil {
+			return s, nil, nil, err
+		}
+	}
 	disp := s.disposition(ai)
 	reviewer := ""
-	if disp == threadcore.DispositionJudge {
+	if disp == threadcore.DispositionJudge && s.Items[s.itemIndex(s.Attempts[ai].ItemID)].MergeOf == "" {
 		var err error
 		if reviewer, err = s.reviewerOf(s.Attempts[ai], cmd.ReviewItemID); err != nil {
 			return s, nil, nil, err
@@ -415,6 +431,7 @@ func (s State) RecordResult(cmd RecordResultInput) (State, []Event, []Outgoing, 
 		Text:          cmd.Text,
 		Evidence:      slices.Clone(cmd.Evidence),
 		ServiceAction: cmd.ServiceAction,
+		ToPerson:      cmd.ToPerson,
 		Delivery:      cmd.Delivery.clone(),
 	}
 	if disp == threadcore.DispositionJudge {
@@ -439,6 +456,8 @@ func (s State) RecordResult(cmd RecordResultInput) (State, []Event, []Outgoing, 
 			att.Result.ServiceAction = "project_stale"
 		} else if err := next.projectSubmit(xi, cmd); err != nil {
 			return s, nil, nil, err
+		} else if next.Project.review(x.ID) >= 0 && len(cmd.Evidence) == 4 && cmd.Evidence[0] == "replan" && next.Work.OwnerID != "" {
+			evs = append(evs, noteLeadProgress(&next, x.ID, "replan:"+x.ID, "## План работы изменён\n\n"+cmd.Evidence[3], cmd.CommandRef, cmd.Origin))
 		}
 		if j := next.Project.review(x.ID); j >= 0 {
 			periodic := next.Project.Reviews[j].Cause == "periodic"
@@ -458,8 +477,16 @@ func (s State) RecordResult(cmd RecordResultInput) (State, []Event, []Outgoing, 
 			next.Items[xi].ReviewHeld = cmd.ReviewItemID
 		case reviewer != "":
 			evs = append(evs, requestReview(&next, xi, reviewer, cmd.ReviewItemID, cmd.CommandRef, cmd.Origin)...)
+		case x.FixOf != "" && next.reviewBy(x.Role) == "":
+			evs = append(evs, approveFix(&next, xi, cmd.CommandRef, cmd.Origin)...)
 		}
-		evs = append(evs, settleSubmitted(&next, xi, cmd.CommandRef, cmd.Origin)...)
+		if x.MergeOf != "" {
+			x.State = ItemDone
+			evs = append(evs, newEvent(&next, EventItemSelfClosed, x.ID, cmd.CommandRef, cmd.Origin))
+			evs = append(evs, releaseDependents(&next, x.ID, cmd.CommandRef, cmd.Origin)...)
+		} else {
+			evs = append(evs, settleSubmitted(&next, xi, cmd.CommandRef, cmd.Origin)...)
+		}
 		if att.Result.ServiceAction == "project_stale" {
 			evs = append(evs, next.refreshProjectStatus(xi, cmd)...)
 		}
@@ -499,6 +526,13 @@ func (s State) checkSubmit(ai int, cmd RecordResultInput) error {
 		}
 	}
 	if s.disposition(ai) == threadcore.DispositionJudge {
+		// Service receipts finish an action in the inbox. Any other unresolved
+		// question remains pending there and gets another turn.
+		if cmd.ServiceAction == "" {
+			if err := s.refuseOpenLeadQuestion(att); err != nil {
+				return err
+			}
+		}
 		ii := s.itemIndex(att.ItemID)
 		if ii >= 0 {
 			if err := s.projectPartCheck(ii, cmd); err != nil {
@@ -511,6 +545,20 @@ func (s State) checkSubmit(ai int, cmd RecordResultInput) error {
 		if ii >= 0 && s.Items[ii].ReviewOf != "" {
 			return fmt.Errorf("%w: item %q is a review item and ends with a verdict, not a submit", ErrInvalidTransition, att.ItemID)
 		}
+	}
+	return nil
+}
+
+func (s State) refuseOpenLeadQuestion(att Attempt) error {
+	if att.ParticipantID != s.Work.RepresentativeID || s.Work.RepresentativeID == "" {
+		return nil
+	}
+	for i, q := range s.Questions {
+		if q.AskedBy == att.ParticipantID || q.Seq > att.Snapshot.InboxUpTo || q.Seq <= 0 ||
+			q.AddressedTo != att.ParticipantID || !q.internal() || !s.questionWaiting(i) {
+			continue
+		}
+		return coded(ErrInvalidTransition, CodeQuestionOpen, "question %s is open: answer it, relay it to the owner, or dismiss it", frameToken(q.ID))
 	}
 	return nil
 }
@@ -546,9 +594,8 @@ func keepRaw(next *State, ai int, raw string) {
 // FailAttempt records that an attempt ended without a result. A known failure counts
 // as one failed attempt: it returns the item to ready while MaxAttempts is not used up
 // and fails the item with its reason otherwise. An unknown effect is not counted and
-// makes the item wait for the executor, because it is never retried by itself. A
-// current failure needs a reason that the item keeps; a stale report is kept as history
-// whatever its reason.
+// makes the item wait for reconciliation. The computer's facts decide the outcome of an interruption
+// of the current attempt. A stale report is kept as history.
 func (s State) FailAttempt(cmd FailAttemptInput) (State, []Event, []Outgoing, error) {
 	if err := s.begin(cmd.CommandRef, cmd.Origin); err != nil {
 		return s, nil, nil, err
@@ -622,29 +669,9 @@ func (s State) FailAttempt(cmd FailAttemptInput) (State, []Event, []Outgoing, er
 			newEvent(&next, EventItemQueued, x.ID, cmd.CommandRef, cmd.Origin),
 		}, nil, nil
 	}
-	var kind EventKind
-	switch cmd.Outcome {
-	case OutcomeUnknownEffect:
-		// An unknown effect is not counted until the owner reconciles it.
-		x.State = ItemWaiting
-		x.WaitReason = WaitExecutor
-		kind = EventAttemptUnknownEffect
-	default:
-		x.Attempts++
-		if x.Attempts < s.Work.Limits.MaxAttempts {
-			x.State = ItemReady
-			x.WaitReason = ""
-			kind = EventAttemptFailed
-		} else {
-			x.State = ItemFailed
-			x.WaitReason = ""
-			kind = EventItemFailed
-		}
-	}
-	evs := []Event{newEvent(&next, kind, x.ID, cmd.CommandRef, cmd.Origin)}
-	if kind == EventItemFailed {
-		evs = append(evs, releaseFix(&next, xi, cmd.CommandRef, cmd.Origin)...)
-	}
+	outcome, reason := s.interruptionOutcome(att, cmd.Outcome, cmd.Reason, false, false, cmd.Evidence)
+	evs := recordInterruptedOutcome(&next, ai, xi, outcome, reason, cmd.CommandRef, cmd.Origin)
+	evs = append(evs, askInterruptedAction(&next, xi, cmd.Evidence, cmd.CommandRef, cmd.Origin)...)
 	return next, evs, nil, nil
 }
 

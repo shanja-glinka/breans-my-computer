@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/contextstate"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/orchv1"
 )
 
 // MessengerOriginPassport is Messenger's immutable, non-body origin decision.
@@ -30,6 +31,14 @@ type MessengerOriginPassport struct {
 	// and a computer that cannot take it ends the task without sending.
 	// The key is absent for every other task, so the digest of an ordinary passport stays what it was before the field existed.
 	OwnerComputerOnly bool `json:",omitempty"`
+	// ComputerJob authorizes the longer CLI bound of a leg pinned to the owner's computer.
+	ComputerJob bool `json:",omitempty"`
+	// SystemOnly forces one reply on the platform.
+	SystemOnly bool `json:",omitempty"`
+	// PersonalChat applies the owner's personal conversation preference.
+	PersonalChat bool `json:",omitempty"`
+	// GroupChat applies the owner's group placement and funding rules.
+	GroupChat bool `json:",omitempty"`
 	// PlatformSchedule freezes the independent platform budget grant of an authorized commission.
 	PlatformSchedule *PlatformSchedule `json:",omitempty"`
 	// PersonalHostID and PersonalWorkerGeneration freeze a computer already authorized by Messenger for an Assignment input or its helper.
@@ -61,6 +70,10 @@ func (p MessengerOriginPassport) Validate() error {
 		p.Context.ManifestDigest == "" || p.Context.VisibilityEpoch != p.PolicyEpoch || p.Context.InputBytes <= 0 ||
 		p.PayloadDigest == "" || p.Deadline.IsZero() || p.DurationMS <= 0 ||
 		(p.Context.TokenEstimate != nil && *p.Context.TokenEstimate <= 0) ||
+		(p.ComputerJob && !p.onPinnedOwnerComputer()) ||
+		((p.SystemOnly || p.PersonalChat) && p.RequesterID != p.PayerID) ||
+		(p.GroupChat && (p.PersonalChat || p.SystemOnly)) ||
+		(p.SystemOnly && (p.OwnerComputerOnly || p.PersonalHostID != "" || p.PlatformSchedule != nil)) ||
 		(p.PersonalHostID == "") != (p.PersonalWorkerGeneration == 0) ||
 		(p.PersonalHostID != "" && (len(p.PersonalHostID) > 128 || strings.Trim(p.PersonalHostID, "abcdefghijklmnopqrstuvwxyz0123456789-_") != "" ||
 			p.PersonalWorkerGeneration < 1 || p.RequesterID != p.PayerID || p.PlatformSchedule != nil)) ||
@@ -68,6 +81,19 @@ func (p MessengerOriginPassport) Validate() error {
 		return ErrInvalid
 	}
 	return nil
+}
+
+// ExecutionBounds applies the duration bound of a pinned computer job to the selected plan.
+func (p MessengerOriginPassport) ExecutionBounds(bounds Bounds) Bounds {
+	if p.ComputerJob && p.onPinnedOwnerComputer() {
+		bounds.DurationMS = orchv1.ComputerJobLegMax.Milliseconds()
+	}
+	return bounds
+}
+
+func (p MessengerOriginPassport) onPinnedOwnerComputer() bool {
+	return p.OwnerComputerOnly && p.PersonalHostID != "" && p.PersonalWorkerGeneration > 0 &&
+		p.RequesterID == p.PayerID && p.PlatformSchedule == nil
 }
 
 // MatchesPersonalComputer verifies the authority's computer when the passport freezes one.

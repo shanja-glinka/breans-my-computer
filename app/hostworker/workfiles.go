@@ -120,6 +120,8 @@ type WorkFileTransfer struct {
 	preview      attachment.AVReader
 	// keptDir is where a copy of a failed outbound file is kept for the owner; empty keeps none.
 	keptDir string
+	// pageShot finds the picture of the page a turn looked at; nil attaches none.
+	pageShot PageShot
 }
 
 // SetKeptDir names the folder of the kept copies, under the state directory of this computer; it is called once, before any

@@ -37,6 +37,8 @@ type WorkCreation struct {
 	ContinueFromWorkID string
 	// ProjectFolder is the folder this computer prepares for the work (D-224 item 3); the zero value leaves it to the owner's choice.
 	ProjectFolder workbridgev1.ProjectFolder
+	// WantStack is true when Core reads what the project of the prepared folder is made with (D-232); a Core before it asks nothing.
+	WantStack bool
 }
 
 // HostCapabilities is what Core says about this computer, taken from the creation: the capabilities it announced and

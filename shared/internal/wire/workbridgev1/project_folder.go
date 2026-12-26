@@ -20,9 +20,14 @@ const creationFolderAnswer = "creation:"
 // CreationFolderAnswerID is the id of the folder answer about the folder a computer prepared for the creation of the work.
 func CreationFolderAnswerID(workID string) string { return creationFolderAnswer + workID }
 
-// ProjectFolder is the folder the computer prepares for a new work before it builds it (D-224 item 3). Exactly one of the two is set.
+// ProjectFolder is the folder the computer prepares for a new work before it builds it (D-224 item 3). A trial has its own source and attempt.
 // No path is ever in it: the computer alone knows where the folder lies (D-113).
 type ProjectFolder struct {
+	// TrialOf selects a separate copy for a trial. It cannot be decoded as an ordinary project choice.
+	TrialOf      string `json:"trialOf,omitempty"`
+	TrialDraft   string `json:"trialDraft,omitempty"`
+	TrialAttempt int32  `json:"trialAttempt,omitempty"`
+	TrialSource  string `json:"trialSource,omitempty"`
 	// Name is the wished name of a new project folder; a taken name gets a number.
 	Name string `json:"name,omitempty"`
 	// SameAsWorkID is the owner's earlier work on this computer whose project the new work goes on with, in a copy of its own.
@@ -37,6 +42,8 @@ func (f ProjectFolder) Valid() bool {
 	switch {
 	case !f.Set():
 		return true
+	case f.TrialOf != "" || f.TrialAttempt != 0 || f.TrialDraft != "" || f.TrialSource != "":
+		return f.Name == "" && f.SameAsWorkID == "" && ValidNoteWorkID(f.TrialOf) && ValidNoteWorkID(f.TrialDraft) && ValidNoteWorkID(f.TrialSource) && f.TrialAttempt > 0
 	case f.SameAsWorkID != "":
 		return f.Name == "" && ValidNoteWorkID(f.SameAsWorkID)
 	}

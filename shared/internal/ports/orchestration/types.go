@@ -471,11 +471,15 @@ const (
 type TaskResult struct {
 	// Model retains legacy billing identity; ReportedModel is explicit parse evidence.
 	Model, ReportedModel, Channel string
-	MessageID                     string
-	TaskID                        string
-	JobID                         string
-	State                         string
-	Reply                         string
+	// ReadForeign comes from the host's helper receipt, never the model's answer.
+	ReadForeign *bool
+	// RanMS is the time of the CLI alone, from the receipt of the host; nil when the host named none.
+	RanMS     *int64
+	MessageID string
+	TaskID    string
+	JobID     string
+	State     string
+	Reply     string
 	// GeneratedImage is the host's provider-produced JPEG, separate from model-authored output.
 	GeneratedImage []byte
 	// Format and Files are the v2 Messenger result fields, passed through

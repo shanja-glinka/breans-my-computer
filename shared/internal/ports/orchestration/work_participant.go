@@ -25,7 +25,7 @@ func ValidateWorkSkillTransport(t Turn) error {
 	return nil
 }
 
-// validCatalog reports whether names is the exact catalog of version 1, or of version 2 that adds the tool of a role.
+// validCatalog reports whether names is the exact catalog of version 1, of version 2 that adds the tool of a role, or of version 3 that adds the owner's skills.
 func validCatalog(names []string) bool {
 	_, ok := workskillv1.IsCatalog(names)
 	return ok
@@ -134,6 +134,25 @@ type WorkToolOptions struct {
 	OwnerQuestions bool
 	// Handoff is the property handoff of the prepared action, which only an attempt of the schemas v3 and coop4 has (IMPL-072, D-148).
 	Handoff bool
+	// OwnerSkills serves owner_skills, which only the catalog of version 3 has (D-251); nil offers no such tool.
+	OwnerSkills WorkOwnerSkills
+	// Lead offers return_part to the representative of the Work (D-246), and Engineer offers the cooperator the actions of the engineering
+	// contract (D-244).
+	Lead, Engineer bool
+}
+
+// WorkOwnerSkillsCall is one call of owner_skills: Action lists the skills the owner keeps on the computer, narrowed by Words, or reads
+// the one whose key is Skill.
+type WorkOwnerSkillsCall struct {
+	RequestID string
+	Action    string
+	Words     string
+	Skill     string
+}
+
+// WorkOwnerSkills serves owner_skills for one attempt on the host itself: the Work core never sees the call.
+type WorkOwnerSkills interface {
+	OwnerSkills(context.Context, WorkOwnerSkillsCall) WorkParticipantResponse
 }
 
 // WorkOptionsToolServerFactory starts the fixed native Work tools with the options of an attempt; roleTool is nil for the catalog of version 1 and set for
@@ -154,6 +173,10 @@ type WorkParticipantOpened struct {
 	RoleImageOutput bool
 	// ProjectWorkspace means the CLI must use the workspace of this bound project attempt.
 	ProjectWorkspace bool
+	Trial            bool
+	// Lead is set for the representative of the Work, Engineer while the Work has the engineering contract: what the tools of the attempt offer
+	// follows them (WorkToolOptions).
+	Lead, Engineer bool
 }
 
 // WorkParticipantSchemaCaller is a WorkParticipantCaller that also tells the schema of the attempt when it opens it. A caller that does not implement

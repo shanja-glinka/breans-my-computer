@@ -115,6 +115,8 @@ func slOpen(t *testing.T, profiles slProfiles) *slSetup {
 			logins = append(logins, l)
 		}
 		r.Logins = append(logins, r.Logins...)
+		// The priority among unchecked logins is meaningful only without a ready default.
+		r.Health[def] = providerlogins.Health{Generation: 1, State: providerlogins.StateUnchecked}
 		r.Revision++
 		return nil
 	})
@@ -287,6 +289,12 @@ func TestSessionResumeOnlyOnItsUsableLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := slOpen(t, slProfiles{slDir(slWork): work})
+	if err := s.reg.Update(func(r *providerlogins.Registry) error {
+		r.Health[s.def] = providerlogins.Health{Generation: 1, State: providerlogins.StateReady}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	s.m.cfg.Journals = fakeFindJournals{}
 	args := slArgs("a1b2c3d4e5f6a7b6")
 	args.NewNativeID, args.ResumeNativeID, args.ResumeLoginID, args.ResumeLoginGeneration = "", native, slWork, 1
@@ -319,12 +327,12 @@ func TestSessionResumeOnlyOnItsUsableLogin(t *testing.T) {
 	if k := s.m.key(args.Key); k == nil || k.NativeID == native || k.Note != ws1.NoteRestarted {
 		t.Fatalf("key state = %+v, want a new session", k)
 	}
-	// A signal never chooses a login.
+	// A legacy computer signal can no longer choose any login.
 	s.m.UseDevices(everyAccess{})
 	args.Key, args.ConversationID, args.SignalOnly, args.Computer = "a1b2c3d4e5f6a7b9", "c1", true, true
 	s.m.cfg.ComputerHome = t.TempDir()
-	if reason := s.m.start(t.Context(), "laptop-claude", args); reason != "signal_resume_unavailable" {
-		t.Fatalf("signal start reason %q, want signal_resume_unavailable", reason)
+	if reason := s.m.start(t.Context(), "laptop-claude", args); reason != "signal_session_denied" {
+		t.Fatalf("signal start reason %q, want signal_session_denied", reason)
 	}
 }
 

@@ -2,6 +2,7 @@ package projectjobs
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"io"
 	"log/slog"
@@ -21,7 +22,11 @@ type Supervisor struct {
 	Command func(id int) *exec.Cmd
 	// AwaitExit blocks until the process pid has ended without collecting it, so its group may still be signalled.
 	AwaitExit func(pid int) error
-	Logger    *slog.Logger
+	// Sweep ends the processes that still carry the mark of a job and left its group; it is false while one of them lives.
+	Sweep func(mark string) bool
+	// Tidy takes away what jobs of earlier days left outside the store. It runs once, beside the jobs.
+	Tidy   func()
+	Logger *slog.Logger
 
 	children map[int]*child
 }
@@ -40,8 +45,8 @@ type child struct {
 
 const (
 	supervisorTick = 300 * time.Millisecond
-	// stopGrace is how long a job has to take down what it started.
-	stopGrace = 8 * time.Second
+	// stopGrace is how long a job has to take down what it started: the group and what left it.
+	stopGrace = 12 * time.Second
 	// The programs of the projects are heavy: few run at once on the computer of a person.
 	maxPrepare = 2
 	maxRuns    = 2
@@ -51,6 +56,9 @@ const (
 // Run serves the jobs until ctx ends, then stops the ones that run.
 func (s *Supervisor) Run(ctx context.Context) {
 	s.children = map[int]*child{}
+	if s.Tidy != nil {
+		go s.Tidy()
+	}
 	tick := time.NewTicker(supervisorTick)
 	defer tick.Stop()
 	for ctx.Err() == nil {
@@ -100,7 +108,7 @@ func (s *Supervisor) step(ctx context.Context) {
 		if err := s.advance(job, busy, running); err != nil {
 			s.Logger.ErrorContext(ctx, "projects: a job", slog.Int("job", job.Request.ID), slog.Any("error", err))
 		}
-		if !job.State.Status.Terminal() {
+		if !job.State.Over() {
 			busy[job.Request.Folder] = true
 		}
 	}
@@ -120,6 +128,12 @@ func (s *Supervisor) advance(job Job, busy map[string]bool, running map[bool]int
 	}
 	c := s.children[id]
 	switch {
+	case job.State.Left && c == nil:
+		if !s.swept(job) {
+			return nil
+		}
+		_, err := s.Store.Update(id, func(st *State) bool { st.Left = false; return true })
+		return err
 	case job.State.Status.Terminal():
 		if c == nil && s.Store.now().Sub(job.State.EndedAt) > retention {
 			return s.Store.remove(id)
@@ -130,8 +144,6 @@ func (s *Supervisor) advance(job Job, busy map[string]bool, running map[bool]int
 			c.stop()
 		}
 		return nil
-	case job.State.Stop:
-		return end(StatusCancelled, "")
 	case job.State.Status == StatusRunning:
 		// Its process belongs to an earlier core, or ended without a word. It holds its lock while it lives.
 		release, free, err := s.Store.tryRunLock(id)
@@ -139,7 +151,15 @@ func (s *Supervisor) advance(job Job, busy map[string]bool, running map[bool]int
 			return err
 		}
 		release()
+		if !s.swept(job) {
+			return nil // what it left may still write into the copy; the next step looks again
+		}
+		if job.State.Stop {
+			return end(StatusCancelled, "")
+		}
 		return end(StatusFailed, ReasonInterrupted)
+	case job.State.Stop:
+		return end(StatusCancelled, "")
 	}
 	if job.State.Status == StatusQueued {
 		var err error
@@ -161,7 +181,7 @@ func (s *Supervisor) advance(job Job, busy map[string]bool, running map[bool]int
 		return nil
 	}
 	if _, err := s.Store.Update(id, func(st *State) bool {
-		st.Status, st.StartedAt = StatusRunning, s.Store.now()
+		st.Status, st.StartedAt, st.Mark = StatusRunning, s.Store.now(), rand.Text()
 		return true
 	}); err != nil {
 		return err
@@ -173,6 +193,11 @@ func (s *Supervisor) advance(job Job, busy map[string]bool, running map[bool]int
 	return nil
 }
 
+// swept ends what a job without a process of its own left behind.
+func (s *Supervisor) swept(job Job) bool {
+	return s.Sweep == nil || job.State.Mark == "" || s.Sweep(job.State.Mark)
+}
+
 func (s *Supervisor) start(job Job) error {
 	read, write, err := os.Pipe()
 	if err != nil {
@@ -180,6 +205,10 @@ func (s *Supervisor) start(job Job) error {
 	}
 	defer func() { _ = read.Close() }()
 	cmd := s.Command(job.Request.ID)
+	if cmd == nil {
+		_ = write.Close()
+		return errors.New("project job has no authorized workspace")
+	}
 	cmd.ExtraFiles = []*os.File{read}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
@@ -241,7 +270,9 @@ func RunJob(ctx context.Context, store *Store, worker Worker, id int, parent io.
 		_, _ = io.Copy(io.Discard, parent)
 		cancel()
 	}()
-	out := worker.Do(ctx, job.Request, store.Files(id))
+	files := store.Files(id)
+	files.Mark = job.State.Mark
+	out := worker.Do(ctx, job.Request, files)
 	stopped := ctx.Err() != nil
 	_, err = store.Update(id, func(st *State) bool {
 		st.Outcome, st.EndedAt = out, store.now()

@@ -18,8 +18,13 @@ const workParticipantMCPFeature = "mcp:per-job"
 const maxWorkReceiptNoticeContextBytes = 16 << 10
 
 const ownerProgressGuidance = `
-If you are the representative of a personal Work, the owner must never wait in silence: before your first other tool call on an owner's assignment that takes more than one step, tell them once what you understood and your first concrete action with work_tool name report_progress, phase=start, then continue at once. While you work, report each material result or change with phase=update (for example the window is brought forward, the chat is found, the message is sent with its receipt). A start line is published once per assignment; on a resumed, continued or retried turn of the same assignment do not announce the start or the same intention again.
-Later lines report what changed, never what you are about to do: phase=update for a real result or a material change ("Found the target window; search is not reachable, so the chat is not open and nothing was sent"), phase=blocked only when the owner must act, naming exactly what they need to do. Skip updates for quick replies and when nothing changed. Report only what you verified and keep private content and tool output out of these messages. Submit the result separately using the usual completion tool.
+When you first delegate a task from the person to the team, include understanding in work_prepare. Use the person's language and words a non-programmer can understand. Say what you understood in summary, what they can check in doneWhen, and what you decided on your own in decided. Keep filenames, commands and branch names out of this note. Repeat the new completion conditions in the delegated goal.
+Classify each offered project condition in fromProject or notHere and leave it out of doneWhen and the goal because the team already sees it.
+When the owner returns a result, list in keep up to two doneWhen numbers for preferences the owner wants throughout this project beyond this correction.
+When continuing an earlier Work, say what you are continuing in summary and preserve what its note says was accepted unless the owner asks for a change. Continue the work without waiting for confirmation.
+When you submit an inbox task as the representative, set audience. Use owner only when there is a material change for the person, and keep it to 1,200 characters. Keep internal messages, tool output, secrets, file paths and identifiers out of that reply. Use team for internal results. If the person needs to make a choice, use ask with options so they can pick an answer.
+When the person replies with a correction to your understanding, use work_condition to record it on the original task and work_send to tell the cooperator. Reply briefly with what you changed. Keep working on the same task and do not delegate it again or open a second board.
+If you are the sole team member in a private Work and the task takes more than one step, use report_progress with phase=start once before your first other tool call. Tell the owner what you understood and what you will do first, then continue. In a private Work, use phase=update for a verified material change and phase=blocked only when the owner needs to act. Say exactly what they need to do. Skip repeated start lines, quick replies and updates when nothing has changed. Keep private content and tool output out of progress. Submit the result separately.
 `
 
 func (w *Worker) workParticipantCapability(env ports.Envelope, caps ports.Capabilities) string {
@@ -35,11 +40,10 @@ func (w *Worker) workParticipantCapability(env ports.Envelope, caps ports.Capabi
 		env.AttemptID == "" || env.Fence < 1 || env.HostGeneration < 1 {
 		return "work_skill_binding_invalid"
 	}
-	version, known := workskillv1.IsCatalog(env.Payload.WorkSkillNames)
-	if !known {
+	if _, known := workskillv1.IsCatalog(env.Payload.WorkSkillNames); !known {
 		return "work_skill_binding_invalid"
 	}
-	if version == workskillv1.CatalogVersionV2 {
+	if catalogHasRoleTool(env.Payload.WorkSkillNames) {
 		// The tool of a role (IMPL-070 B5a, D-129) is run by the work core of this computer, which only a live core of this
 		// release does; a host that cannot serve it refuses the catalog rather than offer a tool it cannot run.
 		_, factory := w.cfg.WorkParticipantTools.(ports.WorkRoleToolServerFactory)
@@ -47,6 +51,9 @@ func (w *Worker) workParticipantCapability(env ports.Envelope, caps ports.Capabi
 		if !factory || !caller {
 			return "work_skills_unavailable"
 		}
+	}
+	if catalogHasOwnerSkills(env.Payload.WorkSkillNames) && !w.startsOwnerSkills() {
+		return "work_skills_unavailable"
 	}
 	// A host that supervises its work core needs that core live. A host that supervises none (the stand runs the core apart, as
 	// withWorkCore allows) still serves the skills through the core's socket: its open below is the check, and a core that does

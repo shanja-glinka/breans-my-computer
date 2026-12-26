@@ -90,6 +90,9 @@ func (s State) clone() State {
 		next.Resource = &r
 	}
 	next.Decisions = slices.Clone(s.Decisions)
+	for i := range next.Decisions {
+		next.Decisions[i].Roots = slices.Clone(next.Decisions[i].Roots)
+	}
 	next.BatchMarks = slices.Clone(s.BatchMarks)
 	next.Exchanges = slices.Clone(s.Exchanges)
 	return next
@@ -125,8 +128,21 @@ func cloneRoleGrants(grants []RoleGrant) []RoleGrant {
 
 // cloneItem copies the dependency list of it.
 func cloneItem(it Item) Item {
+	if it.Return != nil {
+		returned := *it.Return
+		if returned.OwnerQuote != nil {
+			quote := *returned.OwnerQuote
+			returned.OwnerQuote = &quote
+		}
+		it.Return = &returned
+	}
 	it.DependsOn = slices.Clone(it.DependsOn)
 	it.After = slices.Clone(it.After)
+	if it.Merge != nil {
+		merge := *it.Merge
+		merge.Files = slices.Clone(merge.Files)
+		it.Merge = &merge
+	}
 	return it
 }
 
@@ -223,9 +239,9 @@ func (s State) assignmentRoot(ii int) int {
 }
 
 // isHumanRoot reports whether the item is the root assignment that a message of a person created: no parent, no item
-// under review, a source message, and a task.
+// under review, a source message, and a task. The assignment an answer of the computer opened is none ([isAnswerRoot]).
 func isHumanRoot(it Item) bool {
-	return it.State != ItemSplitInto && it.ParentID == "" && it.ReviewOf == "" && it.SourceMessageID != "" && it.kind() == ItemKindTask
+	return isAnswerRoot(it) && it.AuthorID != ComputerAuthorID
 }
 
 // latestCondition returns the sequence of the newest condition bound to the root item, or zero when it has none. The
@@ -363,6 +379,11 @@ func (s State) disposition(ai int) threadcore.Disposition {
 // It never climbs from a delegated part to its parent. Traversal does not continue
 // through a done item, so a finished part does not spread the stop.
 func (s State) stopOrder(root int) []int {
+	return s.stopCascade(root, false)
+}
+
+// stopCascade can also follow the unstarted sibling parts of an agent-controlled stop.
+func (s State) stopCascade(root int, followAfter bool) []int {
 	inSet := make([]bool, len(s.Items))
 	inSet[root] = true
 	order := []int{root}
@@ -375,8 +396,11 @@ func (s State) stopOrder(root int) []int {
 			// The parent depends on its delegated part only to wait for it; a
 			// stopped part never stops the parent (Stop releases it instead).
 			// A retried fix waits for the end of another fix of its task, not for its result (passSiblingFix).
-			upward := s.Items[i].ID == cur.ParentID || s.Items[i].followsSiblingFix(cur)
-			if !inSet[i] && ((slices.Contains(s.Items[i].DependsOn, cur.ID) && !upward) || s.Items[i].ParentID == cur.ID || s.Items[i].ReviewOf == cur.ID) {
+			it := s.Items[i]
+			upward := it.ID == cur.ParentID || it.followsSiblingFix(cur)
+			follows := followAfter && it.internalPart() && it.ParentID == cur.ParentID && it.AuthorID == cur.AuthorID &&
+				it.Generation == 0 && assignable(it) && slices.Contains(it.After, cur.ID)
+			if !inSet[i] && ((slices.Contains(it.DependsOn, cur.ID) && !upward) || it.ParentID == cur.ID || it.ReviewOf == cur.ID || follows) {
 				inSet[i] = true
 				order = append(order, i)
 			}

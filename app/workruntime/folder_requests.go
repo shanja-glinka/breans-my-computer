@@ -26,13 +26,14 @@ type FolderOutcome struct {
 
 // FolderRequests serves the folder requests that the owner's site puts to this computer through Core (IMPL-070, D-127): it
 // lists directories, creates one, sets the folder of a work that is not registered yet and opens the system folder dialog.
-// Paths in a request and in a listing pass through and are neither stored nor logged here; a refusal is a fixed word
-// (FolderError.Reason), never a path.
+// The computer remembers a project choice locally for the team request. Refusals carry a fixed word and never a path.
 //
 // A work that is registered already changes its folder only with its registration (register --assembly --workspace), which
 // checks the folder against the registration queue and the policy history of Core. The exchange does not duplicate that: for a
 // registered work a choice is refused with the reason work_registered, and the owner uses the terminal command.
 type FolderRequests struct {
+	brief  projectBriefReader
+	stack  StackReader
 	link   workstate.FolderLink
 	browse *BrowseFolder
 	create *CreateFolder
@@ -77,6 +78,23 @@ func NewFolderRequests(link workstate.FolderLink, folders FolderChooser, states 
 		set: NewSetWorkFolder(folders, states, policy), dialog: dialog, dialogBusy: make(chan struct{}, 1),
 		retryFirst: defaultAnswerRetryFirst, retryMax: defaultAnswerRetryMax,
 	}
+}
+
+// StackReader describes a local folder using only closed-list technologies and runners.
+type StackReader func(folder string) *workbridgev1.FolderStack
+
+// inspect reads a requested stack when the computer has a reader.
+func (read StackReader) inspect(dir string, requested bool) *workbridgev1.FolderStack {
+	if !requested || read == nil {
+		return nil
+	}
+	return read(dir)
+}
+
+// WithStack sets the reader for the current and chosen folders. It returns the receiver.
+func (uc *FolderRequests) WithStack(read StackReader) *FolderRequests {
+	uc.stack = read
+	return uc
 }
 
 // WithAnswerRetry sets the first and the longest wait between two deliveries of a dialog answer that Core did not take (the wait
@@ -149,6 +167,7 @@ func (uc *FolderRequests) serve(ctx context.Context, req workstate.FolderRequest
 			return refuseFolder(ans, err)
 		}
 		l := listingOf(res)
+		l.Current.Stack = uc.stack.inspect(res.Dir, req.WantStack)
 		l.Notes = uc.notesOf(ctx, res.Dir, req.WorkID, res.Current)
 		return okListing(ans, l)
 	case workbridgev1.FolderKindCreate:
@@ -161,9 +180,9 @@ func (uc *FolderRequests) serve(ctx context.Context, req workstate.FolderRequest
 		return okListing(ans, &workstate.FolderListing{Dir: realPath, Current: cur, Entries: []workstate.FolderEntry{}})
 	case workbridgev1.FolderKindChoose:
 		if req.Box {
-			return uc.chooseBox(ctx, ans, req.Path, req.Mode, boxContinue{from: req.ContinueFrom, startFromCurrent: req.StartFromCurrent})
+			return uc.chooseBox(ctx, ans, req.Path, req.Mode, boxContinue{from: req.ContinueFrom, startFromCurrent: req.StartFromCurrent}, req.WantStack)
 		}
-		return uc.choose(ctx, ans, req.Path, req.Mode)
+		return uc.choose(ctx, ans, req.Path, req.Mode, req.WantStack)
 	case workbridgev1.FolderKindTools:
 		return uc.roleTools(ctx, ans)
 	case workbridgev1.FolderKindNote:
@@ -172,6 +191,8 @@ func (uc *FolderRequests) serve(ctx context.Context, req workstate.FolderRequest
 		return uc.boxPreview(ctx, ans)
 	case workbridgev1.FolderKindResult, workbridgev1.FolderKindResultShot:
 		return uc.resultOf(ctx, ans, req)
+	case workbridgev1.FolderKindProject:
+		return uc.projectBrief(ctx, ans, req)
 	}
 	return refuseWord(ans, workbridgev1.FolderReasonInvalid)
 }
@@ -245,7 +266,7 @@ func (uc *FolderRequests) roleTools(ctx context.Context, ans workstate.FolderAns
 
 // choose sets the folder of a work that is not registered yet. An empty mode is write. A registered work is refused with the
 // reason work_registered.
-func (uc *FolderRequests) choose(ctx context.Context, ans workstate.FolderAnswer, path, mode string) workstate.FolderAnswer {
+func (uc *FolderRequests) choose(ctx context.Context, ans workstate.FolderAnswer, path, mode string, wantStack bool) workstate.FolderAnswer {
 	if mode == "" {
 		mode = workbridgev1.WorkspaceWrite
 	}
@@ -258,7 +279,7 @@ func (uc *FolderRequests) choose(ctx context.Context, ans workstate.FolderAnswer
 	}
 	cur := uc.describe(view.Path)
 	ans.Outcome = workstate.FolderOK
-	ans.Folder = &workstate.FolderChoice{Name: filepath.Base(view.Path), Mode: view.Mode, Repo: cur.Repo, Docs: cur.Docs}
+	ans.Folder = &workstate.FolderChoice{Name: filepath.Base(view.Path), Mode: view.Mode, Repo: cur.Repo, Docs: cur.Docs, Stack: uc.stack.inspect(view.Path, wantStack)}
 	return ans
 }
 
@@ -293,7 +314,7 @@ func (uc *FolderRequests) startDialog(ctx context.Context, req workstate.FolderR
 		case err != nil:
 			ans = refuseWord(ans, workbridgev1.FolderReasonDialogUnavailable)
 		default:
-			ans = uc.choose(ctx, ans, path, req.Mode)
+			ans = uc.choose(ctx, ans, path, req.Mode, req.WantStack)
 		}
 		<-uc.dialogBusy
 		uc.deliver(ctx, ans)

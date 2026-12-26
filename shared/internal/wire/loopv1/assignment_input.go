@@ -14,6 +14,26 @@ const CapabilityPath = wire.MachinePathPrefix + "loops:capability"
 // CapabilityAssignment is the executor's ability to serve the frozen Assignment tool catalogue.
 const CapabilityAssignment = "assistant_loop_f3_v1"
 
+// CapabilityComputerJob is the executor's ability to run and resume long jobs on the owner's computer.
+const CapabilityComputerJob = "assistant_computer_job_v1"
+
+// CapabilityGroupThoughts allows the optional remember tool in a group text catalogue.
+const CapabilityGroupThoughts = "group_thoughts_v1"
+
+// CapabilityFeature reports whether a question about a host may name the feature. An unnamed one fails the whole question, and the assistant then
+// behaves as if no computer had it.
+func CapabilityFeature(feature string) bool {
+	return slices.Contains([]string{"", Capability, CapabilityInitiativeReturn, CapabilityHands, CapabilityComputerJob, CapabilityBreans, CapabilityGroupThoughts}, feature)
+}
+
+// OwnComputerFeature reports a feature only the owner's own computer has: a shared host never does, whatever it announces.
+func OwnComputerFeature(feature string) bool {
+	return feature == CapabilityHands || feature == CapabilityComputerJob
+}
+
+// ComputerJobHostConcurrency bounds concurrent server-assigned turns on a personal computer that supports jobs.
+const ComputerJobHostConcurrency = 3
+
 // CommandInputAssignment delivers an input admitted to the Assignment mode.
 const CommandInputAssignment = "loop_input_f3_v1"
 
@@ -35,12 +55,13 @@ const OutcomeRejected = "rejected"
 // CapabilityRequest identifies the pair and executor resolved by Messenger.
 type CapabilityRequest struct {
 	wire.Header
+	// HostID restricts the answer to this personal computer of the owner.
 	HostID         string `json:"hostId,omitempty"`
 	ConversationID string `json:"conversationId"`
 	AgentID        string `json:"agentId"`
 	OwnerID        string `json:"ownerId"`
 	Executor       string `json:"executor"`
-	// Feature asks instead whether the text route of this pair has a host that announces the capability.
+	// Feature asks whether the named computer or the text route of this pair announces the capability.
 	Feature string `json:"feature,omitempty"`
 }
 
@@ -162,6 +183,10 @@ func (i Input) IsFocusReport() bool {
 
 func (i Input) checkAssignment(kind string, manifest Manifest) error {
 	executor := manifest.Executor
+	if kind == CommandInputAssignment && (i.Kind != KindChoice || i.Choice == nil || i.Choice.Scope != nil) &&
+		slices.ContainsFunc(manifest.Tools, func(t ManifestTool) bool { return t.Name == ToolTeamWork }) {
+		return ErrInvalid
+	}
 	// A text-only tick carries evidence but never an F3 placement, watch or decision (D-202).
 	if kind == CommandInputTools && i.Kind == KindInitiative {
 		if manifest.ToolProfile != ToolProfileText || (!wire.RuntimeExecutor(executor)) ||

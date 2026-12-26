@@ -26,6 +26,9 @@ type LoginRoutes interface {
 	Select(executor string, compatible func(providerlogins.Login) bool, now time.Time) (route LoginRoute, ok bool)
 	// Available reports whether a turn of executor could start now on a compatible login other than except (see [providerlogins.Available]).
 	Available(executor, except string, compatible func(providerlogins.Login) bool, now time.Time) bool
+	// AwaitsSignIn reports whether a compatible login of executor waits only for the person's new sign-in, which a turn finds out (see
+	// [providerlogins.AwaitsSignIn]).
+	AwaitsSignIn(executor string, compatible func(providerlogins.Login) bool, now time.Time) bool
 	// SelectAfter chooses the login a turn goes on to after the login after left it (see [providerlogins.SelectAfter]); ok is false when the
 	// circle of the turn is closed.
 	SelectAfter(executor string, circle providerlogins.Circle, compatible func(providerlogins.Login) bool, now time.Time) (route LoginRoute, ok bool)

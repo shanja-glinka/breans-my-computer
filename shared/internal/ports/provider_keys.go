@@ -53,6 +53,7 @@ type ProviderKeyPreferences struct {
 	DayTokens, MonthTokens *int64
 	ResetDay, ResetMonth   bool
 	DefaultResource        *string
+	PersonalChats          *string
 }
 
 // ProviderKeyReveals discloses the sealed key bound to one dispatched permit

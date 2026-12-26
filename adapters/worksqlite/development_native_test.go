@@ -63,7 +63,10 @@ func TestDevelopmentBoardAcrossNativeReopen(t *testing.T) {
 		}
 		return r.load(t)
 	}
-	act("lead", workbridgev1.Action{Action: "delegate", Parts: []workbridgev1.DelegatedPart{{AssigneeID: work.CooperatorID, Goal: "Build x"}}})
+	act("lead", workbridgev1.Action{
+		Action: workbridgev1.ActionDelegate, Parts: []workbridgev1.DelegatedPart{{AssigneeID: work.CooperatorID, Goal: "Build x"}},
+		Understanding: &workbridgev1.ActionUnderstanding{Summary: "I will build x.", DoneWhen: []string{"The original scenario works."}},
+	})
 	s := act(work.CooperatorID, workbridgev1.Action{Action: "delegate", Parts: []workbridgev1.DelegatedPart{{Role: "analyst", Goal: "Plan x"}}})
 	if len(s.Items) != 3 {
 		t.Fatalf("want owner, board and plan, got %d", len(s.Items))

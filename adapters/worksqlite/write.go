@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -48,6 +49,9 @@ func writeCommand(ctx context.Context, tx *sql.Tx, workID string, prev work.Stat
 
 func writeCommandState(ctx context.Context, tx *sql.Tx, workID string, prev work.State, registered bool, next work.State) error {
 	if err := writeWork(ctx, tx, prev, registered, next); err != nil {
+		return err
+	}
+	if err := syncTrial(ctx, tx, workID, registered, prev.Trial, next.Trial); err != nil {
 		return err
 	}
 	if err := syncProject(ctx, tx, workID, prev.Project, next.Project); err != nil {
@@ -284,13 +288,21 @@ func syncItems(ctx context.Context, tx *sql.Tx, workID string, prev, next []work
 
 // insertItem writes a new item, its goal and its dependencies.
 func insertItem(ctx context.Context, tx *sql.Tx, workID string, pos int, it work.Item) error {
+	pin, err := encodeMerge(it.Merge)
+	if err != nil {
+		return fmt.Errorf("encode the versions item %q combines: %w", it.ID, err)
+	}
+	returned, err := encodeReturn(it.Return)
+	if err != nil {
+		return fmt.Errorf("encode the return of item %q: %w", it.ID, err)
+	}
 	if _, err := tx.ExecContext(ctx, insertItemSQL, workID, it.ID, pos, it.AuthorID, it.LeadID, it.AssigneeID,
 		it.AddressedTo, it.ParentID, it.SourceMessageID, it.HandoverTo, string(it.State),
 		string(it.WaitReason), it.FailureReason, it.Revision, it.AcceptedSeq, it.Generation, it.Attempts,
 		it.Role, it.ReviewOf, it.FixOf, it.WaitDetail,
 		string(it.Kind), it.RequestMessageID, it.Continues, it.Condition, it.ReconsiderAtMs,
 		it.ObservesItemID, it.ObserveSinceSeq, it.ObserveUpToSeq, it.QueueRole, it.QueuedAtMs, encodeAfter(it.After), boolInt(it.Takeover), it.ReviewHeld, boolInt(it.RenewSession),
-		it.ReportOf, it.AnswerOf, it.RetriedGeneration, it.RetriedSeq, boolInt(it.CooperatorRetried)); err != nil {
+		it.ReportOf, it.AnswerOf, it.RetriedGeneration, it.RetriedSeq, boolInt(it.CooperatorRetried), it.Replaces, it.MergeOf, pin, returned); err != nil {
 		return fmt.Errorf("insert item %q: %w", it.ID, err)
 	}
 	if _, err := tx.ExecContext(ctx, insertGoalSQL, workID, it.ID, it.Goal); err != nil {
@@ -302,13 +314,21 @@ func insertItem(ctx context.Context, tx *sql.Tx, workID string, pos int, it work
 // updateItem rewrites the mutable columns of a changed item and its dependencies.
 // The goal is in item_goals and is not touched here (syncItems rewrites it when a transition rewrites it).
 func updateItem(ctx context.Context, tx *sql.Tx, workID string, pos int, it work.Item) error {
+	pin, err := encodeMerge(it.Merge)
+	if err != nil {
+		return fmt.Errorf("encode the versions item %q combines: %w", it.ID, err)
+	}
+	returned, err := encodeReturn(it.Return)
+	if err != nil {
+		return fmt.Errorf("encode the return of item %q: %w", it.ID, err)
+	}
 	if _, err := tx.ExecContext(ctx, updateItemSQL, pos, it.AuthorID, it.LeadID, it.AssigneeID,
 		it.AddressedTo, it.ParentID, it.SourceMessageID, it.HandoverTo, string(it.State),
 		string(it.WaitReason), it.FailureReason, it.Revision, it.AcceptedSeq, it.Generation, it.Attempts,
 		it.Role, it.ReviewOf, it.FixOf, it.WaitDetail,
 		string(it.Kind), it.RequestMessageID, it.Continues, it.Condition, it.ReconsiderAtMs,
 		it.ObservesItemID, it.ObserveSinceSeq, it.ObserveUpToSeq, it.QueueRole, it.QueuedAtMs, encodeAfter(it.After), boolInt(it.Takeover), it.ReviewHeld, boolInt(it.RenewSession),
-		it.ReportOf, it.AnswerOf, it.RetriedGeneration, it.RetriedSeq, boolInt(it.CooperatorRetried), workID, it.ID); err != nil {
+		it.ReportOf, it.AnswerOf, it.RetriedGeneration, it.RetriedSeq, boolInt(it.CooperatorRetried), it.Replaces, it.MergeOf, pin, returned, workID, it.ID); err != nil {
 		return fmt.Errorf("update item %q: %w", it.ID, err)
 	}
 	if _, err := tx.ExecContext(ctx, deleteDependenciesSQL, workID, it.ID); err != nil {
@@ -390,7 +410,7 @@ func insertAttempt(ctx context.Context, tx *sql.Tx, workID string, pos int, at w
 	}
 	if _, err := tx.ExecContext(ctx, insertAttemptSQL, workID, at.ID, pos, at.ItemID, at.Generation,
 		at.ExecutionRequestID, at.ParticipantID, string(at.Outcome), at.RawOutput, at.StartedAtMs, boolInt(at.StaleConditions),
-		at.FailureReason, at.RefusalCode, handoffText, at.Continuation, at.ContextTokens, at.OutputTokens); err != nil {
+		at.FailureReason, at.RefusalCode, handoffText, at.Continuation, at.ContextTokens, at.OutputTokens, boolInt(at.IdleLimit), string(at.ReconciledOutcome)); err != nil {
 		return fmt.Errorf("insert attempt %q: %w", at.ID, err)
 	}
 	return nil
@@ -400,7 +420,7 @@ func insertAttempt(ctx context.Context, tx *sql.Tx, workID string, pos int, at w
 func insertSnapshot(ctx context.Context, tx *sql.Tx, workID string, at work.Attempt) error {
 	s := at.Snapshot
 	if _, err := tx.ExecContext(ctx, insertSnapshotSQL, workID, at.ID, s.ConfigRevision, s.Role, boolInt(s.Schema), s.Context,
-		s.SchemaKind, s.InboxUpTo, s.ConditionsUpTo, s.EventsUpTo, s.SessionKey, s.ResumeAfter, s.SessionDelta, s.SessionRenewed, s.SessionRevision, boolInt(s.Development), s.PressureFrom); err != nil {
+		s.SchemaKind, s.InboxUpTo, s.ConditionsUpTo, s.EventsUpTo, s.SessionKey, s.ResumeAfter, s.SessionDelta, s.SessionRenewed, s.SessionRevision, boolInt(s.Development), s.PressureFrom, boolInt(s.ProjectRead)); err != nil {
 		return fmt.Errorf("insert snapshot of attempt %q: %w", at.ID, err)
 	}
 	return nil
@@ -413,7 +433,7 @@ func updateAttempt(ctx context.Context, tx *sql.Tx, workID string, pos int, at w
 		return fmt.Errorf("update attempt %q: %w", at.ID, err)
 	}
 	if _, err := tx.ExecContext(ctx, updateAttemptSQL, pos, at.ItemID, at.Generation, at.ExecutionRequestID,
-		at.ParticipantID, string(at.Outcome), at.RawOutput, at.StartedAtMs, boolInt(at.StaleConditions), at.FailureReason, at.RefusalCode, handoffText, at.Continuation, at.ContextTokens, at.OutputTokens, workID, at.ID); err != nil {
+		at.ParticipantID, string(at.Outcome), at.RawOutput, at.StartedAtMs, boolInt(at.StaleConditions), at.FailureReason, at.RefusalCode, handoffText, at.Continuation, at.ContextTokens, at.OutputTokens, boolInt(at.IdleLimit), string(at.ReconciledOutcome), workID, at.ID); err != nil {
 		return fmt.Errorf("update attempt %q: %w", at.ID, err)
 	}
 	return nil
@@ -430,7 +450,7 @@ func insertResult(ctx context.Context, tx *sql.Tx, workID, attemptID string, res
 		delivery = sql.NullString{String: string(raw), Valid: true}
 	}
 	if _, err := tx.ExecContext(ctx, insertResultSQL, workID, attemptID, res.ItemID, res.AttemptID,
-		res.SubmittedBy, res.Text, res.ServiceAction, delivery); err != nil {
+		res.SubmittedBy, res.Text, res.ServiceAction, delivery, boolInt(res.ToPerson)); err != nil {
 		return fmt.Errorf("insert result of attempt %q: %w", attemptID, err)
 	}
 	for pos, value := range res.Evidence {
@@ -741,19 +761,34 @@ func syncDecisions(ctx context.Context, tx *sql.Tx, workID string, prev, next []
 		return fmt.Errorf("worksqlite: a decision left work %q", workID)
 	}
 	for pos, d := range next {
+		if pos < len(prev) && reflect.DeepEqual(prev[pos], d) {
+			continue
+		}
+		roots, err := json.Marshal(d.Roots)
+		if err != nil {
+			return err
+		}
 		if pos >= len(prev) {
-			if _, err := tx.ExecContext(ctx, insertDecisionSQL, workID, pos, d.ID, d.Text, d.SourceMessageID, d.AtMs, boolInt(d.Inherited), boolInt(d.Removed), d.RemovedAtMs); err != nil {
+			if _, err := tx.ExecContext(ctx, insertDecisionSQL, workID, pos, d.ID, d.Text, d.SourceMessageID, d.AtMs, boolInt(d.Inherited), boolInt(d.Removed), d.RemovedAtMs, d.Kind, d.Key, d.Basis, d.Quote, d.SourceWorkID, d.SourceTitle, d.OwnerID, string(roots), d.RemovedBy); err != nil {
 				return fmt.Errorf("insert decision %q: %w", d.ID, err)
 			}
 			continue
 		}
 		p := prev[pos]
-		if p == d {
+		if p.Kind == work.KindDoneWhen {
+			unchanged := d
+			unchanged.AtMs, unchanged.Removed, unchanged.RemovedAtMs, unchanged.Roots, unchanged.RemovedBy = p.AtMs, p.Removed, p.RemovedAtMs, p.Roots, p.RemovedBy
+			if !reflect.DeepEqual(unchanged, p) || d.AtMs < p.AtMs || len(d.Roots) < len(p.Roots) || !slices.Equal(d.Roots[:len(p.Roots)], p.Roots) {
+				return fmt.Errorf("project condition %q changed its source", d.ID)
+			}
+			if _, err := tx.ExecContext(ctx, updateConditionSQL, d.AtMs, boolInt(d.Removed), d.RemovedAtMs, string(roots), d.RemovedBy, workID, pos); err != nil {
+				return fmt.Errorf("update project condition %q: %w", d.ID, err)
+			}
 			continue
 		}
 		whole := d
 		whole.Removed, whole.RemovedAtMs = p.Removed, p.RemovedAtMs
-		if whole != p || p.Removed || !d.Removed {
+		if !reflect.DeepEqual(whole, p) || p.Removed || !d.Removed {
 			return fmt.Errorf("worksqlite: decision %q changed; an entry is written once and only removed afterwards", d.ID)
 		}
 		if _, err := tx.ExecContext(ctx, removeDecisionSQL, d.RemovedAtMs, workID, pos); err != nil {

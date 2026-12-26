@@ -2,6 +2,8 @@ package workprojection
 
 import (
 	"strconv"
+
+	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
 
 // The service results of the representative. Some actions of a participant (accepting a part or a request, answering a
@@ -21,6 +23,10 @@ type ServiceAction string
 
 // The service actions of the representative, one for each of the lines below.
 const (
+	// ServiceStoppedPart is the action that stopped a part.
+	ServiceStoppedPart ServiceAction = "stopped_part"
+	// ServiceReturnedPart is the action that returned a result for correction.
+	ServiceReturnedPart ServiceAction = "returned_part"
 	// ServiceAcceptedPart is the action that accepted a part.
 	ServiceAcceptedPart ServiceAction = "accepted_part"
 	// ServiceAnsweredQuestion is the action that answered a question.
@@ -67,6 +73,9 @@ const (
 	ServiceTelegramFailed ServiceAction = "telegram_failed"
 	// ServiceTelegramAsk is the question of the representative whether a Telegram write whose receipt is unknown went out; the value is peer.
 	ServiceTelegramAsk ServiceAction = "telegram_ask"
+	// ServiceInterruptedAction is the question of the representative about an external action it began before its turn was cut off (D-246); the
+	// value is action: github_push, github_repo or command. A client that does not know the word shows the text of the question.
+	ServiceInterruptedAction ServiceAction = work.ServiceInterruptedAction
 	// ServiceTelegramClosed is the line that a Telegram write whose receipt stayed unknown was settled as closed with its assignment, so nobody
 	// is asked.
 	ServiceTelegramClosed ServiceAction = "telegram_closed"
@@ -116,6 +125,16 @@ func DismissedQuestion() ServiceLine {
 // RoutedMessage is the line of an attempt that made a message of the owner an answer to a question or a task.
 func RoutedMessage() ServiceLine {
 	return ServiceLine{ServiceRoutedMessage, "Routed the owner's message."}
+}
+
+// StoppedPart is the line of an attempt that stopped the part itemID.
+func StoppedPart(itemID string) ServiceLine {
+	return ServiceLine{ServiceStoppedPart, "Stopped part " + itemID + "."}
+}
+
+// ReturnedPart is the line of an attempt that returned the part itemID for correction.
+func ReturnedPart(itemID string) ServiceLine {
+	return ServiceLine{ServiceReturnedPart, "Returned part " + itemID + " for correction."}
 }
 
 // AcceptedPart is the line of an attempt that accepted the part itemID.

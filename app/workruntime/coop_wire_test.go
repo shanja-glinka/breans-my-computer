@@ -151,9 +151,8 @@ func TestSettleFollowsTheCommandOnce(t *testing.T) {
 	}
 }
 
-// TestAcceptPartFromTheWire (K119, D-118): dev delegates a part, rev submits it, Settle opens the inbox item of dev with the
-// notice, and dev closes the part with accept_part from that item, with no command of the owner.
-func TestAcceptPartFromTheWire(t *testing.T) {
+// TestAcceptBlockedPartFromTheInbox checks that a blocked result still opens the author's inbox and can be accepted there.
+func TestAcceptBlockedPartFromTheInbox(t *testing.T) {
 	r := newRig()
 	r.registerCoopWork(t, true)
 	exec := r.startDev(t)
@@ -168,7 +167,7 @@ func TestAcceptPartFromTheWire(t *testing.T) {
 	}
 	part := parts[0].ID
 	r.run(t)
-	if _, err := r.report(t, r.execOf(t, part), action(t, workbridgev1.Action{Action: workbridgev1.ActionSubmit, Text: "the diff is fine"})); err != nil {
+	if _, err := r.report(t, r.execOf(t, part), action(t, workbridgev1.Action{Action: workbridgev1.ActionSubmit, Text: "The rest of the diff is unavailable", Evidence: []string{"blocked"}})); err != nil {
 		t.Fatal(err)
 	}
 	st := r.st.states[testWorkID]
@@ -503,7 +502,7 @@ func TestALateReportDoesNotApplyItsAction(t *testing.T) {
 	if _, err := r.report(t, exec, assign("carol")); err != nil {
 		t.Fatal(err)
 	}
-	p, err := prepareReportAt("late-1", workstate.ExecutionReport{ExecutionRequestID: exec, Status: workstate.ExecutionSucceeded, Result: assign("alice")}, 0)
+	p, err := prepareReportAt("late-1", workstate.ExecutionReport{ExecutionRequestID: exec, Status: workstate.ExecutionSucceeded, Result: assign("alice")}, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

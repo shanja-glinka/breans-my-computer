@@ -16,7 +16,7 @@ func MaySignalComputerHelp(personal bool, owner, requester string, computer bool
 // ValidComputerHelpCall validates the closed, bounded model arguments without accepting identity fields.
 func ValidComputerHelpCall(need, diagnosis, instruction string) bool {
 	switch need {
-	case "desktop_tool", "desktop_permission", "gui_session", "cli_missing", "provider_login", "other":
+	case "desktop_tool", "desktop_permission", "gui_session", "cli_missing", "provider_login", "other", "task", "role", "skill":
 	default:
 		return false
 	}

@@ -245,7 +245,7 @@ func ReadTable(data []byte, delimiter rune) (*Table, error) {
 			if len(t.cells) >= MaxCells {
 				return nil, fmt.Errorf("%w: more than %d cells", ErrTooLarge, MaxCells)
 			}
-			t.cells = append(t.cells, Cell{Ref: CellRef(t.Rows, c+1), Row: t.Rows, Col: c + 1, Value: v})
+			t.cells = append(t.cells, Cell{Ref: CellRef(t.Rows, c+1), Row: t.Rows, Col: c + 1, Value: v, delimiter: delimiter})
 		}
 	}
 	if t.Rows > 0 && t.Cols > 0 {

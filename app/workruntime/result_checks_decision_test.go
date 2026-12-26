@@ -2,11 +2,15 @@ package workruntime
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/workrole"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workskillv1"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/ports/workstate"
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
 
@@ -23,6 +27,36 @@ type noDecisionExec struct{ runs int }
 func (e *noDecisionExec) Run(context.Context, string, workrole.Tool, map[string]string, time.Duration) (ToolRun, error) {
 	e.runs++
 	return ToolRun{ExitCode: 0}, nil
+}
+
+func TestForeignResultCheckRecordsWhyItDidNotRun(t *testing.T) {
+	ctx := t.Context()
+	tools := newMemTools()
+	tools.owners["w1"] = "o1"
+	check := workrole.Tool{Name: "test_result", Purpose: "Test the result.", WhenToUse: "At hand-in.", Command: "/bin/true", ChecksResult: true}
+	if err := tools.ReplaceRoleTools(ctx, "w1", map[string][]workrole.Tool{"dev": {check}}, workstate.RoleToolKey{RoleKey: "dev", Name: check.Name}); err != nil {
+		t.Fatal(err)
+	}
+	exec := &noDecisionExec{}
+	state := work.State{Work: work.Work{ID: "w1", OwnerID: "o1"}}
+	binding := workskillv1.Binding{Ref: workskillv1.AttemptRef{ExecutionRequestID: "ex-1"}}
+	for _, decision := range []string{workbridgev1.RoleCommandPending, workbridgev1.RoleCommandRefused, "offline"} {
+		consent := commandConsentFunc(func(workbridgev1.RoleCommandBody) (workbridgev1.RoleCommandResponse, error) {
+			if decision == "offline" {
+				return workbridgev1.RoleCommandResponse{}, errors.New("offline")
+			}
+			return workbridgev1.RoleCommandResponse{Foreign: true, Decision: decision}, nil
+		})
+		checks := NewResultChecks(tools, nil, exec, noDecisionClock{}, "/work").WithRoleCommandConsent(consent)
+		verdict, err := checks.run(ctx, state, binding, "dev")
+		if err != nil || verdict == nil || verdict.Refuse || exec.runs != 0 || len(verdict.Evidence) != 1 ||
+			!strings.HasPrefix(verdict.Evidence[0], "Check not run by the computer: test_result") {
+			t.Fatalf("decision %q: verdict %+v, error %v, runs %d", decision, verdict, err, exec.runs)
+		}
+	}
+	if len(tools.calls) != 3 || tools.calls[0].Outcome != checkOutcomeRefused || tools.calls[1].Outcome != checkOutcomeRefused || tools.calls[2].Outcome != checkOutcomeNotStarted {
+		t.Fatalf("unexpected result check journal: %+v", tools.calls)
+	}
 }
 
 // TestAResultCheckWithNoDecisionRunsOnTheComputer (D-137): a check of the result that the owner has not decided on runs on the

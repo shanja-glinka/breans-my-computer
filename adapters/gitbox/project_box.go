@@ -193,7 +193,10 @@ func (g *Git) ComposeProjectBox(ctx context.Context, parent, key string, admit f
 	if already, err := g.IsAncestor(ctx, parent, child, head); err != nil || already {
 		return err
 	}
-	commit, err := g.projectMergeCommit(ctx, parent, head, child)
+	if err := g.projectMergeFinished(ctx, reg, child); err != nil {
+		return err
+	}
+	commit, err := g.projectMergeCommit(ctx, reg, head, child)
 	if err != nil {
 		return err
 	}
@@ -216,15 +219,32 @@ func (g *Git) ComposeProjectBox(ctx context.Context, parent, key string, admit f
 	return err
 }
 
-func (g *Git) projectMergeCommit(ctx context.Context, dir, head, child string) (string, error) {
+// projectMergeCommit makes the commit that joins the child to the Work box. A conflict is told as MergeIntoBox would leave it in the child; a git that
+// failed is an error of its own.
+func (g *Git) projectMergeCommit(ctx context.Context, reg projectRegistration, head, child string) (string, error) {
+	dir := reg.parent
 	if fastForward, err := g.IsAncestor(ctx, dir, head, child); err != nil || fastForward {
 		return child, err
 	}
-	tree, err := g.runProject(ctx, dir, "merge-tree", "--write-tree", head, child)
-	if err != nil || !hexName(line(tree)) {
-		return "", workstate.ErrProjectBoxConflict
+	r, err := g.openResult(ctx, workstate.ResultPlace{Folder: dir})
+	if err != nil {
+		return "", err
 	}
-	return g.projectCommit(ctx, dir, line(tree), "Integrate project task", head, child)
+	tree, conflict, err := r.merge(ctx, head, child)
+	if err != nil {
+		return "", err
+	}
+	if len(conflict) == 0 {
+		return g.projectCommit(ctx, dir, tree, "Integrate project task", head, child)
+	}
+	told := &workstate.ProjectBoxConflict{PartHead: child, OtherHead: head}
+	r.p.Folder = reg.path
+	plan, err := r.combine(ctx, reg.path, child, head)
+	if err != nil && !errors.Is(err, errSecretConflict) {
+		return "", err
+	}
+	told.Files = plan.files
+	return "", told
 }
 
 func (g *Git) projectCommit(ctx context.Context, dir, tree, message string, parents ...string) (string, error) {
@@ -238,9 +258,13 @@ func (g *Git) projectCommit(ctx context.Context, dir, tree, message string, pare
 	for _, parent := range parents {
 		args = append(args, "-p", parent)
 	}
-	out, err := g.runProject(ctx, dir, append(args, "-m", message)...)
-	if err != nil || !hexName(line(out)) {
-		return "", workstate.ErrProjectBoxConflict
+	// The message goes through the input: it may name many files.
+	out, err := g.runInput(ctx, dir, nil, strings.NewReader(message+"\n"), projectGitArgs(append(args, "-F", "-"))...)
+	if err != nil {
+		return "", err
+	}
+	if !hexName(line(out)) {
+		return "", ErrGit
 	}
 	return line(out), nil
 }
@@ -261,16 +285,16 @@ func (g *Git) cleanProjectTree(ctx context.Context, dir string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	for _, name := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer"} {
-		if _, err := os.Lstat(filepath.Join(id.GitDir, name)); !errors.Is(err, os.ErrNotExist) {
-			return false, nil
-		}
-	}
-	return true, nil
+	open, err := operationOpen(id.GitDir)
+	return err == nil && !open, err
 }
 
 func (g *Git) projectConfig(ctx context.Context, dir string) error {
-	out, err := g.runProject(ctx, dir, "config", "--null", "--name-only", "--list")
+	return g.projectConfigWithEnv(ctx, dir, nil)
+}
+
+func (g *Git) projectConfigWithEnv(ctx context.Context, dir string, env []string) error {
+	out, err := g.runProjectWithEnv(ctx, dir, env, "config", "--null", "--name-only", "--list")
 	if err != nil {
 		return errProjectBoxUnsafe
 	}

@@ -6,11 +6,10 @@ import (
 
 	orch "github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
-	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workskillv1"
 )
 
 // workToolImages reports whether a Work attempt can return an image to the model, from what the attempt can actually return: a role tool of
-// the attempt that declares the PNG result (the work core said so when the binding was opened), offered through the tools of version 2 while
+// the attempt that declares the PNG result (the work core said so when the binding was opened), offered through work_tool while
 // the live core returns typed role-tool images; or a file of the Work read as an image, which the participant server serves only while the
 // files of the Work are kept on this computer. Any other attempt, one of a role with text tools only included, is a text turn: it keeps the
 // output limit and the session of a text turn.
@@ -18,8 +17,7 @@ func (w *Worker) workToolImages(a *attempt, env ports.Envelope) bool {
 	if a.workFiles {
 		return true
 	}
-	version, _ := workskillv1.IsCatalog(env.Payload.WorkSkillNames)
-	return version == workskillv1.CatalogVersionV2 && a.workRoleImages && w.workCoreState().ImageOutput
+	return catalogHasRoleTool(env.Payload.WorkSkillNames) && a.workRoleImages && w.workCoreState().ImageOutput
 }
 
 // imageNotAdmitted is what a Work tool answer says instead of an image the turn does not admit.

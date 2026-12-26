@@ -402,3 +402,41 @@ func TestRemoveThreadTouchesNoOtherThread(t *testing.T) {
 		t.Fatalf("left %v", entries)
 	}
 }
+
+func TestKeptClaudeHandsSweepLeavesTheAdjacentHumanJournal(t *testing.T) {
+	dir := t.TempDir()
+	id := "11111111-2222-4333-8444-555555555555"
+	own := filepath.Join(dir, id+".jsonl")
+	human := filepath.Join(dir, id+"-human.jsonl")
+	then := time.Now().Add(-10 * 24 * time.Hour)
+	for _, path := range []string{own, human} {
+		if err := os.WriteFile(path, []byte("journal"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, then, then); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l, s, _, _ := handsFixture(t)
+	l.cfg.ThreadRoots = func(ThreadRef) []string {
+		t.Fatal("the home project directory must not be enumerated")
+		return nil
+	}
+	l.cfg.ThreadFiles = func(_ ThreadRef, got string) []string {
+		if got != id {
+			t.Fatalf("unexpected thread %q", got)
+		}
+		return []string{own, filepath.Join(dir, id)}
+	}
+	s.principal, s.st.ThreadID, s.st.LastTurn = "owner", id, then
+	s.st.ActiveTurn, s.st.Inputs = "", nil
+	l.sweepThreads(t.Context())
+	l.dropUnwanted(s)
+	l.removeDropped(t.Context(), s)
+	if _, err := os.Stat(own); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("swept assistant journal: %v", err)
+	}
+	if data, err := os.ReadFile(human); err != nil || string(data) != "journal" {
+		t.Fatalf("adjacent human journal = %q, %v", data, err)
+	}
+}

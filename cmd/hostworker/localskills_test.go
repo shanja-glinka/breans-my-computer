@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/hostworker"
 )
 
 // A home directory that cannot be listed makes discovery incomplete, so the sync removes no skill it could not see; a readable one
@@ -20,7 +22,8 @@ func TestLocalSkillRootsReportsAnUnreadableHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	roots, complete := localSkillRoots(home, nil)()
-	if !complete || !slices.Contains(roots, filepath.Join(home, ".claude-work", "skills")) {
+	if !complete || !slices.Contains(roots, hostworker.LocalSkillRoot{Path: filepath.Join(home, ".claude-work", "skills"), Origin: "claude"}) ||
+		!slices.Contains(roots, hostworker.LocalSkillRoot{Path: filepath.Join(home, ".agents", "skills"), Origin: "shared"}) {
 		t.Fatalf("readable home: %v %v", roots, complete)
 	}
 	if err := os.Chmod(home, 0o000); err != nil {

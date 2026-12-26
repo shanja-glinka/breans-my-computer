@@ -113,6 +113,9 @@ func ValidateMemory(memory Memory, revision Revision) error {
 	}
 	add(input.Request)
 	add(input.Trigger)
+	if input.Through != nil {
+		add(*input.Through)
+	}
 	for _, m := range input.History {
 		add(m)
 	}

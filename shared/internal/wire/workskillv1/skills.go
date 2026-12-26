@@ -121,6 +121,12 @@ type OpenResult struct {
 	RoleImageOutput bool `json:"role_image_output,omitempty"`
 	// ProjectWorkspace requires this host binding to resolve its attempt-specific folder before launching the CLI.
 	ProjectWorkspace bool `json:"project_workspace,omitempty"`
+	Trial            bool `json:"trial,omitempty"`
+	// Lead is set for the representative of the Work: it alone is offered return_part beside the cooperator of an engineering Work (D-246).
+	Lead bool `json:"lead,omitempty"`
+	// Engineer is set while the Work has the engineering contract (D-244): the cooperator is offered stop_part, return_part, accept and decision
+	// only then, so a Work with an earlier instruction keeps the tools that instruction was written for.
+	Engineer bool `json:"engineer,omitempty"`
 }
 
 // FeatureProjectWorkspaceV1 reports that the Work core negotiates project workspace support when a host opens a native attempt.
@@ -131,6 +137,10 @@ const FeatureProjectWorkspaceV1 = "work_project_workspace_v1"
 type AttemptRef struct {
 	WorkID             string `json:"work_id"`
 	ExecutionRequestID string `json:"execution_request_id"`
+	// Personal reports that Core confirmed the owner was the only person in the Work.
+	Personal bool `json:"personal,omitempty"`
+	// Lead reports that Core admitted the turn for the participant that leads the Work.
+	Lead bool `json:"lead,omitempty"`
 }
 
 // Binding is host-held authority for one active participant attempt. Host

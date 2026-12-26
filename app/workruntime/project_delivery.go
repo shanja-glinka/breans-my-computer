@@ -86,7 +86,7 @@ func (c *ResultChecks) RecheckProjectDelivery(ctx context.Context, ref workskill
 		return nil
 	}
 	st, meta, err := c.workspace.readProjectSession(ctx, ref)
-	if err != nil || st.Project == nil || st.Project.Delivery == "" {
+	if err != nil || st.Trial.Active() || st.Project == nil || st.Project.Delivery == "" {
 		return nil
 	}
 	var prior *work.ProjectDeliveryProof
@@ -199,7 +199,7 @@ func verifyDeliveryObservation(raw []byte, monitor deliveryMonitor, digest, comm
 // pinned local monitor. It does not open a Git workspace for duplicate or
 // inconclusive receipts.
 func (c *ResultChecks) observeProjectDelivery(ctx context.Context, st work.State, nowMs int64, reporting bool) *work.ProjectDeliveryCheck {
-	if c == nil || c.delivery == nil || c.workspace == nil || c.clock == nil {
+	if st.Trial.Active() || c == nil || c.delivery == nil || c.workspace == nil || c.clock == nil {
 		return nil
 	}
 	basis, ok := st.ProjectDeliveryBasis()

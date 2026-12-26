@@ -58,6 +58,11 @@ func (s State) developmentBuildScope(itemID string) string {
 func (s State) developmentOutcome(board Item, flow developmentFlow) string {
 	const partial = "Report the partial result, unverified conditions and the concrete blocker. Do not delegate again or claim success."
 	stage := s.developmentStage(board, flow)
+	if stage.outcome == "returned" && board.State != ItemDone {
+		ids, _ := json.Marshal(stage.sources)
+		reason, _ := frame(board.ID, "return-reason", board.Return.By, "participant", board.Return.Reason, MaxTextBytes)
+		return fmt.Sprintf("The representative returned the board. Delegate one correction to role %s with the exact reason in its goal and one independent acceptance to role %s. Required afterItems on both parts: %s. The acceptance must also follow the correction.\n%s", frameToken(flow.build), frameToken(flow.verify), ids, reason)
+	}
 	if len(stage.tasks) != 0 && board.State != ItemDone {
 		var b strings.Builder
 		ids, _ := json.Marshal(stage.sources)

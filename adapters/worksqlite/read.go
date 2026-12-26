@@ -60,6 +60,7 @@ func loadState(ctx context.Context, q querier, workID string) (work.State, bool,
 		res  int64
 		dec  int64
 		hof  int64
+		eng  int64
 		tse  int64
 		wxe  int64
 		// sessionParticipants is the column of the settings of the session of single participants (IMPL-072, D-148).
@@ -71,7 +72,7 @@ func loadState(ctx context.Context, q querier, workID string) (work.State, bool,
 		&w.ConfigRevision, &w.Limits.MaxParallelPerParticipant, &w.Limits.MaxAttempts, &w.Limits.MaxReviewRounds, &next,
 		&w.Limits.InboxTurnsPerHour, &w.Limits.ReconsiderMinMs, &w.Limits.ReconsiderMaxMs, &w.Limits.ContinuesPerItem,
 		&w.Limits.ProviderDeferralMs, &w.Limits.CooperatorTurnsPerHour, &w.Limits.NoProgressTurns, &w.Limits.AmbientTurnsPerHour,
-		&w.Limits.AnswerWindowMs, &w.Limits.ClaimWaitMs, &coop, &out, &res, &dec, &hof, &tse, &wxe, &w.SessionPolicy,
+		&w.Limits.AnswerWindowMs, &w.Limits.ClaimWaitMs, &coop, &out, &res, &dec, &hof, &eng, &tse, &wxe, &w.SessionPolicy,
 		&w.Limits.SessionBudgetTokens, &w.Limits.SessionPressurePercent, &sessionParticipants, &w.SessionRevision, &stopped, &w.LocalOnly, &w.LocalCooperatorID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return work.State{}, false, nil
@@ -82,7 +83,7 @@ func loadState(ctx context.Context, q querier, workID string) (work.State, bool,
 	if w.Limits.SessionParticipants, err = readSessionParticipants(sessionParticipants); err != nil {
 		return work.State{}, false, fmt.Errorf("read work %q: %w", workID, err)
 	}
-	w.Coop, w.FilesOut, w.Resources, w.Decisions, w.Handoff, w.TaskSession, w.Exchange = coop != 0, out != 0, res != 0, dec != 0, hof != 0, tse != 0, wxe != 0
+	w.Coop, w.FilesOut, w.Resources, w.Decisions, w.Handoff, w.Engineer, w.TaskSession, w.Exchange = coop != 0, out != 0, res != 0, dec != 0, hof != 0, eng != 0, tse != 0, wxe != 0
 	if w.Participants, err = queryAll(ctx, q, selectParticipantsSQL, scanParticipant, workID); err != nil {
 		return work.State{}, false, err
 	}
@@ -156,6 +157,10 @@ func loadState(ctx context.Context, q querier, workID string) (work.State, bool,
 	if err != nil {
 		return work.State{}, false, err
 	}
+	trial, err := readTrial(ctx, q, workID)
+	if err != nil {
+		return work.State{}, false, err
+	}
 	resource, err := readResource(ctx, q, workID)
 	if err != nil {
 		return work.State{}, false, err
@@ -177,6 +182,7 @@ func loadState(ctx context.Context, q querier, workID string) (work.State, bool,
 		return work.State{}, false, err
 	}
 	state := work.State{
+		Trial:        trial,
 		Project:      project,
 		Decisions:    decisions,
 		Exchanges:    exchanges,
@@ -453,7 +459,7 @@ func scanSnapshot(rows *sql.Rows) (snapshotRow, error) {
 		schema int64
 	)
 	err := rows.Scan(&r.attemptID, &r.snapshot.ConfigRevision, &r.snapshot.Role, &schema, &r.snapshot.Context,
-		&r.snapshot.SchemaKind, &r.snapshot.InboxUpTo, &r.snapshot.ConditionsUpTo, &r.snapshot.EventsUpTo, &r.snapshot.SessionKey, &r.snapshot.ResumeAfter, &r.snapshot.SessionDelta, &r.snapshot.SessionRenewed, &r.snapshot.SessionRevision, &r.snapshot.Development, &r.snapshot.PressureFrom)
+		&r.snapshot.SchemaKind, &r.snapshot.InboxUpTo, &r.snapshot.ConditionsUpTo, &r.snapshot.EventsUpTo, &r.snapshot.SessionKey, &r.snapshot.ResumeAfter, &r.snapshot.SessionDelta, &r.snapshot.SessionRenewed, &r.snapshot.SessionRevision, &r.snapshot.Development, &r.snapshot.PressureFrom, &r.snapshot.ProjectRead)
 	r.snapshot.Schema = schema != 0
 	return r, err
 }
@@ -465,7 +471,8 @@ func scanItem(workID string) func(*sql.Rows) (work.Item, error) {
 		var (
 			it                work.Item
 			state, waitReason string
-			kind, after       string
+			kind, after, pin  string
+			returned          string
 		)
 		var takeover, renew, coopRetried int64
 		err := rows.Scan(&it.ID, &it.AuthorID, &it.LeadID, &it.AssigneeID, &it.AddressedTo, &it.ParentID,
@@ -473,7 +480,7 @@ func scanItem(workID string) func(*sql.Rows) (work.Item, error) {
 			&it.Revision, &it.AcceptedSeq, &it.Generation, &it.Attempts, &it.Role, &it.ReviewOf, &it.FixOf, &it.WaitDetail,
 			&kind, &it.RequestMessageID, &it.Continues, &it.Condition, &it.ReconsiderAtMs,
 			&it.ObservesItemID, &it.ObserveSinceSeq, &it.ObserveUpToSeq, &it.QueueRole, &it.QueuedAtMs, &after, &takeover, &it.ReviewHeld, &renew,
-			&it.ReportOf, &it.AnswerOf, &it.RetriedGeneration, &it.RetriedSeq, &coopRetried, &it.Goal)
+			&it.ReportOf, &it.AnswerOf, &it.RetriedGeneration, &it.RetriedSeq, &coopRetried, &it.Replaces, &it.MergeOf, &pin, &returned, &it.Goal)
 		it.Kind = work.ItemKind(kind)
 		it.Takeover = takeover != 0
 		it.RenewSession = renew != 0
@@ -488,8 +495,57 @@ func scanItem(workID string) func(*sql.Rows) (work.Item, error) {
 		if err != nil {
 			return it, fmt.Errorf("item %q of work %q: %w", it.ID, workID, err)
 		}
+		if it.Merge, err = decodeMerge(pin); err != nil {
+			return it, fmt.Errorf("item %q of work %q: %w", it.ID, workID, err)
+		}
+		if it.Return, err = decodeReturn(returned); err != nil {
+			return it, fmt.Errorf("item %q of work %q: %w", it.ID, workID, err)
+		}
 		return it, nil
 	}
+}
+
+// encodeMerge returns the column text of the versions a task combines: a JSON object, and the empty text for any other task.
+func encodeMerge(pin *work.ProjectMerge) (string, error) {
+	if pin == nil {
+		return "", nil
+	}
+	raw, err := json.Marshal(pin)
+	return string(raw), err
+}
+
+// decodeMerge reads the column text written by encodeMerge; a text that is no such object is a corrupt row and is refused.
+func decodeMerge(text string) (*work.ProjectMerge, error) {
+	if text == "" {
+		return nil, nil //nolint:nilnil // a task that combines nothing has no pin
+	}
+	pin := new(work.ProjectMerge)
+	if err := json.Unmarshal([]byte(text), pin); err != nil {
+		return nil, fmt.Errorf("worksqlite: the versions a task combines are not readable: %w", err)
+	}
+	return pin, nil
+}
+
+// encodeReturn returns the column text of the latest return of a part: a JSON object, and the empty text for a part nobody returned.
+func encodeReturn(returned *work.PartReturn) (string, error) {
+	if returned == nil {
+		return "", nil
+	}
+	raw, err := json.Marshal(returned)
+	return string(raw), err
+}
+
+// decodeReturn reads the column text written by encodeReturn; a text that is no such object is a corrupt row and is refused, because the limit
+// of the returns is counted from it.
+func decodeReturn(text string) (*work.PartReturn, error) {
+	if text == "" {
+		return nil, nil //nolint:nilnil // nobody returned the part
+	}
+	returned := new(work.PartReturn)
+	if err := json.Unmarshal([]byte(text), returned); err != nil {
+		return nil, fmt.Errorf("worksqlite: the return of a part is not readable: %w", err)
+	}
+	return returned, nil
 }
 
 // encodeAfter returns the column text of the pipeline of an item: a JSON array of its ids, and the empty text for none, which
@@ -588,16 +644,19 @@ func scanDependency(rows *sql.Rows) (dependency, error) {
 // scanAttempt reads one attempt row.
 func scanAttempt(rows *sql.Rows) (work.Attempt, error) {
 	var (
-		at      work.Attempt
-		outcome string
-		stale   int64
-		handoff string
+		at         work.Attempt
+		outcome    string
+		stale      int64
+		handoff    string
+		idle       int64
+		reconciled string
 	)
-	if err := rows.Scan(&at.ID, &at.ItemID, &at.Generation, &at.ExecutionRequestID, &at.ParticipantID, &outcome, &at.RawOutput, &at.StartedAtMs, &stale, &at.FailureReason, &at.RefusalCode, &handoff, &at.Continuation, &at.ContextTokens, &at.OutputTokens); err != nil {
+	if err := rows.Scan(&at.ID, &at.ItemID, &at.Generation, &at.ExecutionRequestID, &at.ParticipantID, &outcome, &at.RawOutput, &at.StartedAtMs, &stale, &at.FailureReason, &at.RefusalCode, &handoff, &at.Continuation, &at.ContextTokens, &at.OutputTokens, &idle, &reconciled); err != nil {
 		return at, err
 	}
 	at.Outcome = work.AttemptOutcome(outcome)
 	at.StaleConditions = stale != 0
+	at.IdleLimit, at.ReconciledOutcome = idle != 0, work.AttemptOutcome(reconciled)
 	h, err := decodeHandoff(handoff)
 	if err != nil {
 		return at, fmt.Errorf("attempt %q: %w", at.ID, err)
@@ -610,9 +669,11 @@ func scanAttempt(rows *sql.Rows) (work.Attempt, error) {
 func scanResult(rows *sql.Rows) (resultRow, error) {
 	var r resultRow
 	var delivery sql.NullString
-	if err := rows.Scan(&r.attemptID, &r.result.ItemID, &r.result.AttemptID, &r.result.SubmittedBy, &r.result.Text, &r.result.ServiceAction, &delivery); err != nil {
+	var toPerson int64
+	if err := rows.Scan(&r.attemptID, &r.result.ItemID, &r.result.AttemptID, &r.result.SubmittedBy, &r.result.Text, &r.result.ServiceAction, &delivery, &toPerson); err != nil {
 		return r, err
 	}
+	r.result.ToPerson = toPerson == 1
 	if delivery.Valid {
 		if err := json.Unmarshal([]byte(delivery.String), &r.result.Delivery); err != nil {
 			return r, fmt.Errorf("decode project delivery of attempt %q: %w", r.attemptID, err)
@@ -755,12 +816,23 @@ func readStatus(ctx context.Context, q querier, workID string) (*work.WorkStatus
 func scanDecision(rows *sql.Rows) (work.Decision, error) {
 	var (
 		d                  work.Decision
+		roots              string
 		inherited, removed int64
 	)
-	if err := rows.Scan(&d.ID, &d.Text, &d.SourceMessageID, &d.AtMs, &inherited, &removed, &d.RemovedAtMs); err != nil {
+	if err := rows.Scan(&d.ID, &d.Text, &d.SourceMessageID, &d.AtMs, &inherited, &removed, &d.RemovedAtMs, &d.Kind, &d.Key, &d.Basis, &d.Quote, &d.SourceWorkID, &d.SourceTitle, &d.OwnerID, &roots, &d.RemovedBy); err != nil {
 		return work.Decision{}, fmt.Errorf("scan decision: %w", err)
 	}
 	d.Inherited, d.Removed = inherited != 0, removed != 0
+	if roots != "[]" {
+		if err := json.Unmarshal([]byte(roots), &d.Roots); err != nil {
+			return work.Decision{}, fmt.Errorf("read condition roots: %w", err)
+		}
+	}
+	if d.Kind != "" && (d.Kind != work.KindDoneWhen || d.Key != work.ProjectConditionKey(d.Basis, d.Text) || d.OwnerID == "" || d.SourceWorkID == "" ||
+		(d.Basis != work.BasisOwner && d.Basis != work.BasisCheck) || !work.ValidDecisionText(d.Text) || len(d.Quote) > 300 || len(d.SourceTitle) > 120 ||
+		d.Removed != (d.RemovedBy != "") || d.Removed && d.RemovedBy != work.RemovedByOwner && d.RemovedBy != work.RemovedByLimit) {
+		return work.Decision{}, errors.New("invalid stored project condition")
+	}
 	return d, nil
 }
 

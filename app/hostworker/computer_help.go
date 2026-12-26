@@ -13,10 +13,13 @@ import (
 )
 
 // helpOnce keeps one signal per need per attempt/input even when the model retries or calls concurrently.
-func helpOnce(link ports.ComputerHelpLink, proof personalv1.HelpHostRequest) func(context.Context, personalv1.HelpCall) (personalv1.HelpRaiseResponse, error) {
+func helpOnce(link ports.ComputerHelpLink, proof personalv1.HelpHostRequest, lead bool) func(context.Context, personalv1.HelpCall) (personalv1.HelpRaiseResponse, error) {
 	var mu sync.Mutex
 	seen := map[string]personalv1.HelpRaiseResponse{}
 	return func(ctx context.Context, call personalv1.HelpCall) (personalv1.HelpRaiseResponse, error) {
+		if !lead && (call.Need == personalv1.NeedRole || call.Need == personalv1.NeedSkill || call.Need == personalv1.NeedTask) {
+			return personalv1.HelpRaiseResponse{Header: wire.V1(), Outcome: personalv1.HelpTaskLeadOnly}, nil
+		}
 		mu.Lock()
 		defer mu.Unlock()
 		if out, ok := seen[call.Need]; ok {
@@ -26,14 +29,23 @@ func helpOnce(link ports.ComputerHelpLink, proof personalv1.HelpHostRequest) fun
 		// An uncertain outcome is not permission to emit another signal from the same attempt/input.
 		seen[call.Need] = personalv1.HelpRaiseResponse{Header: wire.V1(), Outcome: "refused"}
 		out, err := link.ComputerHelp(ctx, proof)
-		if err == nil {
+		switch {
+		case err == nil && out.Outcome == personalv1.HelpTaskText:
+			delete(seen, call.Need) // nothing was shown to the owner: the words may be corrected in the same turn
+		case err == nil:
 			seen[call.Need] = out
 		}
 		return out, err
 	}
 }
 
-func (w *Worker) computerHelp(ctx context.Context, env ports.Envelope, turn *ports.Turn) (ports.ToolSession, error) {
+// leadsWork reports the turn of the lead of a Work whose owner is alone in it, as Core admitted it.
+func leadsWork(p ports.Payload) bool {
+	return p.WorkAttempt != nil && p.WorkAttempt.Lead && p.WorkAttempt.Personal
+}
+
+func (w *Worker) computerHelp(ctx context.Context, a *attempt, turn *ports.Turn) (ports.ToolSession, error) {
+	env := a.env
 	if !orch.MaySignalComputerHelp(w.cfg.Personal, func() string {
 		if env.SelectedRoute != nil {
 			return env.SelectedRoute.CredentialOwnerID
@@ -52,7 +64,14 @@ func (w *Worker) computerHelp(ctx context.Context, env ports.Envelope, turn *por
 	if !ok || !linked {
 		return nil, orch.ErrPersonalWorkerDenied
 	}
-	server, err := factory.StartComputerHelp(ctx, helpOnce(link, personalv1.HelpHostRequest{AttemptID: env.AttemptID, Fence: env.Fence}))
+	var pages *ports.HelperPages
+	if parent := env.Payload.LoopParent; parent != nil && parent.Workspace && !env.Payload.ObserveOnly && a.helperFolder != nil && turn.HelperReads != nil && !turn.CrossPerson {
+		pages = &ports.HelperPages{Folder: a.helperFolder.Folder, ReadForeign: turn.HelperReads.Foreign}
+		turn.HelperPages = true
+		turn.SystemPrompt += "\n" + ports.HelperPageKnowledge + " Для телефона начни с ширины 390 и проверь кнопку шагами click и expect.\n"
+	}
+	lead := leadsWork(env.Payload)
+	server, err := factory.StartComputerHelp(ctx, lead, pages, helpOnce(link, personalv1.HelpHostRequest{AttemptID: env.AttemptID, Fence: env.Fence}, lead))
 	if err != nil {
 		return nil, err
 	}
@@ -64,6 +83,9 @@ func (w *Worker) computerHelp(ctx context.Context, env ports.Envelope, turn *por
 }
 
 func (m *WorkSessions) signalComputerHelp(ctx context.Context, key string, call personalv1.HelpCall) (personalv1.HelpRaiseResponse, error) {
+	if call.Need == personalv1.NeedRole || call.Need == personalv1.NeedSkill {
+		return personalv1.HelpRaiseResponse{}, orch.ErrPersonalWorkerDenied
+	}
 	m.inputMu.Lock()
 	defer m.inputMu.Unlock()
 	if !m.cfg.OwnLogin {

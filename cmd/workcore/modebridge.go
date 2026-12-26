@@ -48,6 +48,11 @@ type handoffRecorder interface {
 	SetHandoff(ctx context.Context, workID string) error
 }
 
+// engineerRecorder records the engineering contract confirmed by Core.
+type engineerRecorder interface {
+	SetEngineer(ctx context.Context, workID string) error
+}
+
 // taskSessionRecorder is the part of the local store that records that Core carries the session of a task (IMPL-072 A1).
 type taskSessionRecorder interface {
 	SetTaskSession(ctx context.Context, workID string) error
@@ -105,6 +110,13 @@ func newModeBridge(client *machinehttp.Client, hostID string, states workbridge.
 			}
 			// Core names work_decisions_v1 in the answer to a work only when that work froze version 7 of the cooperator prompt, so a repeated
 			// registration of an older work never turns the journal on for it (IMPL-071, D-147).
+			if peer, ok := modes.(interface {
+				SetProjectMemory(context.Context, string) error
+			}); ok && slices.Contains(caps, workbridgev1.CapabilityWorkProjectMemoryV1) {
+				if err := peer.SetProjectMemory(ctx, workID); err != nil {
+					return err
+				}
+			}
 			if dec, ok := modes.(decisionsRecorder); ok && slices.Contains(caps, workbridgev1.CapabilityWorkDecisionsCoreV1) {
 				if err := dec.SetDecisions(ctx, workID); err != nil {
 					return err
@@ -114,6 +126,11 @@ func newModeBridge(client *machinehttp.Client, hostID string, states workbridge.
 			// an older work never turns the handoff on for it (IMPL-072, D-148).
 			if hof, ok := modes.(handoffRecorder); ok && slices.Contains(caps, workbridgev1.CapabilityWorkHandoffCoreV1) {
 				if err := hof.SetHandoff(ctx, workID); err != nil {
+					return err
+				}
+			}
+			if eng, ok := modes.(engineerRecorder); ok && slices.Contains(caps, workbridgev1.CapabilityWorkEngineerV1) {
+				if err := eng.SetEngineer(ctx, workID); err != nil {
 					return err
 				}
 			}

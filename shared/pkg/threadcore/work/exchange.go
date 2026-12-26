@@ -160,6 +160,9 @@ type SendToWorkInput struct {
 // this work or none; a reply names an exchange this work received from the same work. More than MaxOpenExchangesPerPeer unanswered exchanges to one
 // work are refused (CodeCoopLimit). The id is derived from the command, so a repeated command records it once.
 func (s State) SendToWork(cmd SendToWorkInput) (State, []Event, []Outgoing, error) {
+	if s.Trial.Active() {
+		return s, nil, nil, fmt.Errorf("%w: %s", ErrForbidden, TrialRefusal)
+	}
 	if err := s.begin(cmd.CommandRef, cmd.Origin); err != nil {
 		return s, nil, nil, err
 	}

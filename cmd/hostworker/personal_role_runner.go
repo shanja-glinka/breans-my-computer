@@ -3,14 +3,25 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"os"
+	"os/user"
+	"path/filepath"
+	"runtime"
+	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/app/personalupdate"
+	orch "github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 	orchv1 "github.com/shanja-glinka/agent-threads/services/main/internal/wire/orchv1"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/filechange"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/folderwritedialog"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/hostjournal"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/ownerdesk"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/roletoolrun"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/worksqlite"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/hostworker"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/workruntime"
 )
 
 var (
@@ -101,6 +112,11 @@ func (personalRoleRunner) BindSkillCall(ctx context.Context, command string, par
 	return roletoolrun.BindSkillCall(ctx, command, parent)
 }
 
+// WithFileChange passes the run and the current permission's words to the file-change command.
+func (personalRoleRunner) WithFileChange(ctx context.Context, run, words string) context.Context {
+	return roletoolrun.WithFileChange(ctx, run, words)
+}
+
 // RunSkillPersonalRole runs a command a skill gives a computer task's helper as Work runs a role command (IMPL-085, D-195 item 12): the
 // same executor in the helper's folder, which "workcore doc" is told it may write, without the desktop scope of a protected turn.
 func (personalRoleRunner) RunSkillPersonalRole(ctx context.Context, folder, turnDir string, tool orchv1.PersonalRoleTool, values map[string]string) (ports.PersonalRoleToolResult, error) {
@@ -115,4 +131,139 @@ func (personalRoleRunner) RunSkillPersonalRole(ctx context.Context, folder, turn
 		Output: run.Output, ExitCode: run.ExitCode, Truncated: run.Truncated, TimedOut: run.TimedOut,
 		StopFailed: run.StopFailed, StopUnproven: run.StopUnproven,
 	}, nil
+}
+
+type fileChangeJournal struct{ *filechange.Store }
+
+func newHostFileChanges(dataDir, keyRoot, state string, sink hostworker.FileChangeSink, log *slog.Logger) (*hostworker.FileChanges, error) {
+	if dataDir == "" || sink == nil {
+		return nil, nil
+	}
+	account, err := user.Current()
+	if err != nil || !filepath.IsAbs(account.HomeDir) {
+		return nil, errors.New("file changes need the owner's home directory")
+	}
+	pol := workruntime.OwnerFolderPolicy(filepath.Clean(account.HomeDir), os.Getuid(), orch.SystemDirectories(), dataDir, keyRoot, programHome(), state)
+	desk, err := ownerdesk.Open(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(filepath.Dir(desk.ChangesDir()))
+	if err != nil || !info.IsDir() || info.Mode().Perm()&0o077 != 0 {
+		return nil, errors.New("file changes need a private desk directory")
+	}
+	checkFolder := func(name string) (ownerdesk.Folder, error) {
+		folder, err := desk.ChangeFolder(name, func(path string) (string, error) { return workruntime.CheckDeskFolder(path, pol) })
+		if err != nil {
+			return ownerdesk.Folder{}, &filechange.Fault{Problem: filechange.FolderMoved}
+		}
+		return folder, nil
+	}
+	var syncer *hostworker.FileChanges
+	opt := filechange.Options{
+		Folder: func(name string) (filechange.Folder, error) {
+			f, err := checkFolder(name)
+			return filechange.Folder{Name: f.Name, Path: f.Path, Writable: f.WritableAt != nil, Holds: f.Holds}, err
+		},
+		CheckName: ownerdesk.CheckDeskFileName,
+	}
+	if runtime.GOOS == "darwin" {
+		dialog := folderwritedialog.New()
+		// The journal calls both hooks in order under its shared lock. Take the window slot before publishing the prompt.
+		var working filechange.Result
+		opt.OnWorking = func(_ context.Context, result filechange.Result) { working = result }
+		opt.AskWrite = func(ctx context.Context, folder filechange.Folder) error {
+			result := working
+			working = filechange.Result{}
+			chosen, err := checkFolder(folder.Name)
+			if err != nil {
+				return err
+			}
+			current, err := os.Lstat(chosen.Path)
+			if err != nil || !current.IsDir() || chosen.Path != folder.Path || folder.Holds == nil || !folder.Holds(current) || !chosen.Holds(current) {
+				return &filechange.Fault{Problem: filechange.FolderMoved}
+			}
+			if err := desk.TakeWriteWindow(ctx, time.Now()); err != nil {
+				return &filechange.Fault{Problem: filechange.NoWindow}
+			}
+			if result.OrderID != "" {
+				syncer.ReportWorking(ctx, fileChangeResult(result))
+			}
+			allow, err := dialog.Ask(ctx, chosen.Name)
+			if err != nil {
+				return &filechange.Fault{Problem: filechange.NoWindow}
+			}
+			if !allow {
+				return &filechange.Fault{Problem: filechange.FolderRefused}
+			}
+			if err := desk.AllowWrite(ctx, chosen, time.Now()); err != nil {
+				return &filechange.Fault{Problem: filechange.FolderMoved}
+			}
+			return nil
+		}
+	}
+	store, err := filechange.Open(desk.ChangesDir(), opt)
+	if err != nil {
+		return nil, err
+	}
+	syncer = hostworker.NewFileChanges(fileChangeJournal{store}, sink, log)
+	return syncer, nil
+}
+
+func (j fileChangeJournal) Pending(ctx context.Context) ([]orchv1.FileChange, []string, []orchv1.FileChangeResult, error) {
+	pending, err := j.Store.Pending(ctx)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	shown := make([]orchv1.FileChange, 0, len(pending.Shown))
+	for _, c := range pending.Shown {
+		items := make([]orchv1.FileChangeItem, len(c.Items))
+		for i, item := range c.Items {
+			items[i] = orchv1.FileChangeItem(item)
+		}
+		shown = append(shown, orchv1.FileChange{
+			ID: c.ID, RequestID: c.RequestID, At: c.At, State: orchv1.FileChangeState(c.State),
+			Why: orchv1.FileChangeWhy(c.Why), Files: fileChangeFiles(c.Files), Items: items, UndoUntil: c.UndoUntil,
+		})
+	}
+	results := make([]orchv1.FileChangeResult, 0, len(pending.Results))
+	for _, r := range pending.Results {
+		results = append(results, fileChangeResult(r))
+	}
+	return shown, pending.Held, results, nil
+}
+
+func (j fileChangeJournal) MarkResults(ctx context.Context, delivered ...orchv1.FileChangeResult) error {
+	results := make([]filechange.Result, 0, len(delivered))
+	for _, r := range delivered {
+		results = append(results, filechange.Result{ID: r.ID, OrderID: r.OrderID})
+	}
+	return j.Store.MarkResults(ctx, results...)
+}
+
+func (j fileChangeJournal) Execute(ctx context.Context, order orchv1.FileChangeOrder) (orchv1.FileChangeResult, error) {
+	if order.Do == orchv1.FileChangeApply && len(order.Items) == 0 {
+		result, err := j.Apply(ctx, order.ID, order.OrderID)
+		return fileChangeResult(result), err
+	}
+	result, err := j.Undo(ctx, order.ID, order.OrderID, order.Items, filechange.Mode(order.Do))
+	return fileChangeResult(result), err
+}
+
+func fileChangeResult(r filechange.Result) orchv1.FileChangeResult {
+	return orchv1.FileChangeResult{
+		ID: r.ID, OrderID: r.OrderID, State: orchv1.FileChangeState(r.State),
+		Problem: orchv1.FileChangeProblem(r.Problem), Files: fileChangeFiles(r.Files), Returned: r.Returned, NewFile: r.NewFile, Beside: r.Beside,
+	}
+}
+
+func fileChangeFiles(files []filechange.File) []orchv1.FileChangeFile {
+	var out []orchv1.FileChangeFile
+	for _, f := range files {
+		out = append(out, orchv1.FileChangeFile{
+			N: f.N, Folder: f.Folder, Path: f.Path, Kind: f.Kind,
+			Created: f.Created, Recalculates: f.Recalculates, Applied: f.Applied, Problem: orchv1.FileChangeProblem(f.Problem),
+		})
+	}
+	return out
 }

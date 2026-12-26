@@ -23,6 +23,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/webpage"
+
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/adapters/idgen"
@@ -35,6 +37,7 @@ import (
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/agentlauncher"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/assistantmcp"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/awake"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/claudecli"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/claudeoauth"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/codexcli"
@@ -224,6 +227,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	// groupsLeft names the groups of an earlier worker whose end is not known; empty proves that none of its turns runs any more.
+	var groupsLeft processhost.ReapResult
 	if groups != nil {
 		// Before anything is probed or served: the model CLIs of an earlier worker that crashed end now, and nothing
 		// starts while one is left running (IMPL-059 B15b).
@@ -234,8 +239,8 @@ func run() error {
 		if len(reaped.Ended) > 0 {
 			logger.InfoContext(ctx, "model CLIs of an earlier worker ended", slog.Any("groups", reaped.Ended))
 		}
+		groupsLeft = reaped
 		if len(reaped.Undecided) > 0 {
-			// Startup goes on: nothing in those groups was signalled, and the next start tries again (IMPL-059 B15b).
 			logger.WarnContext(ctx, "model CLI groups of an earlier worker kept: their ownership cannot be read", slog.Any("groups", reaped.Undecided))
 		}
 	}
@@ -425,13 +430,15 @@ func run() error {
 	if desktop != nil {
 		desktopWrapper = desktop.Wrapper
 	}
-	workSessions, err := newGatedWorkSessions(cfg, state, signer, isolation, principals, credentials, baseEnv, versions, link, logger, gate, cliPlan.Fallbacks, desktopWrapper)
+	workSessions, err := newGatedWorkSessions(cfg, state, signer, isolation, principals, credentials, baseEnv, versions, link, logger, gate, cliPlan.Fallbacks)
 	if err != nil {
 		return err
 	}
+	var devices hostworker.DeviceAccess
 	if workSessions != nil && cfg.PersonalKeyRoot != "" {
 		// The owner's computer opens full access, terminals and its screen by the signature of an approved device alone (IMPL-125).
-		workSessions.UseDevices(deviceBook(state, cfg.HostID, logger))
+		devices = deviceBook(state, cfg.HostID, logger)
+		workSessions.UseDevices(devices)
 	}
 	transfers, err := newTransferWorker(cfg, state, signer, isolation)
 	if err != nil {
@@ -463,7 +470,7 @@ func run() error {
 	// The startup stage runs to completion before anything is served (G6): legacy lease sessions
 	// are stopped (their holds recorded), then the retired vault is migrated, then holds are retried.
 	stage := startupStage{Verify: launcherVerifier(isolation, folders != nil)}
-	var proof *hostworker.TurnProof
+	var proof, personalProof *hostworker.TurnProof
 	if stage.Verify != nil {
 		// A turn's end is proven by the host only next to a launcher that writes absence marks:
 		// the contract check above is what makes "no record of this turn" an answer (IMPL-059 B7).
@@ -472,6 +479,12 @@ func run() error {
 		// The roots of runs that an earlier process left go only after their own stop is proven, and
 		// before anything is admitted (the probe roots of the checks included).
 		stage.Sweep = hostworker.SweepLoginRoots{StateRoot: state, Prove: isolation.Prove, Cleanup: isolation.CleanupRoot, Log: logger}.Execute
+	}
+	if groups != nil {
+		personalProof = &hostworker.TurnProof{
+			Journal: hostworker.JobProofs{TurnProofJournal: journal, GoneAfter: journal.TurnGoneAfter, StateRoot: state}, Stop: earlierTurnEnded(groupsLeft), Log: logger,
+		}
+		stage.Prove = personalProof.Prove
 	}
 	if workSessions != nil {
 		stage.Retire = workSessions.RetireLegacy
@@ -536,6 +549,11 @@ func run() error {
 		// process_gone behind the dispatch_interrupted receipt that Recover wrote.
 		loops.Go(func(ctx context.Context) { proof.Repeat(ctx) })
 	}
+	if personalProof != nil && len(groupsLeft.Undecided) > 0 {
+		loops.Go(func(ctx context.Context) {
+			retryEarlierTurns(ctx, groups, groupsLeft, personalProof, 30*time.Second)
+		})
+	}
 	var commands ports.CommandHandler = credentials
 	var commandWake <-chan struct{}
 	// The owner's assistant sessions run in a live Codex app-server on a personal computer (IMPL-083, D-189), and on a system host with
@@ -548,6 +566,8 @@ func run() error {
 	case fakeLoopOn(cfg):
 		loopFiles := hostclient.NewPersonalFetcher(cfg.OrchURL, cfg.MachineHTTPTimeout, signer)
 		assistant = newFakeAssistantLoops(executors, filepath.Join(state, "assistant-fake"), link.Loops(), loopFiles, link.UpdateCommand, logger)
+	case cfg.Fake && devices != nil:
+		assistant = fakeAssistantLoops(true, executors, filepath.Join(state, "assistant-fake"), link.Loops(), fetcher, link.UpdateCommand, logger)
 	case systemLoop:
 		// Loop claims use Orchestrator's host/fence-bound artifact locators
 		// even on a system host that fetches ordinary chat attachments from Core.
@@ -566,6 +586,25 @@ func run() error {
 	if assistant != nil && !systemLoop && loginRegistry != nil {
 		// The live conversations of a personal computer run on the provider logins it holds (IMPL-084 D-192 §8).
 		assistant.WithLogins(loginRegistry.Routes(), liveLoginServer(loginRegistry, runner, filepath.Join(state, "assistant", "home"), ownProviderEnv(baseEnv, cfg.ClaudeBin)))
+	}
+	// One count of the turns keeps the owner's computer awake, whichever part of the program runs them.
+	var keepAwake func() func()
+	if cfg.PersonalKeyRoot != "" {
+		keeper := awake.New(os.Getpid(), logger)
+		defer keeper.Close()
+		keepAwake = keeper.Hold
+		if assistant != nil {
+			assistant.WithKeepAwake(keepAwake)
+		}
+	}
+	var hands *handsProbe
+	if assistant != nil && devices != nil {
+		home := workSessions.ComputerHome()
+		if filepath.IsAbs(home) {
+			hands = newHandsProbe(ctx, runner, bins, loginRegistry, filepath.Join(state, "assistant"), home, desktopWrapper, ownProviderEnv(baseEnv, cfg.ClaudeBin), cfg.Fake, logger)
+			assistant.UseHands(home, devices, hands.server, hands.invalidate, hands.threadFiles)
+			workSessions.UseAssistantHands(assistant)
+		}
 	}
 	// A system host announces the loop only for the executors it runs in isolation (IMPL-083 F01); a personal computer announces as before.
 	var assistantExecutor func(string) bool
@@ -592,7 +631,8 @@ func run() error {
 		// reported to the catalog by name, description and fingerprint; their texts are read from the disk for the owner's turns only.
 		localSkills = hostworker.NewLocalSkills(hostworker.LocalSkillsConfig{
 			Roots: localSkillRoots(os.Getenv("HOME"), loginRegistry), StatePath: filepath.Join(state, "assistant", "skills-sync.json"),
-			Sink: link, Log: logger,
+			Folders: ownerdesk.At(workCoreDir).ComputerFolders,
+			Sink:    link, Log: logger,
 		})
 		assistant.UseLocalSkills(localSkills)
 		loops.Go(localSkills.Run)
@@ -705,6 +745,16 @@ func run() error {
 	if workCoreDir != "" {
 		personalRoleCommandRunner = personalRoleRunner{policy: worksqlite.NewPersonalRolePolicy(workCoreDir), journal: journal}
 	}
+	var fileChanges *hostworker.FileChanges
+	if cfg.PersonalKeyRoot != "" {
+		fileChanges, err = newHostFileChanges(workCoreDir, cfg.PersonalKeyRoot, state, link, logger)
+		if err != nil {
+			logger.WarnContext(ctx, "file changes are unavailable")
+		}
+		if fileChanges != nil {
+			loops.Go(fileChanges.Run)
+		}
+	}
 	// A refused start-up registration wakes the scope watch: a provider the owner took off the computer shows itself so (D-173).
 	scopeWake := make(chan struct{}, 1)
 	updateWake := make(chan struct{}, 1)
@@ -764,10 +814,20 @@ func run() error {
 		AssistantLoop:       assistant != nil,
 		AssistantExecutor:   assistantExecutor,
 		AssistantWriteFence: assistant.SupportsWriteFence,
-		ComputerUseCommand:  codexComputerUseBridge(),
-		Personal:            cfg.PersonalKeyRoot != "", ToolServers: productmcp.Factory{}, NativeTools: isolation != nil, NativeToolGuard: isolation,
+		AssistantHandsProbe: hands.observe,
+		AssistantHandsReady: hands.ready,
+		StartupProbesPending: func() bool {
+			return hands.pending() || workCore != nil && !workCore.Live()
+		},
+		ComputerUseCommand: codexComputerUseBridge(),
+		KeepAwake:          keepAwake,
+		Personal:           cfg.PersonalKeyRoot != "", ToolServers: productmcp.Factory{},
+		ReadPage: func(ctx context.Context, address string) (string, string, string, error) {
+			page, err := webpage.Read(ctx, address)
+			return page.Title, page.URL, page.Text, err
+		}, NativeTools: isolation != nil, NativeToolGuard: isolation,
 		WorkParticipantTools: workparticipantmcp.Factory{}, WorkParticipantCaller: newWorkParticipantCaller(workCoreDir, workCore.ProjectWorkspace),
-		PersonalRoleTools: workparticipantmcp.Factory{}, PersonalRoleRunner: personalRoleCommandRunner,
+		PersonalRoleTools: workparticipantmcp.Factory{}, PersonalRoleRunner: personalRoleCommandRunner, FileChanges: fileChanges,
 		LocalAuthority:  lane.authority,
 		AssistantTools:  assistantmcp.Factory{},
 		LocalAssistant:  localAssistant,
@@ -1009,7 +1069,22 @@ func (r processRunner) Start(ctx context.Context, p ports.Process) (ports.Sessio
 	return r.StartWithFiles(ctx, p, nil)
 }
 
+// StartWithFiles starts an ordinary interactive provider session.
 func (r processRunner) StartWithFiles(ctx context.Context, p ports.Process, files []*os.File) (ports.Session, error) {
+	return r.startSession(ctx, p, files, false)
+}
+
+// StartTracked runs pinned CLI bytes and enables proof of descendant shutdown.
+func (r processRunner) StartTracked(ctx context.Context, p ports.Process, files []*os.File) (ports.Session, error) {
+	if ctx.Err() != nil || r.isolation != nil || p.Executable.Path == "" || p.Executable.Digest == "" || p.Executable.LauncherTarget != "" {
+		return nil, ports.ErrNotStarted
+	}
+	p.WorkspaceCLI = p.Executable
+	return r.startSession(ctx, p, files, true)
+}
+
+// startSession is the shared spawn path for interactive sessions.
+func (r processRunner) startSession(ctx context.Context, p ports.Process, files []*os.File, track bool) (ports.Session, error) {
 	if r.isolation != nil && len(files) != 0 {
 		return nil, ports.ErrNotStarted
 	}
@@ -1047,7 +1122,11 @@ func (r processRunner) StartWithFiles(ctx context.Context, p ports.Process, file
 	if maxOutput <= 0 {
 		maxOutput = 64 << 10
 	}
-	cfg := processhost.Config{Command: p.Argv, Grace: grace, MaxOutput: maxOutput, MaxLine: p.MaxLineBytes, MaxRSSKB: 1 << 20, Env: p.Env, Dir: p.Dir}
+	cfg := processhost.Config{Command: p.Argv, Grace: grace, MaxOutput: maxOutput, MaxLine: p.MaxLineBytes, MaxRSSKB: 1 << 20, Env: p.Env, Dir: p.Dir, TrackTree: track}
+	if track {
+		// The tree also runs the owner's own commands, such as a build or a local server. The turn bounds them; the memory of a model client does not.
+		cfg.MaxRSSKB = 0
+	}
 	var turn string
 	if r.isolation != nil {
 		// The unit id of a process that names one (Process.LauncherTurn: a model run, an assistant server) is that id; any other process gets a random one.
@@ -1063,7 +1142,10 @@ func (r processRunner) StartWithFiles(ctx context.Context, p ports.Process, file
 		cfg.Signal = func(sig syscall.Signal) { r.isolation.Signal(sig, turn) }
 	}
 	if r.isolation == nil {
-		cfg.Registry = r.groups
+		cfg.Registry, cfg.LauncherTurn = r.groups, p.LauncherTurn
+	}
+	if track && ctx.Err() != nil {
+		return nil, errors.Join(ports.ErrNotStarted, ctx.Err())
 	}
 	session, err := processhost.StartWithFiles(ctx, cfg, files)
 	if err != nil {
@@ -1246,7 +1328,7 @@ func (r processRunner) Run(ctx context.Context, p ports.Process) ([]byte, error)
 		}
 		out, err = isolatedRun(ctx, r.isolation, cfg, p)
 	} else {
-		cfg.Registry = r.groups
+		cfg.Registry, cfg.LauncherTurn = r.groups, p.LauncherTurn
 		out, err = processhost.Run(ctx, cfg, p.Stdin)
 	}
 	if err != nil {

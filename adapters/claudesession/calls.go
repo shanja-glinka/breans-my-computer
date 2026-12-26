@@ -80,11 +80,15 @@ func (s *server) resume(ctx context.Context, t *thread, spec ports.ThreadSpec) e
 	}
 	t.mu.Lock()
 	p := t.proc
+	changedHands := t.cwd != "" && t.spec.Hands != spec.Hands
 	missing := t.resumeMissing
 	running := p != nil && !p.closing && p.resumeErr == nil
 	t.mu.Unlock()
 	if missing {
 		return errResumeMissing
+	}
+	if changedHands {
+		return errors.New("claude session cannot change its hands profile")
 	}
 	if running {
 		return nil
@@ -235,6 +239,9 @@ func (s *server) prepareStart(ctx context.Context, t *thread, in ports.TurnInput
 	if err := validateInputSpec(spec, in); err != nil {
 		return "", err
 	}
+	if spec.Hands {
+		in = handsInput(in)
+	}
 	line, err := encodeInput(in)
 	if err != nil {
 		return "", err
@@ -264,6 +271,9 @@ func (s *server) SteerTurn(ctx context.Context, threadID, expectedTurnID string,
 	t.mu.Unlock()
 	if err := validateInputSpec(spec, in); err != nil {
 		return "", err
+	}
+	if spec.Hands {
+		in = handsInput(in)
 	}
 	line, err := encodeInput(in)
 	if err != nil {
@@ -465,7 +475,7 @@ func (t *thread) sendInterrupt(ctx context.Context, turnID string, serial uint64
 func validateSpec(spec ports.ThreadSpec) error {
 	seen := make(map[string]bool, len(spec.DynamicTools))
 	for _, d := range spec.DynamicTools {
-		if !validToolName(d.Name) {
+		if !validToolName(d.Name) || spec.Hands && d.Name == nativeGateName {
 			return errors.New("claude dynamic tool name is invalid")
 		}
 		if seen[d.Name] {

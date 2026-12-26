@@ -34,6 +34,13 @@ const (
 	NeedCLIMissing        = "cli_missing"
 	NeedProviderLogin     = "provider_login"
 	NeedOther             = "other"
+	// NeedTask asks for a request to the agent of the computer (D-241): the owner sees its exact text and presses. It names no obstacle, wakes
+	// nobody, and only what became of the request answers it.
+	NeedTask = "task"
+	// NeedRole suggests a missing role to the owner of the work.
+	NeedRole = "role"
+	// NeedSkill suggests a missing procedure to the owner of the work.
+	NeedSkill = "skill"
 )
 
 // Desktop capability states (design G10): each is proved by a check, never by an installer or an open dialog.
@@ -115,6 +122,11 @@ type HelpSource struct {
 	// RoleID and RoleVersion name that role revision, and the source stays valid only while the same binding is current.
 	PersonalRoleGeneration int64  `json:"personalRoleGeneration,omitempty"`
 	RequesterID            string `json:"requesterId"`
+	// WorkID, ParticipantID and Lead place a source of a Work: the work, the participant that signals and whether it leads the work now. A request to
+	// the computer's agent ([NeedTask]) is taken from the lead alone, and what became of it goes back to that work.
+	WorkID        string `json:"workId,omitempty"`
+	ParticipantID string `json:"participantId,omitempty"`
+	Lead          bool   `json:"lead,omitempty"`
 	// Private reports the source conversation is the owner's own (personal with the agent): a readiness mark may go
 	// there (G14).
 	Private bool `json:"private,omitempty"`
@@ -136,10 +148,27 @@ type HelpRaiseRequest struct {
 // HelpRaiseResponse tells the agent's tool what happened, in words safe to show the model.
 type HelpRaiseResponse struct {
 	wire.Header
+	// RequestID is the request; for [NeedTask] it is the handed-over request the answer will name.
 	RequestID string `json:"requestId"`
-	// Outcome is one of created, extended, resolved (already satisfied), limited, refused.
+	// Outcome is one of created, extended, resolved (already satisfied), limited, refused, and for [NeedTask] one of the HelpTask outcomes.
 	Outcome string `json:"outcome"`
 }
+
+// Outcomes of a signal of [NeedTask]. Only the first one shows the owner anything; the tool words the others for the lead.
+const (
+	// HelpTaskOffered means that the owner sees the card and nothing is handed over yet.
+	HelpTaskOffered = "offered"
+	// HelpTaskLeadOnly means that the one who asks does not lead the work.
+	HelpTaskLeadOnly = "lead_only"
+	// HelpTaskNotHere means that other people read the conversation of the work, or it has none.
+	HelpTaskNotHere = "not_here"
+	// HelpTaskWaiting means that enough cards already wait for the owner.
+	HelpTaskWaiting = "waiting"
+	// HelpTaskOutdated means that the program of the computer has to update first.
+	HelpTaskOutdated = "outdated"
+	// HelpTaskText means that the title or the text is not acceptable.
+	HelpTaskText = "text"
+)
 
 // ComputerStateRequest carries a changed HostState from the Orchestrator outbox to Messenger.
 type ComputerStateRequest struct {
@@ -170,6 +199,18 @@ type HelpEvent struct {
 	OwnerID    string            `json:"ownerId"`
 	HostID     string            `json:"hostId"`
 	Sources    []HelpEventSource `json:"sources"`
+	// Result is what became of a request of [NeedTask]; nil for every other need.
+	Result *HelpTaskResult `json:"result,omitempty"`
+}
+
+// HelpTaskResult is data for the internal continuation of the lead who asked (D-155 item 7). It is no word of the owner and gives no right of
+// theirs. Answer is a short word of the computer's agent, present only when the owner let it out of the private chat.
+type HelpTaskResult struct {
+	HandoffID string `json:"handoffId"`
+	// State is done, ended, failed, cancelled, dismissed or expired.
+	State  string `json:"state"`
+	Title  string `json:"title"`
+	Answer string `json:"answer,omitempty"`
 }
 
 // HelpEventsResponse is an at-least-once cursor page. An empty page leaves the cursor unchanged.

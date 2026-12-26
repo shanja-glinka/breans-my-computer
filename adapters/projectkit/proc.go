@@ -19,10 +19,15 @@ type command struct {
 	env  []string
 	// shown is what the log says instead of the words, for a command with paths of the computer in it.
 	shown string
+	// job is set by the guard: env is then the whole environment, and the command proves that it started behind the guard.
+	job *jobRun
+	// files are handed to a guarded command from portsFile on.
+	files []*os.File
 }
 
 const (
 	termGrace   = 3 * time.Second
+	familyEvery = 100 * time.Millisecond
 	maxLogBytes = 256 << 20
 )
 
@@ -36,6 +41,11 @@ type process struct {
 	guard *exec.Cmd     // the leader of the group
 	held  *os.File      // its end tells the guard that this process is gone
 	ended chan struct{} // the program has ended and is not collected yet
+
+	// Of a guarded command: its job, everyone it started, and the pipe that tells it began.
+	job    *jobRun
+	family *family
+	began  *os.File
 }
 
 // startGuard starts the leader of the group of a command. It waits for the end of the pipe only this process holds and kills the group:
@@ -63,12 +73,22 @@ func (k *Kit) start(c command, log *os.File) (*process, error) {
 	_, _ = fmt.Fprintf(log, "\n$ %s\n", c.shown)
 	cmd := exec.Command(c.argv[0], c.argv[1:]...) //nolint:gosec,noctx // a program of the closed list of this package with a script the project declares; stop honours the context
 	cmd.Dir, cmd.Env = c.dir, append(append([]string{}, k.Env...), c.env...)
+	var began, told *os.File
+	if c.job != nil {
+		var err error
+		if began, told, err = os.Pipe(); err != nil {
+			return nil, errors.New("программа не запустилась")
+		}
+		defer func() { _ = told.Close() }()
+		cmd.Env, cmd.ExtraFiles = c.env, append([]*os.File{told}, c.files...)
+	}
 	cmd.Stdout, cmd.Stderr = log, log // a file, so no reader outlives the program
 	guard, held, err := startGuard()
 	if err != nil {
+		_ = began.Close()
 		return nil, errors.New("программа не запустилась")
 	}
-	p := &process{cmd: cmd, guard: guard, held: held, ended: make(chan struct{})}
+	p := &process{cmd: cmd, guard: guard, held: held, ended: make(chan struct{}), job: c.job, began: began}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: guard.Process.Pid}
 	if err := cmd.Start(); err != nil {
 		p.release()
@@ -78,12 +98,44 @@ func (k *Kit) start(c command, log *os.File) (*process, error) {
 		_ = k.AwaitExit(cmd.Process.Pid)
 		close(p.ended)
 	}()
+	if p.job != nil {
+		p.family = newFamily(p.job.mark, cmd.Process.Pid)
+		go p.watch()
+	}
 	return p, nil
 }
 
+// watch learns the processes of the command while their parents live.
+func (p *process) watch() {
+	tick := time.NewTicker(familyEvery)
+	defer tick.Stop()
+	for {
+		select {
+		case <-p.ended:
+			return
+		case <-tick.C:
+			_, _ = p.family.look()
+		}
+	}
+}
+
+// guarded reports whether a command that has ended was started behind the guard.
+func (p *process) guarded() bool {
+	if p.job == nil {
+		return true
+	}
+	word := make([]byte, 1)
+	_ = p.began.SetReadDeadline(time.Now().Add(time.Second))
+	n, _ := p.began.Read(word)
+	return n == 1
+}
+
 // stop ends the group and collects the program; it returns the exit code, -1 for a program that was stopped. The group is
-// signalled only before its guard is collected, while its number is its own.
+// signalled only before its guard is collected, while its number is its own. What left the group is ended after it.
 func (p *process) stop() int {
+	if p.family != nil {
+		_, _ = p.family.look()
+	}
 	select {
 	case <-p.ended:
 	default:
@@ -96,6 +148,9 @@ func (p *process) stop() int {
 	p.signal(syscall.SIGKILL)
 	_ = p.cmd.Wait()
 	p.release()
+	if p.family != nil && !p.family.end(sweepLimit) {
+		p.job.left.Store(true)
+	}
 	return p.cmd.ProcessState.ExitCode()
 }
 
@@ -104,6 +159,7 @@ func (p *process) release() {
 	p.signal(syscall.SIGKILL)
 	_ = p.guard.Wait()
 	_ = p.held.Close()
+	_ = p.began.Close()
 }
 
 func (p *process) signal(sig syscall.Signal) { _ = syscall.Kill(-p.guard.Process.Pid, sig) }
@@ -122,6 +178,10 @@ func (k *Kit) exec(ctx context.Context, c command, log *os.File) (int, error) {
 	for {
 		select {
 		case <-p.ended:
+			if guarded := p.guarded(); !guarded {
+				p.stop()
+				return -1, errUnguarded
+			}
 			return p.stop(), nil
 		case <-ctx.Done():
 			p.stop()
@@ -147,15 +207,13 @@ func (k *Kit) output(ctx context.Context, dir string, argv ...string) (string, e
 	return out.String(), err
 }
 
-// git runs git in the copy: without the hooks and the monitor of the repository, and without a lock on its index.
+// git runs git in the copy, outside the guard: only the one git of this computer that starts nothing the repository names does it.
 func (k *Kit) git(ctx context.Context, dir string, args ...string) (string, error) {
 	program, ok := k.program("git")
-	if !ok {
+	if !ok || k.Git == nil {
 		return "", errors.New("git не найден")
 	}
-	return k.output(ctx, dir, append([]string{
-		program, "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.hooksPath=/dev/null",
-	}, args...)...)
+	return k.Git(ctx, program, dir, args...)
 }
 
 // since returns the end of the log written after the offset, at most limit bytes.

@@ -52,7 +52,7 @@ func toolReply(t *testing.T, reply string) (isError bool, text string) {
 	return r.Result.IsError, r.Result.Content[0].Text
 }
 
-func TestToolCallThroughMCP(t *testing.T) {
+func TestToolCallThroughMCPReportsSearchForItsTurn(t *testing.T) {
 	h := newHarness(t, 20*time.Millisecond)
 	id, err := h.srv.StartThread(context.Background(), ports.ThreadSpec{Cwd: h.cwd, DynamicTools: []ports.DynamicTool{{Name: "say", Description: "speak"}}})
 	if err != nil {
@@ -83,13 +83,13 @@ func TestToolCallThroughMCP(t *testing.T) {
 	}
 	c := calls[0]
 	var args map[string]int
-	if c.ThreadID != id || c.TurnID != "u1" || c.CallID != "toolu_9" || c.Tool != "say" || c.Searched || json.Unmarshal(c.Arguments, &args) != nil || args["x"] != 1 {
+	if c.ThreadID != id || c.TurnID != "u1" || c.CallID != "toolu_9" || c.Tool != "say" || c.Searched || c.SearchedNow || json.Unmarshal(c.Arguments, &args) != nil || args["x"] != 1 {
 		t.Fatalf("call %+v", c)
 	}
 	// A call after a web search says so although nobody has read the event of the search.
 	f.send(assistantTool("toolu_s", "WebSearch"))
 	f.send(assistantTool("toolu_20", toolPrefix+"say"))
-	if status, reply = postMCP(t, h.srv, path, h.srv.token, body(`,"_meta":{"claudecode/toolUseId":"toolu_20"}`)); status != http.StatusOK || !h.toolCalls()[1].Searched {
+	if status, reply = postMCP(t, h.srv, path, h.srv.token, body(`,"_meta":{"claudecode/toolUseId":"toolu_20"}`)); status != http.StatusOK || !h.toolCalls()[1].Searched || !h.toolCalls()[1].SearchedNow {
 		t.Fatalf("status %d: %s, calls %+v", status, reply, h.toolCalls())
 	}
 
@@ -128,6 +128,17 @@ func TestToolCallThroughMCP(t *testing.T) {
 	}
 	if got := h.toolCalls(); len(got) != 3 || got[2].CallID != "toolu_12" {
 		t.Fatalf("calls %+v", got)
+	}
+
+	f.send(resultLine("success", false, 1, 0, 0, 1))
+	untilCompleted(t, h.srv.Events())
+	h.startTurn(id, "u2", "next")
+	h.ackOpening(f, "u2")
+	f.send(assistantTool("toolu_new", toolPrefix+"say"))
+	nextEventKind(t, h.srv.Events(), ports.AgentToolCallStarted)
+	status, reply = postMCP(t, h.srv, path, h.srv.token, body(`,"_meta":{"claudecode/toolUseId":"toolu_new"}`))
+	if got := h.toolCalls(); status != http.StatusOK || len(got) != 4 || got[3].TurnID != "u2" || !got[3].Searched || got[3].SearchedNow {
+		t.Fatalf("search mark in the next turn: status %d, reply %s, calls %+v", status, reply, got)
 	}
 }
 

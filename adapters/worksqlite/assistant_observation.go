@@ -13,6 +13,7 @@ import (
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/ports/workstate"
 )
 
 // ObserveAssistantState saves a matching broker observation. A nonempty nativeTurnID must
@@ -91,28 +92,60 @@ func (s *Store) applyAssistantPhysicalFailure(ctx context.Context, tx *sql.Tx, a
 		}
 		return noWorkChange, err
 	}
-	outcome := work.OutcomeFailed
-	if terminal.EndState == workleasev1.OutcomeUnknown || terminal.EndState == workleasev1.Stopped {
+	outcome, reason := work.OutcomeFailed, string(terminal.EndState)
+	switch terminal.EndState {
+	case workleasev1.OutcomeUnknown:
 		outcome = work.OutcomeUnknownEffect
+	case workleasev1.Stopped:
+		// The owner did not ask for this stop: the fence of an asked one is checked above.
+		outcome, reason = work.OutcomeUnknownEffect, work.ReasonCancelledUnasked
+	}
+	facts, err := assistantEvidence(ctx, tx, a, terminal.EndState != workleasev1.OutcomeUnknown)
+	if err != nil {
+		return noWorkChange, err
 	}
 	digest := workleasev1.Digest(body)
 	ref := "assistant-physical:" + digest
 	if terminal.ProviderLimitUntil != "" {
-		return s.applyAssistantProviderLimit(ctx, tx, a, terminal, ref, digest)
+		return s.applyAssistantProviderLimit(ctx, tx, a, terminal, ref, digest, facts)
 	}
 	result, err := s.applyInTx(ctx, tx, a.start.Scope.WorkID, ref, digest, func(st work.State) (work.State, []work.Event, []work.Outgoing, error) {
 		return st.FailAttempt(work.FailAttemptInput{
 			CommandRef: ref, Origin: threadcore.OriginSystem,
-			ExecutionRequestID: a.start.ExecutionRequestID, Outcome: outcome, Reason: string(terminal.EndState),
+			ExecutionRequestID: a.start.ExecutionRequestID, Outcome: outcome, Reason: reason, Evidence: facts,
 		})
 	}, nil, nil)
 	return result.change, errors.Join(err, result.refusal)
 }
 
+// assistantEvidence reads in the transaction of the observation what the local turn could have changed (D-245). The terminal of the host that names an
+// end is the proof that the process ended.
+func assistantEvidence(ctx context.Context, tx *sql.Tx, a assistantAttempt, ended bool) (*work.Evidence, error) {
+	workID := a.start.Scope.WorkID
+	st, _, err := loadState(ctx, tx, workID)
+	if err != nil {
+		return nil, err
+	}
+	var folder workstate.WorkFolder
+	var container sql.NullString
+	if err := tx.QueryRowContext(ctx, selectFolderSQL, workID).Scan(&folder.Path, &folder.Mode, &container); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	calls, err := queryAll(ctx, tx, selectToolCallsSQL, scanToolCall, workID)
+	if err != nil {
+		return nil, err
+	}
+	tools, err := roleToolsOf(ctx, tx, workID, "")
+	if err != nil {
+		return nil, err
+	}
+	return workstate.AttemptEvidence(st, a.start.ExecutionRequestID, folder, calls, tools, ended), nil
+}
+
 // applyAssistantProviderLimit records a terminal that the provider CLI ended at the limit of its login (IMPL-084 D-192). It is
-// the same command the core takes for a turn of the Work (LimitAttempt): the work holds until the reset, and the attempt ends as
-// limited without spending an attempt when the turn had no effect, or as an unknown effect awaiting reconciliation otherwise.
-func (s *Store) applyAssistantProviderLimit(ctx context.Context, tx *sql.Tx, a assistantAttempt, terminal workleasev1.LocalTerminalV1, ref, digest string) (workChange, error) {
+// the same command the core takes for a turn of the Work (LimitAttempt): the work holds until the reset, and the attempt ends by the facts of the
+// computer (D-245).
+func (s *Store) applyAssistantProviderLimit(ctx context.Context, tx *sql.Tx, a assistantAttempt, terminal workleasev1.LocalTerminalV1, ref, digest string, facts *work.Evidence) (workChange, error) {
 	until, err := time.Parse(time.RFC3339, terminal.ProviderLimitUntil)
 	if err != nil {
 		return noWorkChange, workleasev1.ErrInvalid
@@ -121,7 +154,7 @@ func (s *Store) applyAssistantProviderLimit(ctx context.Context, tx *sql.Tx, a a
 	result, err := s.applyInTx(ctx, tx, a.start.Scope.WorkID, ref, digest, func(st work.State) (work.State, []work.Event, []work.Outgoing, error) {
 		return st.LimitAttempt(work.LimitAttemptInput{
 			CommandRef: ref, Origin: threadcore.OriginSystem, ExecutionRequestID: a.start.ExecutionRequestID,
-			Reason: reason, UntilMs: max(until.UnixMilli(), 0), NowMs: s.clock.Now().UnixMilli(),
+			Reason: reason, UntilMs: max(until.UnixMilli(), 0), NowMs: s.clock.Now().UnixMilli(), Evidence: facts,
 		})
 	}, nil, nil)
 	return result.change, errors.Join(err, result.refusal)

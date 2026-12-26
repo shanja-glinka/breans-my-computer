@@ -75,6 +75,15 @@ func (l *Launcher) Launch(ctx context.Context, spec ports.AgentServerSpec) (port
 	if spec.Bin == "" {
 		return nil, errors.Join(ports.ErrNotStarted, errors.New("codex app-server binary is empty"))
 	}
+	var tracked trackedRunner
+	workIO, _ := ctx.(workProcessIO)
+	if spec.NativeCalls != nil {
+		var ok bool
+		tracked, ok = l.cfg.Sessions.(trackedRunner)
+		if !ok || workIO != nil {
+			return nil, errors.Join(ports.ErrNotStarted, errors.New("codex hands requires a dedicated tracked process runner"))
+		}
+	}
 	argv := []string{spec.Bin, "app-server"}
 	for _, setting := range spec.Settings {
 		argv = append(argv, "-c", setting)
@@ -97,7 +106,11 @@ func (l *Launcher) Launch(ctx context.Context, spec ports.AgentServerSpec) (port
 	var sess ports.Session
 	start := func() error {
 		var err error
-		sess, err = l.cfg.Sessions.Start(context.WithoutCancel(ctx), proc)
+		if tracked != nil {
+			sess, err = tracked.StartTracked(context.WithoutCancel(ctx), proc, nil)
+		} else {
+			sess, err = l.cfg.Sessions.Start(context.WithoutCancel(ctx), proc)
+		}
 		return err
 	}
 	var err error
@@ -108,22 +121,50 @@ func (l *Launcher) Launch(ctx context.Context, spec ports.AgentServerSpec) (port
 	}
 	if err != nil {
 		if sess != nil {
+			if tree, ok := sess.(sessionTree); tracked != nil && ok {
+				stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+				defer cancel()
+				return nil, errors.Join(err, tree.EndTree(stop, l.cfg.Grace))
+			}
 			sess.Kill()
 			return nil, errors.Join(err, sess.Wait())
 		}
 		return nil, errors.Join(ports.ErrNotStarted, err)
 	}
-	workIO, _ := ctx.(workProcessIO)
 	var home string
 	for _, entry := range spec.Env {
 		if value, ok := strings.CutPrefix(entry, "CODEX_HOME="); ok {
 			home = value
 		}
 	}
-	s := newServer(sess, spec.ToolCalls, l.cfg.WriteTimeout, home, workIO)
+	var s *server
+	if tracked == nil {
+		s = newServer(sess, spec.ToolCalls, l.cfg.WriteTimeout, home, workIO)
+	} else {
+		tree, ok := sess.(sessionTree)
+		if !ok {
+			sess.Kill()
+			return nil, errors.Join(ports.ErrNotStarted, errors.New("codex hands session cannot prove that its process tree ended"))
+		}
+		state := &nativeState{
+			decide: spec.NativeCalls, tree: tree, grace: l.cfg.Grace,
+			threads: make(map[string]nativeThread), accepted: make(map[nativeItem]bool), steered: make(map[string]map[string]bool),
+		}
+		s = newServerWithNative(sess, spec.ToolCalls, l.cfg.WriteTimeout, home, state)
+	}
 	if err := s.handshake(ctx, spec, l.cfg.HandshakeTimeout); err != nil {
 		closeErr := s.Close()
 		return nil, errors.Join(err, closeErr)
+	}
+	if tracked != nil {
+		setup, cancel := context.WithTimeout(ctx, l.cfg.HandshakeTimeout)
+		defer cancel()
+		if err := s.checkNativeExtensions(setup, ""); err != nil {
+			return nil, errors.Join(err, s.Close())
+		}
+		if err := configureNativeSkills(setup, s.call, spec.Dir, home, spec.SkillRoots); err != nil {
+			return nil, errors.Join(err, s.Close())
+		}
 	}
 	return s, nil
 }

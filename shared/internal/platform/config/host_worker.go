@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/caarlos0/env/v11"
+
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/loopv1"
 )
 
 // HostWorkerConfig is the whole configuration of cmd/hostworker.
@@ -21,8 +23,6 @@ type HostWorkerConfig struct {
 	// comma-separated set of them ("codex,claude") for a computer enrolled for mixed providers (IMPL-067 B7b); the first is
 	// the scope's first executor. Read it through PersonalExecutors.
 	PersonalExecutor string `env:"HOST_PERSONAL_EXECUTOR"`
-	// PersonalMaxActive is a positive local cap; server admission may impose a lower scope/group limit.
-	PersonalMaxActive int `env:"HOST_PERSONAL_MAX_ACTIVE" envDefault:"1"`
 	// WorkLeasePublicKey is HOST_WORK_LEASE_PUBLIC_KEY: base64 of Core's Ed25519 lease key (IMPL-083 phase 4 §4.1). Without it the
 	// computer verifies no local lease and announces no local Work lane; the old Bridge path stays.
 	WorkLeasePublicKey string `env:"HOST_WORK_LEASE_PUBLIC_KEY"`
@@ -165,6 +165,7 @@ func LoadHostWorker() (HostWorkerConfig, error) {
 	}
 	if cfg.PersonalKeyRoot != "" {
 		cfg.GeminiAPIKey, cfg.DeepSeekAPIKey = "", ""
+		cfg.Concurrency = loopv1.ComputerJobHostConcurrency
 	}
 	switch cfg.WorkExperimentBaseline {
 	case "", WorkBaselineNoTaskSession, WorkBaselineNoHandoff:
@@ -214,8 +215,6 @@ func LoadHostWorker() (HostWorkerConfig, error) {
 		if err := keys(map[string]string{"HOST_ORCH_KEY": cfg.OrchKey}); err != nil {
 			return HostWorkerConfig{}, err
 		}
-	} else if cfg.PersonalKeyRoot != "" && cfg.Concurrency > cfg.PersonalMaxActive {
-		cfg.Concurrency = cfg.PersonalMaxActive
 	}
 	if err := absoluteURL("HOST_ORCH_URL", cfg.OrchURL, false); err != nil {
 		return HostWorkerConfig{}, err

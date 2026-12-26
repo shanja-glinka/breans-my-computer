@@ -57,6 +57,9 @@ func (s *Store) ApplySkillCall(
 	if err := addPriorSkillCoverage(ctx, tx, workID, executionRequestID, &session); err != nil {
 		return workstate.Receipt{}, state, nil, err
 	}
+	if err := readProjectConditions(ctx, tx, state); err != nil {
+		return workstate.Receipt{}, state, nil, err
+	}
 	next, events, outgoing, nextSession, response, err := fn(state, session)
 	if err != nil {
 		return workstate.Receipt{}, state, nil, fmt.Errorf("participant skill transition: %w", err)
@@ -143,6 +146,9 @@ func (s *Store) ApplySkillCompletion(
 		return workstate.Receipt{}, state, err
 	}
 	if err := addPriorSkillCoverage(ctx, tx, workID, executionRequestID, &session); err != nil {
+		return workstate.Receipt{}, state, err
+	}
+	if err := readProjectConditions(ctx, tx, state); err != nil {
 		return workstate.Receipt{}, state, err
 	}
 	next, events, outgoing, nextSession, _, runErr := fn(state, session)

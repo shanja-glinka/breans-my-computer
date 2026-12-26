@@ -1195,6 +1195,14 @@ class WorkSwitchTest(unittest.TestCase):
         self.assertEqual(self.recorded("workcore-args"), "folder show --work w1")
         self.assertEqual(self.recorded("workcore-workdir"), "unset")
 
+    def test_folder_write_and_readonly_call_the_checked_work_core(self):
+        for command in ("write", "readonly"):
+            with self.subTest(command=command):
+                result = self.run_program("folders", command, "Prices 2026")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("-action verify-workcore", self.recorded("actions"))
+                self.assertEqual(self.recorded("workcore-args"), f"file {command} Prices 2026")
+
     def test_workcore_that_fails_its_check_is_not_run(self):
         open(os.path.join(self.version, "verify-refused"), "w").close()
         result = self.run_program("workcore", "works")

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/facts"
 )
 
 // Public roles (IMPL-071, step Z8). A role of a person is private until its owner publishes ONE saved revision of it with a
@@ -206,6 +208,7 @@ type PublicSkill struct {
 // (D-137: a tool is not forbidden unless the owner of the computer refuses it). The capabilities of the revision, the identifiers
 // of its skills and the owner of the role are not in it; the author is only a display name.
 type PublicProjection struct {
+	Facts  []facts.Fact
 	RoleID string
 	// Key is the key the role has when a pool pins it.
 	Key         string
@@ -233,6 +236,7 @@ func Project(rev Revision, description, author string, builtin bool, publishedAt
 		skills = append(skills, PublicSkill{Name: s.Name, WhenToUse: s.Description, Body: s.Body, Tools: slices.Clone(s.Tools)})
 	}
 	return PublicProjection{
+		Facts:  facts.Public(rev.Facts),
 		RoleID: rev.RoleID, Key: rev.Key, RevisionID: rev.ID, Revision: rev.Revision, Name: rev.Name, Description: description, Workspace: rev.Workspace,
 		Instructions: rev.Instructions, Skills: skills, Tools: slices.Clone(rev.Tools), Checks: slices.Clone(rev.Checks), Builtin: builtin,
 		Author: author, PublishedAt: publishedAt,

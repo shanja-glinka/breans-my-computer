@@ -7,8 +7,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/ports"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/meetingv1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workskillv1"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/projectjobs"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/ports/workstate"
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
@@ -19,7 +21,8 @@ import (
 // A check that fails returns the hand-in to the agent with what the program printed; after [MaxCheckReturns] returns in one
 // attempt the result is taken with the failure stated in its evidence, so the review and the owner see a fact and the work
 // never hangs on a check that cannot pass. A check that passed is stated in the evidence too: the reviewer is told by the
-// computer, not by the agent. A check the owner refused on the computer does not run, and the evidence says so (D-137).
+// computer, not by the agent. A check that runs the project (workcore project, D-223) goes on beside the hand-in: until it ends the
+// hand-in is returned, and that is none of the returns; one that had nothing to run or could not run here is stated as not run. A check the owner refused on the computer does not run, and the evidence says so (D-137).
 // For verified external project delivery, any unresolved or failed check keeps the success claim unstaged. The verifier may report
 // a blocker or submit a repair plan.
 
@@ -36,7 +39,12 @@ const (
 	checkOutcomeTimedOut   = "check_timed_out"
 	checkOutcomeNotStarted = "check_not_started"
 	checkOutcomeRefused    = "check_refused"
+	checkOutcomeRunning    = "check_running"
 )
+
+// maxRunningReturns is how many times in one attempt a check that still goes returns the hand-in. It is enough for the longest run of a
+// project, and a check that never ends for the content that is handed in does not hold the work.
+const maxRunningReturns = 15
 
 const (
 	// maxCheckOutputToAgent bounds the output of a failed check in the refusal the agent reads.
@@ -48,6 +56,7 @@ const (
 // ResultChecks runs the checks of the result of the role of an attempt.
 type ResultChecks struct {
 	tools     workstate.RoleToolStore
+	consent   RoleCommandConsent
 	folders   folderReader
 	exec      ToolExecutor
 	clock     ports.Clock
@@ -60,6 +69,20 @@ type ResultChecks struct {
 // the directory a check runs in for a work without a folder.
 func NewResultChecks(tools workstate.RoleToolStore, folders folderReader, exec ToolExecutor, clock ports.Clock, home string) *ResultChecks {
 	return &ResultChecks{tools: tools, folders: folders, exec: exec, clock: clock, home: home}
+}
+
+// WithRoleCommandConsent provides Core's live decision for the checks that require consent.
+func (c *ResultChecks) WithRoleCommandConsent(consent RoleCommandConsent) *ResultChecks {
+	c.consent = consent
+	return c
+}
+
+// roleCommandConsent gives image discovery the same consent source as result checks.
+func (c *ResultChecks) roleCommandConsent() RoleCommandConsent {
+	if c == nil {
+		return nil
+	}
+	return c.consent
 }
 
 // WithProjectWorkspace gives checks the same attempt workspace as the participant who hands in the result.
@@ -91,6 +114,9 @@ func (c *ResultChecks) run(ctx context.Context, st work.State, binding workskill
 
 func (c *ResultChecks) runForDelivery(ctx context.Context, st work.State, binding workskillv1.Binding, role, target string) (*checkVerdict, error) {
 	verdict := &checkVerdict{}
+	if target != "" && st.Trial.Active() {
+		return &checkVerdict{Refuse: true, Message: work.TrialRefusal}, nil
+	}
 	if target != "" {
 		proof, reason := c.proveDelivery(ctx, binding, st.Project.DeliveryMonitor, target)
 		if proof == nil {
@@ -133,8 +159,11 @@ func (c *ResultChecks) runForDelivery(ctx context.Context, st work.State, bindin
 	if err != nil {
 		return nil, err
 	}
-	returned := map[string]int{}
+	returned, waited := map[string]int{}, map[string]int{}
 	for _, call := range calls {
+		if call.ExecutionRequestID == executionRequestID && call.Outcome == checkOutcomeRunning {
+			waited[call.ToolName]++
+		}
 		if call.ExecutionRequestID == executionRequestID && (call.Outcome == checkOutcomeFailed || call.Outcome == checkOutcomeTimedOut) {
 			returned[call.ToolName]++
 		}
@@ -171,23 +200,56 @@ func (c *ResultChecks) runForDelivery(ctx context.Context, st work.State, bindin
 			}
 			continue
 		}
-		decision, err := c.tools.ToolDecision(ctx, st.Work.OwnerID, t.Digest)
+		if st.Trial.Active() && (!trialCommand(c.exec, t) || !trialFolder(st, dir)) {
+			if err := skip(checkOutcomeRefused, work.TrialRefusal); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		permission, err := permit(ctx, c.tools, c.consent, st.Work.OwnerID, t)
 		if err != nil {
 			return nil, err
 		}
 		switch {
-		case decision != workstate.ToolAllowed:
+		case permission == toolLocallyRefused:
 			err = skip(checkOutcomeRefused, "was refused by the owner on the computer")
+		case permission == toolForeignPending, permission == toolForeignRefused:
+			err = skip(checkOutcomeRefused, "requires the owner's permission in Breans")
+		case permission != toolPermitted:
+			err = skip(checkOutcomeNotStarted, "could not start because the owner's decision could not be checked")
 		case dir == "":
 			err = skip(checkOutcomeNotStarted, "has no directory to run in")
 		case !c.clock.Now().Before(deadline):
 			err = skip(checkOutcomeNotStarted, "did not fit the time the computer gives the checks of one hand-in")
 		default:
+			project := runsProject(c.exec, t.Tool)
+			runCtx := WithToolPlace(ctx, place)
+			if project {
+				runCtx = WithMeetingBasis(runCtx, MeetingBasis{Scope: meetingv1.WorkScope(workID)})
+			}
 			var run ToolRun
-			run, err = c.exec.Run(WithToolPlace(ctx, place), dir, t.Tool, nil, deadline.Sub(c.clock.Now()))
+			run, err = c.exec.Run(runCtx, dir, t.Tool, nil, deadline.Sub(c.clock.Now()))
 			if err != nil {
 				err = skip(checkOutcomeNotStarted, "could not be started")
 				break
+			}
+			if project && run.ExitCode == projectjobs.ExitNothingRan {
+				err = skip(checkOutcomeNotStarted, "ran nothing: "+cutLine(oneLine(run.Output), maxCheckOutputInEvidence))
+				break
+			}
+			if project && (run.TimedOut || run.ExitCode == projectjobs.ExitStillRuns) {
+				if waited[name] >= maxRunningReturns && target == "" {
+					err = skip(checkOutcomeNotStarted, "did not end on the content that is handed in")
+					break
+				}
+				verdict.Refuse = true
+				verdict.Message = fmt.Sprintf("The check %s of your role still runs on the computer. Nothing is handed in yet, and this is none of your returns. "+
+					"Wait for it with project_wait when you have it, change no files, and hand in again with work_prepare and a new request_id: the check is not started again while the files stay the same.\n--- what it says now ---\n%s",
+					name, tailText(run.Output, maxCheckOutputToAgent))
+				if target != "" {
+					verdict = deliveryRefusal("the role result check " + name + " still runs")
+				}
+				return verdict, record(t, checkOutcomeRunning)
 			}
 			if !run.TimedOut && run.ExitCode == 0 && (target == "" || deliveryRunSettled(run)) {
 				verdict.Evidence = append(verdict.Evidence, fmt.Sprintf("Check run by the computer: %s passed (exit 0).", name))
@@ -232,7 +294,8 @@ func (c *ResultChecks) checkPlace(ctx context.Context, st work.State, binding wo
 		if attempt.ExecutionRequestID == execution {
 			if key, _ := st.ProjectBox(attempt.ItemID); key != "" {
 				box, err := c.workspace.projectFolder(ctx, binding, mode, false)
-				return box.RealPath, ToolPlace{Folder: box.RealPath, Mode: box.Mode}, err
+				// What a check leaves is taken back only from a participant who changes nothing here while it runs.
+				return box.RealPath, ToolPlace{Folder: box.RealPath, Mode: box.Mode, Own: grantedWorkspace(st, attempt) == workbridgev1.WorkspaceRead}, err
 			}
 			break
 		}
@@ -265,9 +328,30 @@ func checkWorkspace(st work.State, executionRequestID string) string {
 // withCheckEvidence puts what the computer established first in the evidence of a result and keeps what the agent wrote
 // after it, within the bound of the evidence of a result.
 func withCheckEvidence(evidence, checks []string) []string {
-	out := make([]string, 0, len(checks)+len(evidence))
-	out = append(out, checks...)
-	out = append(out, evidence...)
+	return mergeEvidence(checks, agentEvidence(evidence))
+}
+
+// agentEvidence excludes reserved computer statements even inside multiline evidence.
+func agentEvidence(lines []string) []string {
+	var clean []string
+	for _, value := range lines {
+		var kept []string
+		for line := range strings.SplitSeq(value, "\n") {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "Check run by the computer:") || strings.HasPrefix(trimmed, "Check not run by the computer:") {
+				continue
+			}
+			kept = append(kept, line)
+		}
+		if len(kept) > 0 {
+			clean = append(clean, strings.Join(kept, "\n"))
+		}
+	}
+	return clean
+}
+
+func mergeEvidence(first, second []string) []string {
+	out := append(append([]string(nil), first...), second...)
 	if len(out) > work.MaxEvidenceItems {
 		out = out[:work.MaxEvidenceItems]
 	}

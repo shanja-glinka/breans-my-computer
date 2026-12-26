@@ -36,11 +36,21 @@ func (k *Kit) look(ctx context.Context, r projectjobs.Request, script command, f
 		out.Reason, out.Detail = projectjobs.ReasonBroken, "нет свободного порта"
 		return
 	}
-	script.env = append(script.env, "PORT="+strconv.Itoa(port))
+	script.env = append(slices.Clone(script.env), "PORT="+strconv.Itoa(port))
+	for i, word := range script.argv {
+		script.argv[i] = strings.ReplaceAll(word, portMark, strconv.Itoa(port))
+	}
 	at := size(log)
-	server, err := k.start(script, log)
+	guarded, cage, err := k.guard(ctx, r.Folder, script, runAccess(script))
 	if err != nil {
-		out.Reason, out.Detail = projectjobs.ReasonBroken, err.Error()
+		failed(out, err)
+		return
+	}
+	defer cage.clean()
+	defer func() { cage.sayClosed(log) }()
+	server, err := k.start(guarded, log)
+	if err != nil {
+		failed(out, err)
 		return
 	}
 	stopped := false
@@ -74,12 +84,16 @@ func (k *Kit) look(ctx context.Context, r projectjobs.Request, script command, f
 		out.Reason, out.Detail = projectjobs.ReasonBroken, errLogFull.Error()
 		return true
 	}
-	base := k.ready(ctx, server, port, func() string { return since(log.Name(), at, 256<<10) })
+	base := k.ready(ctx, server, cage, port, func() string { return since(log.Name(), at, 256<<10) })
 	if overflowed() {
 		return
 	}
 	select {
 	case <-server.ended:
+		if !server.guarded() {
+			failed(out, errUnguarded)
+			return
+		}
 		out.Reason, out.ExitCode = projectjobs.ReasonServerExited, stop()
 		return
 	default:
@@ -96,9 +110,15 @@ func (k *Kit) look(ctx context.Context, r projectjobs.Request, script command, f
 		}
 		base = base.ResolveReference(ref)
 	}
-	ctx, cancel := context.WithTimeout(ctx, k.pageLimit)
-	defer cancel()
-	seen, err := k.Look(ctx, PageRequest{URL: base.String(), Steps: r.Page.Steps, Width: r.Page.Width, Height: r.Page.Height, Shot: files.Shot, Cover: files.Cover})
+	if cage.dial != nil {
+		closed, err := forward(ctx, base, cage)
+		if err != nil {
+			out.Reason, out.Detail = projectjobs.ReasonBroken, err.Error()
+			return
+		}
+		defer closed()
+	}
+	seen, err := k.visit(ctx, base.String(), r.Page, files)
 	if overflowed() {
 		return
 	}
@@ -106,24 +126,52 @@ func (k *Kit) look(ctx context.Context, r projectjobs.Request, script command, f
 		out.Reason, out.Detail = projectjobs.ReasonPage, err.Error()
 		return
 	}
-	_, statErr := os.Stat(files.Shot)
-	seen.Shot = statErr == nil
 	out.Page = &seen
+}
+
+// visit opens one page in the isolated browser and records its evidence.
+func (k *Kit) visit(ctx context.Context, address string, page *projectjobs.Page, files projectjobs.Files) (projectjobs.PageSeen, error) {
+	ctx, cancel := context.WithTimeout(ctx, k.pageLimit)
+	defer cancel()
+	seen, err := k.Look(ctx, PageRequest{URL: address, Steps: page.Steps, Width: page.Width, Height: page.Height, Shot: files.Shot, Cover: files.Cover})
+	if err == nil && files.Shot != "" {
+		_, statErr := os.Stat(files.Shot)
+		seen.Shot = statErr == nil
+	}
+	return seen, err
+}
+
+// serves reports the command of a server: the port in its words is known to a look alone.
+func (c command) serves() bool {
+	return slices.ContainsFunc(c.argv, func(word string) bool { return strings.Contains(word, portMark) })
 }
 
 // ready waits until the server answers and returns its address: the one it prints, or the port it was given. A server that has
 // ended or stays silent has none.
-func (k *Kit) ready(ctx context.Context, server *process, port int, printed func() string) *url.URL {
+func (k *Kit) ready(ctx context.Context, server *process, cage cage, port int, printed func() string) *url.URL {
 	ctx, cancel := context.WithTimeout(ctx, k.readyLimit)
 	defer cancel()
 	client := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if cage.dial != nil {
+		client.Transport = &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, address string) (net.Conn, error) {
+			_, number, err := net.SplitHostPort(address)
+			if err != nil {
+				return nil, err
+			}
+			port, err := strconv.Atoi(number)
+			if err != nil {
+				return nil, err
+			}
+			return cage.dial(ctx, port)
+		}}
+	}
 	var other *url.URL
 	var otherAt time.Time
 	for {
 		for _, address := range addresses(printed(), port) {
 			page, answers := asks(ctx, client, address)
 			switch {
-			case !answers || !k.serves(ctx, server, address):
+			case !answers || cage.dial == nil && !k.serves(ctx, server, address): // a network of its own holds no neighbour
 			case page:
 				return address
 			case other == nil:
@@ -141,6 +189,36 @@ func (k *Kit) ready(ctx context.Context, server *process, port int, printed func
 		case <-time.After(300 * time.Millisecond):
 		}
 	}
+}
+
+// forward opens the port of a server that lives in a network of its own on this computer, under the same number, for the browser.
+func forward(ctx context.Context, address *url.URL, cage cage) (closed func(), err error) {
+	port, err := strconv.Atoi(portOf(address))
+	if err != nil {
+		return nil, err
+	}
+	var lc net.ListenConfig
+	l, err := lc.Listen(ctx, "tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		return nil, errors.New("порт " + strconv.Itoa(port) + " занят другой программой этого компьютера, страница не открыта")
+	}
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				up, err := cage.dial(ctx, port)
+				if err != nil {
+					_ = conn.Close()
+					return
+				}
+				join(conn, up)
+			}()
+		}
+	}()
+	return func() { _ = l.Close() }, nil
 }
 
 // addresses lists where the server may answer: the port it was given, then the local addresses it printed, in their order. A server

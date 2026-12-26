@@ -22,6 +22,8 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/videoengine"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/workapi"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/hostworker"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/projectjobs"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/workruntime"
 )
 
 // workFilesIdle is how long a stream of the bytes of a file may stay without a byte before it is cut off.
@@ -115,6 +117,16 @@ func newWorkFiles(cfg config.HostWorkerConfig, state, workCoreDir string, workCo
 		return nil, nil, err
 	}
 	transfer.SetKeptDir(state)
+	if workCoreDir != "" {
+		// The work core of this computer keeps the pictures in its data directory; the directory appears with the first look.
+		transfer.SetPageShot(func(workID, executionRequestID string) ([]byte, bool) {
+			jobs, err := projectjobs.OpenStore(projectjobs.Dir(workCoreDir), nil)
+			if err != nil {
+				return nil, false
+			}
+			return workruntime.AttemptPicture(&projectjobs.Service{Store: jobs}, workID, executionRequestID)
+		})
+	}
 	transfer.SetAttachmentReader(attachmentmedia.New(attachmentmedia.Config{
 		FFmpeg: cfg.FFmpeg, FindFFmpeg: installedAttachmentFFmpeg,
 		Whisper: cfg.Whisper, Model: cfg.WhisperModel,

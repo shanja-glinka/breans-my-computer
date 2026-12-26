@@ -44,8 +44,9 @@ import (
 type startupStage struct {
 	// Verify checks the launcher contract; nil where the host has no isolation or no login folder.
 	Verify func(ctx context.Context) error
-	// Prove proves the end of the interrupted turns; nil where Verify is nil, because only a
-	// launcher with absence marks makes "no record" a proof. An error means the journal could
+	// Prove proves the end of the interrupted turns; nil where neither a launcher with absence marks
+	// makes "no record" a proof nor the process groups of an earlier worker were ended first (a personal
+	// computer, D-238). An error means the journal could
 	// not be listed, so no principal can be named as safe: the start is refused.
 	Prove func(ctx context.Context) error
 	// Retire stops the legacy sessions; nil where the host has no work sessions.

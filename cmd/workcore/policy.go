@@ -14,7 +14,7 @@ import (
 // (IMPL-067 B4 N5): the directories of the CLIs and of the credentials, the keys, and the system library. The default
 // data directory of the work core, ~/.breans, is among them.
 func protectedHomeDirs() []string {
-	return []string{".ssh", ".gnupg", ".aws", ".azure", ".kube", ".docker", ".config", ".claude", ".codex", ".breans", "Library"}
+	return workruntime.ProtectedHomeDirs()
 }
 
 // homeDir returns the home directory of the user this process runs as, from the account database and not from the
@@ -71,19 +71,5 @@ func programHomeOf(executable func() (string, error)) string {
 
 // policyFor builds the policy for a known home directory, or the closed one for an empty home.
 func policyFor(home string, cfg config.WorkCoreConfig, uid int) workruntime.FolderPolicy {
-	pol := workruntime.FolderPolicy{UID: uid, SystemRoots: lookupSystemRoots()}
-	if home == "" {
-		pol.HomeUnknown = true
-	} else {
-		pol.Home = home
-		for _, d := range protectedHomeDirs() {
-			pol.Protected = append(pol.Protected, filepath.Join(home, d))
-		}
-	}
-	for _, dir := range []string{cfg.DataDir, cfg.PersonalKeyRoot} {
-		if dir != "" {
-			pol.Protected = append(pol.Protected, dir)
-		}
-	}
-	return pol
+	return workruntime.OwnerFolderPolicy(home, uid, lookupSystemRoots(), cfg.DataDir, cfg.PersonalKeyRoot)
 }

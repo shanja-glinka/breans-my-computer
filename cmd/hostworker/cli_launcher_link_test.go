@@ -152,3 +152,41 @@ func TestOrdinaryClaudeLauncherAliasPreservesCanonicalProfile(t *testing.T) {
 		t.Fatalf("canonical launcher profile: %q, %v", out, err)
 	}
 }
+
+// TestPinnedCodexPackageKeepsItsOwnParts guards the start of Codex: the copy finds the helper that lies beside the installed executable.
+func TestPinnedCodexPackageKeepsItsOwnParts(t *testing.T) {
+	root := t.TempDir()
+	for name, body := range map[string]string{
+		"codex-package.json":       "{}",
+		"bin/codex":                "#!/bin/sh\nat=\"$(dirname \"$0\")\"\n\"$at/codex-code-mode-host\"\n\"$at/../codex-path/rg\"\n",
+		"bin/codex-code-mode-host": "#!/bin/sh\nprintf host,\n",
+		"codex-path/rg":            "#!/bin/sh\nprintf rg\n",
+	} {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bin, err := processRunner{}.Resolve(filepath.Join(root, "bin", "codex"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := ports.Process{Executable: bin, WorkspaceCLI: bin, Argv: []string{bin.Path}, Env: []string{"PATH=/usr/bin:/bin"}}
+	cleanup, err := pinClaudeLauncher(&p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), p.Argv[0])
+	cmd.Env = p.Env
+	out, err := cmd.Output()
+	if err != nil || string(out) != "host,rg" || p.Argv[0] == bin.Path {
+		t.Fatalf("pinned Codex package: %q, %v", out, err)
+	}
+	cleanup()
+	if _, err := os.Stat(filepath.Join(root, "codex-path", "rg")); err != nil {
+		t.Fatalf("cleanup reached the installed package: %v", err)
+	}
+}

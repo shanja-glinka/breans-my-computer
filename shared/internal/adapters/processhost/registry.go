@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -23,13 +24,12 @@ const groupEnv = "BREANS_GROUP"
 // errProcessGone reports a process that exited while its environment was read.
 var errProcessGone = errors.New("process is gone")
 
-// Registry keeps one record per process group that a personal computer's model CLI runs in (IMPL-059 B15b). Each run has
-// a group of its own, so ending the worker's group does not reach it; the record lets the next start of the worker end
-// what a crashed worker left running. A record holds the group id, the start time of the group leader as ps prints it
-// (lstart), the boot the run belongs to and the run's marker (groupEnv). The reaper ends a recorded group only when one of its
-// live processes carries the run's marker in its environment, and only in the boot that wrote the record.
+// Registry records the process groups of a personal computer across restarts. Each record holds the group id,
+// leader start time, boot, marker and journal turn. Only a live member carrying the recorded marker in the same boot
+// proves that the worker can end the group. The turn identifies the journal entry that must wait for that proof.
 type Registry struct {
 	dir string
+	mu  sync.Mutex
 	// env reads the environment a process started with. NewRegistry sets the platform reader; tests replace it.
 	env func(pid int) ([]string, error)
 }
@@ -41,6 +41,7 @@ type ReapResult struct {
 	// Undecided lists the groups whose record was kept and nothing in them was signalled, because the ownership of a
 	// process could not be read or the boot could not be named. The next start tries again.
 	Undecided []int
+	pending   []groupRecord
 }
 
 // NewRegistry opens the directory of group records, creating it with mode 0700 when it is missing.
@@ -63,10 +64,9 @@ func newMarker() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
-// markRun prepares cfg for a run: when cfg has a registry, the run gets a fresh marker in its environment, and the
-// marker is returned for the record. Without a registry it changes nothing and returns "".
+// markRun gives a registered run or tracked session a fresh marker in its environment.
 func markRun(cfg *Config) (string, error) {
-	if cfg.Registry == nil {
+	if cfg.Registry == nil && !cfg.TrackTree {
 		return "", nil
 	}
 	marker, err := newMarker()
@@ -84,7 +84,12 @@ func markRun(cfg *Config) (string, error) {
 // record stores group pgid, whose leader is the process with the same id, with the leader's start time, the current boot
 // and the run's marker. A leader that has already exited records nothing: its group is ended by the caller's normal
 // cleanup.
-func (r *Registry) record(pgid int, marker string) error {
+func (r *Registry) record(pgid int, marker, turn string) error {
+	if turn == "" {
+		turn = "-"
+	} else if !validMarker(turn) {
+		return errors.New("invalid launcher turn")
+	}
 	start, found, err := leaderStart(pgid)
 	if err != nil {
 		return err
@@ -102,13 +107,15 @@ func (r *Registry) record(pgid int, marker string) error {
 	if err != nil {
 		return fmt.Errorf("write process group record: %w", err)
 	}
-	_, werr := fmt.Fprintf(f, "%d %s %s %s\n", pgid, start, boot, marker)
+	_, werr := fmt.Fprintf(f, "%d %s %s %s turn=%s\n", pgid, start, boot, marker, turn)
 	serr := f.Sync()
 	cerr := f.Close()
 	if err := errors.Join(werr, serr, cerr); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("write process group record: %w", err)
 	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if err := os.Rename(tmp, filepath.Join(r.dir, name)); err != nil {
 		_ = os.Remove(tmp)
 		return fmt.Errorf("publish process group record: %w", err)
@@ -137,8 +144,7 @@ func (r *Registry) Reap(ctx context.Context, grace time.Duration) (ReapResult, e
 	if err != nil {
 		return res, fmt.Errorf("read process group registry: %w", err)
 	}
-	boot, bootErr := bootID()
-	var failures []error
+	var records []groupRecord
 	for _, entry := range entries {
 		path := filepath.Join(r.dir, entry.Name())
 		rec, ok := readRecord(path, entry.Name())
@@ -147,54 +153,81 @@ func (r *Registry) Reap(ctx context.Context, grace time.Duration) (ReapResult, e
 			_ = os.Remove(path)
 			continue
 		}
-		if bootErr != nil {
+		records = append(records, rec)
+	}
+	return r.reapRecords(ctx, grace, records)
+}
+
+// Blocks reports whether any unresolved group could belong to this turn. A legacy record without a binding blocks every turn.
+func (res ReapResult) Blocks(turn string) bool {
+	return len(res.Undecided) != len(res.pending) || slices.ContainsFunc(res.pending, func(rec groupRecord) bool {
+		return rec.turn == "" || rec.turn == turn
+	})
+}
+
+// Retry rechecks only the records left unresolved at startup. New runs never enter this set.
+func (r *Registry) Retry(ctx context.Context, grace time.Duration, previous ReapResult) (ReapResult, error) {
+	return r.reapRecords(ctx, grace, previous.pending)
+}
+
+func (r *Registry) reapRecords(ctx context.Context, grace time.Duration, records []groupRecord) (ReapResult, error) {
+	var res ReapResult
+	boot, bootErr := bootID()
+	var failures []error
+	for _, rec := range records {
+		var err error
+		ended, uncertain := false, bootErr != nil
+		if !uncertain && rec.boot == boot {
+			ended, uncertain, err = r.reapGroup(ctx, rec, grace)
+		}
+		if uncertain || err != nil {
+			res.pending = append(res.pending, rec)
 			res.Undecided = append(res.Undecided, rec.pgid)
-			continue
-		}
-		if rec.boot != boot {
-			// Another boot: its processes are gone, and their ids mean nothing in this boot.
-			_ = os.Remove(path)
-			continue
-		}
-		current, found, err := leaderStart(rec.pgid)
-		if err != nil {
-			failures = append(failures, err)
-			continue
-		}
-		if found && current != rec.start {
-			// The id was reused, so the recorded group is gone; the new process is not ours to signal.
-			_ = os.Remove(path)
-			continue
-		}
-		marked, unknown, err := r.membership(ctx, rec)
-		if err != nil {
-			failures = append(failures, err)
-			continue
-		}
-		switch {
-		case marked:
-			// A member carries the run's 128-bit marker, so the whole group is the run's: a reused id cannot hold such a process.
-			if err := endGroup(ctx, rec.pgid, grace); err != nil {
-				failures = append(failures, fmt.Errorf("end group %d: %w", rec.pgid, err))
-				continue
+			if err != nil {
+				failures = append(failures, err)
 			}
-			res.Ended = append(res.Ended, rec.pgid)
-		case unknown:
-			// No member is marked, but one cannot be read: nothing is signalled, and the next start tries again.
-			res.Undecided = append(res.Undecided, rec.pgid)
 			continue
 		}
-		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if ended {
+			res.Ended = append(res.Ended, rec.pgid)
+		}
+		if err := r.forgetEarlier(rec); err != nil {
 			failures = append(failures, err)
 		}
 	}
 	return res, errors.Join(failures...)
 }
 
-// groupRecord is one parsed record: "<pgid> <lstart...> <boot> <marker>".
+// forgetEarlier leaves a new record under a reused group id intact, even if it appeared during the membership check.
+func (r *Registry) forgetEarlier(rec groupRecord) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	name := strconv.Itoa(rec.pgid)
+	if current, ok := readRecord(filepath.Join(r.dir, name), name); ok && current == rec {
+		return r.forget(rec.pgid)
+	}
+	return nil
+}
+
+func (r *Registry) reapGroup(ctx context.Context, rec groupRecord, grace time.Duration) (ended, uncertain bool, err error) {
+	current, found, err := leaderStart(rec.pgid)
+	if err != nil || found && current != rec.start {
+		return false, false, err
+	}
+	marked, unknown, err := r.membership(ctx, rec)
+	if err != nil || !marked {
+		return false, unknown, err
+	}
+	if err := endGroup(ctx, rec.pgid, grace); err != nil {
+		return false, true, fmt.Errorf("end group %d: %w", rec.pgid, err)
+	}
+	return true, false, nil
+}
+
+// groupRecord includes the journal turn, "-" for a non-model process or "" for a record predating the binding.
 type groupRecord struct {
-	pgid                int
-	start, boot, marker string
+	pgid                      int
+	start, boot, marker, turn string
 }
 
 // readRecord parses the record file name; ok is false for anything that is not a record of this format.
@@ -214,7 +247,17 @@ func readRecord(path, name string) (rec groupRecord, ok bool) {
 	if len(f) < 4 || f[0] != name {
 		return groupRecord{}, false
 	}
-	rec = groupRecord{pgid: id, start: strings.Join(f[1:len(f)-2], " "), boot: f[len(f)-2], marker: f[len(f)-1]}
+	var turn string
+	if value, tagged := strings.CutPrefix(f[len(f)-1], "turn="); tagged {
+		f = f[:len(f)-1]
+		if len(f) < 4 {
+			return groupRecord{}, false
+		}
+		if value == "-" || validMarker(value) {
+			turn = value
+		}
+	}
+	rec = groupRecord{pgid: id, turn: turn, start: strings.Join(f[1:len(f)-2], " "), boot: f[len(f)-2], marker: f[len(f)-1]}
 	if rec.start == "" || rec.boot == "" || !validMarker(rec.marker) {
 		return groupRecord{}, false
 	}

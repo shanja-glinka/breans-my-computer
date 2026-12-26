@@ -118,12 +118,17 @@ func sameTaskRuntime(prior, want taskPassport, env ports.Envelope) bool {
 // taskRootName names the root of a task session: the owner, the container and the work of the run and the key, hashed, so a key of one work
 // never names the root of another.
 func taskRootName(env ports.Envelope, s workbridgev1.TaskSessionRun) string {
+	return keptRootName(taskRootPrefix, env.Authority.BudgetOwnerID, env.Authority.ContainerID, env.Payload.WorkAttempt.WorkID, s.Key)
+}
+
+// keptRootName names a root that outlives its attempts by the hash of the fields that own it.
+func keptRootName(prefix string, fields ...string) string {
 	h := sha256.New()
-	for _, f := range []string{env.Authority.BudgetOwnerID, env.Authority.ContainerID, env.Payload.WorkAttempt.WorkID, s.Key} {
+	for _, f := range fields {
 		_, _ = h.Write([]byte(f))
 		_, _ = h.Write([]byte{0})
 	}
-	return taskRootPrefix + hex.EncodeToString(h.Sum(nil))[:40]
+	return prefix + hex.EncodeToString(h.Sum(nil))[:40]
 }
 
 // holdTask takes the exclusive lock of the root of a task session without waiting: a second turn of the same session at the same time is refused
@@ -152,31 +157,42 @@ var errTaskBusy = errors.New("task session busy")
 
 // readPassport reads the passport of a root; a missing, unreadable or malformed one is none.
 func readPassport(root string) (taskPassport, bool) {
-	dir, err := os.OpenRoot(root)
-	if err != nil {
-		return taskPassport{}, false
-	}
-	defer func() { _ = dir.Close() }()
-	f, err := dir.OpenFile(taskPassportName, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
-	if err != nil {
-		return taskPassport{}, false
-	}
-	defer func() { _ = f.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(f, maxTaskPassportBytes+1))
-	if err != nil || len(raw) > maxTaskPassportBytes {
-		return taskPassport{}, false
-	}
 	var p taskPassport
-	if json.Unmarshal(raw, &p) != nil {
+	if !readRootJSON(root, taskPassportName, maxTaskPassportBytes, &p) {
 		return taskPassport{}, false
 	}
 	return p, true
 }
 
+// readRootJSON reads one record of a root into v without following a link; a missing, unreadable, malformed or too large one is false.
+func readRootJSON(root, name string, limit int64, v any) bool {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = dir.Close() }()
+	f, err := dir.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
+	return err == nil && int64(len(raw)) <= limit && json.Unmarshal(raw, v) == nil
+}
+
 // writePassport replaces the passport of a root atomically: a temporary file synced and renamed over it.
 func writePassport(root string, p taskPassport) error {
-	raw, err := json.Marshal(p)
+	return writeRootJSON(root, taskPassportName, p)
+}
+
+// writeRootJSON replaces one record of a root atomically, as [writePassport] says.
+func writeRootJSON(root, name string, v any) error {
+	raw, err := json.Marshal(v)
 	if err != nil {
+		return err
+	}
+	tmp := name + ".tmp"
+	if err := writeRootFile(root, tmp, string(raw)); err != nil {
 		return err
 	}
 	dir, err := os.OpenRoot(root)
@@ -184,23 +200,7 @@ func writePassport(root string, p taskPassport) error {
 		return err
 	}
 	defer func() { _ = dir.Close() }()
-	tmp := taskPassportName + ".tmp"
-	f, err := dir.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(raw); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return dir.Rename(tmp, taskPassportName)
+	return dir.Rename(tmp, name)
 }
 
 // passportFor is the passport this turn would leave: everything the next turn is compared with, without the native id and the turn.
@@ -284,6 +284,30 @@ func (w *Worker) beginTask(ctx context.Context, env ports.Envelope, exec ports.C
 	return w.beginTaskOn(ctx, env, exec, caps, turn, nil)
 }
 
+// takeRoot holds the kept root for the attempt and names it there as the running one, or returns the code of the refusal.
+func (w *Worker) takeRoot(ctx context.Context, root, attemptID string) (t *taskTurn, code string) {
+	lock, err := holdTask(root)
+	if err != nil {
+		if errors.Is(err, errTaskBusy) {
+			return nil, "task_session_busy"
+		}
+		return nil, "task_session_unavailable"
+	}
+	t = &taskTurn{root: root, lock: lock}
+	if prior := readActive(root); prior != "" && !w.stopProven(ctx, root, prior) {
+		// A turn ran in this root and the stop of its CLI is not proven (finish(false), a crash of the host): it may still write there,
+		// so no other turn goes on in it or starts in it, and the root is not touched. The refusal proves this attempt was never sent, and the
+		// attempt is offered again later, once the proof of that stop comes or the attempt is given up (owner's finding of 16 November).
+		t.release()
+		return nil, "task_session_unproven"
+	}
+	if err := writeRootFile(root, taskActiveName, attemptID); err != nil {
+		t.release()
+		return nil, "task_session_unavailable"
+	}
+	return t, ""
+}
+
 // beginTaskOn is beginTask for a turn that runs on the provider login of login. A computer with a login registry goes on in the native
 // session only on the login the passport names, at the generation it names: a passport without a login is login_unknown, another login
 // or generation is login_changed (IMPL-084 D-192 §4, r6 item 4). A nil login is a computer without a registry, and the passport is
@@ -297,27 +321,11 @@ func (w *Worker) beginTaskOn(ctx context.Context, env ports.Envelope, exec ports
 		return nil, ""
 	}
 	root := w.sessionRoot(env)
-	lock, err := holdTask(root)
-	if err != nil {
-		if errors.Is(err, errTaskBusy) {
-			return nil, "task_session_busy"
-		}
-		return nil, "task_session_unavailable"
+	t, code := w.takeRoot(ctx, root, env.AttemptID)
+	if code != "" {
+		return nil, code
 	}
-	if prior := readActive(root); prior != "" && !w.stopProven(ctx, root, prior) {
-		// A turn ran in this root and the stop of its CLI is not proven (finish(false), a crash of the host): it may still write the native session,
-		// so no other turn goes on in it or starts in it, and the root is not touched. The refusal proves this attempt was never sent, and the
-		// attempt is offered again later, once the proof of that stop comes or the attempt is given up (owner's finding of 16 November).
-		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-		_ = lock.Close()
-		return nil, "task_session_unproven"
-	}
-	if err := writeRootFile(root, taskActiveName, env.AttemptID); err != nil {
-		_ = syscall.Flock(int(lock.Fd()), syscall.LOCK_UN)
-		_ = lock.Close()
-		return nil, "task_session_unavailable"
-	}
-	t := &taskTurn{session: *s, root: root, lock: lock, execution: env.Payload.WorkAttempt.ExecutionRequestID, reason: "new_session"}
+	t.session, t.execution, t.reason = *s, env.Payload.WorkAttempt.ExecutionRequestID, "new_session"
 	turn.TaskSession = true
 	t.journalDir = w.taskJournalDir(exec, env, *turn)
 	if s.ResumeAfter == "" {

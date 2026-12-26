@@ -3,6 +3,7 @@ package hostworker
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/attachment"
@@ -12,6 +13,12 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 	orchv1 "github.com/shanja-glinka/agent-threads/services/main/internal/wire/orchv1"
 )
+
+const fileChangeUpdateText = "Чтобы менять файлы, программе «Мой компьютер» нужно обновиться. Она сделает это сама, когда освободится. Пока пришлю исправленную копию"
+
+type fileChangeBinder interface {
+	WithFileChange(ctx context.Context, run, words string) context.Context
+}
 
 func protectedRoleProfile(env ports.Envelope) bool {
 	grant := env.Payload.PersonalRole
@@ -83,6 +90,24 @@ func (w *Worker) personalRoleCapability(env ports.Envelope, caps ports.Capabilit
 	return ""
 }
 
+// roleAuthorityFailure returns only fixed reasons because a remote error can echo tool arguments.
+func roleAuthorityFailure(err error) string {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "cancelled"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, orch.ErrStaleFence):
+		return string(wire.CodeStaleFence)
+	}
+	switch code := wire.CodeOf(err); code {
+	case wire.CodeStaleFence, wire.CodeInvalidRequest, wire.CodeInvalidState, wire.CodeNotFound, wire.CodeForbidden,
+		wire.CodeUnauthenticated, wire.CodeUnavailable, wire.CodeInternal, wire.CodeProviderAuthorityChanged, wire.CodePermitDenied:
+		return string(code)
+	}
+	return "role_authority_unavailable"
+}
+
 func (w *Worker) callPersonalRoleTool(ctx context.Context, cancel context.CancelCauseFunc, link ports.PersonalRoleToolLink, env ports.Envelope, dir string, call ports.PersonalRoleToolCall) (ports.PersonalRoleToolResult, error) {
 	grant := env.Payload.PersonalRole
 	authority, route := env.Authority, env.SelectedRoute
@@ -101,44 +126,56 @@ func (w *Worker) callPersonalRoleTool(ctx context.Context, cancel context.Cancel
 	if frozen == nil || frozen.ValidateArguments(call.Arguments) != nil {
 		return ports.PersonalRoleToolResult{Code: "invalid_arguments", Message: "The tool call does not match the frozen role tool."}, nil
 	}
-	_, fault := clisupport.CommandArgv(frozen.Command)
+	argv, fault := clisupport.CommandArgv(frozen.Command)
 	if fault != "" {
 		return ports.PersonalRoleToolResult{Code: "invalid_arguments", Message: "The frozen role command is invalid."}, nil
 	}
 	runner, scoped := w.cfg.PersonalRoleRunner.(ScopedRoleRunner)
 	protected := protectedRoleProfile(env)
-	// A command a skill gives runs only in a helper with a working folder, through the runner Work uses (IMPL-085 review F02).
+	// A command a skill gives, and one the author wrote into the role itself, runs only in a helper with a working folder, through the runner
+	// Work uses (IMPL-085 review F02, D-156 item 3). The desktop commands of Breans keep the scope of a protected turn.
 	skillRunner, skillRuns := w.cfg.PersonalRoleRunner.(SkillRoleRunner)
 	place, inFolder := helperPlaceFrom(ctx)
-	fromSkill := frozen.SkillRef != ""
-	if fromSkill && (env.Payload.LoopParent == nil || !env.Payload.LoopParent.Workspace || !inFolder) {
-		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: "This command of a skill runs only in the working folder of a computer task's helper, and this run has none, so it was not run. Say so in your report."}, nil
+	authored := frozen.SkillRef != "" || protected && !clisupport.IsBreansDesktopCommand(argv)
+	if authored && (env.Payload.LoopParent == nil || !env.Payload.LoopParent.Workspace || !inFolder) {
+		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: "This command runs only in the working folder of a computer task's helper, and this run has none, so it was not run. Say so in your report."}, nil
 	}
-	if fromSkill && !skillRuns {
-		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: "This computer cannot run the commands of a skill yet, so it was not run. Say in your report that the owner can update Breans — My Computer."}, nil
+	if authored && !skillRuns {
+		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: "This computer cannot run this command yet, so it was not run. Say in your report that the owner can update Breans — My Computer."}, nil
 	}
 	observeOnly := grant.CommandScope == orchv1.CommandScopeObserveOnly
 	if observeOnly && !ObservationalPersonalRoleTool(*frozen) {
 		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: "Only observation is allowed for this task."}, nil
 	}
-	if binder, ok := w.cfg.PersonalRoleRunner.(SkillCallBinder); ok && fromSkill {
+	if binder, ok := w.cfg.PersonalRoleRunner.(SkillCallBinder); ok && authored {
 		bound, refusal := binder.BindSkillCall(ctx, frozen.Command, env.Payload.LoopParent)
 		if refusal != "" {
 			return ports.PersonalRoleToolResult{Code: "tool_refused", Message: refusal}, nil
 		}
 		ctx = bound
 	}
-	allowed, reason, err := link.PersonalRoleTool(ctx, env.AttemptID, env.Fence, call.ToolName, call.Arguments)
+	allowed, reason, ownerWords, err := link.PersonalRoleTool(ctx, env.AttemptID, env.Fence, call.ToolName, call.Arguments)
 	if err != nil {
+		if w.log != nil {
+			w.log.WarnContext(ctx, "personal role authority check failed", slog.String("attempt", env.AttemptID), slog.String("reason", roleAuthorityFailure(err)))
+		}
 		return ports.PersonalRoleToolResult{Code: "role_authority_unavailable", Message: "The current role permission could not be checked, so the command was not run."}, nil
 	}
 	if !allowed {
+		if reason == "computer_update_required" {
+			return ports.PersonalRoleToolResult{Code: reason, Message: fileChangeUpdateText}, nil
+		}
 		if reason == "" {
 			reason = "role permission denied"
 		}
 		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: reason}, nil
 	}
-	if protected && !scoped && !fromSkill {
+	changesFiles := orchv1.ChangesFiles(frozen.Command)
+	fileChange, binds := w.cfg.PersonalRoleRunner.(fileChangeBinder)
+	if changesFiles && (w.cfg.FileChanges == nil || !authored || !binds) {
+		return ports.PersonalRoleToolResult{Code: "computer_update_required", Message: fileChangeUpdateText}, nil
+	}
+	if protected && !scoped && !authored {
 		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: "The protected role runner is unavailable."}, nil
 	}
 	policy, policyOK := w.cfg.PersonalRoleRunner.(ports.PersonalRoleToolPolicy)
@@ -168,9 +205,13 @@ func (w *Worker) callPersonalRoleTool(ctx context.Context, cancel context.Cancel
 		_ = audit.FinishPersonalRoleTool(context.WithoutCancel(ctx), env.AttemptID, env.Fence, auditRecord.ID, ports.PersonalRoleToolOutcomeCancelled)
 		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: "The task was cancelled before the command started."}, nil
 	}
+	if changesFiles {
+		ctx = fileChange.WithFileChange(ctx, env.AttemptID, ownerWords)
+		defer w.cfg.FileChanges.Wake()
+	}
 	var result ports.PersonalRoleToolResult
 	switch {
-	case fromSkill:
+	case authored:
 		result, err = skillRunner.RunSkillPersonalRole(ctx, place.Folder, place.TurnDir, *frozen, call.Arguments)
 	case protected:
 		scope := ScopedRoleRun{ObserveOnly: observeOnly}

@@ -83,6 +83,9 @@ func (s State) PublishStatus(cmd PublishStatusInput) (State, []Event, []Outgoing
 	if last := s.NextSeq - 1; cmd.BasisSeq < 1 || cmd.BasisSeq > last {
 		return s, nil, nil, fmt.Errorf("%w: a status rests on event %d, the work has events 1 to %d", ErrInvalid, cmd.BasisSeq, last)
 	}
+	if strings.HasPrefix(strings.TrimSpace(cmd.Text), "{") && strings.Contains(cmd.Text, `"offer_order"`) {
+		return s.offerTeamOrder(cmd)
+	}
 	if s.Status != nil && s.Status.Text == cmd.Text && s.Status.BasisSeq == cmd.BasisSeq {
 		return s, nil, nil, nil
 	}

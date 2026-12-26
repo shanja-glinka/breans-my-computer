@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/loopv1"
 	ws1 "github.com/shanja-glinka/agent-threads/services/main/internal/wire/worksessionv1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/domain/devicegrant"
 )
@@ -30,6 +31,16 @@ const devicesTick = 2 * time.Second
 
 // UseDevices binds the accesses of the owner's computer before Run. A personal computer without them opens nothing that needs one.
 func (m *WorkSessions) UseDevices(a DeviceAccess) { m.devices = a }
+
+// UseAssistantHands includes native assistant processes in the device revocation proof.
+func (m *WorkSessions) UseAssistantHands(assistant *AssistantLoops) {
+	if assistant != nil {
+		m.stopConversationHands = assistant.stopConversationHands
+	}
+}
+
+// ComputerHome returns the account home used by the human terminal and assistant.
+func (m *WorkSessions) ComputerHome() string { return m.cfg.ComputerHome }
 
 // consent returns the refusal of what needs an access from the conversation: empty on a shared host, which has no owner's desktop, and while
 // the access holds.
@@ -80,7 +91,7 @@ func commandText(text string) bool {
 // startConsent is the refusal of a start: full access always needs an access, a sandboxed session only when its first input is a command of
 // the CLI. A sandboxed session needs one later, when its terminal is opened.
 func (m *WorkSessions) startConsent(args ws1.StartArgs) string {
-	if !args.Computer && !commandText(args.Context+args.Task) {
+	if !commandText(args.Context + args.Task) {
 		return ""
 	}
 	return m.consent(args.ConversationID)
@@ -92,7 +103,11 @@ func (m *WorkSessions) inputConsent(args ws1.InputArgs, k *keyState) string {
 	if !full && !commandText(args.Text) {
 		return ""
 	}
-	return m.consent(m.conversationOf(args.Key, args.ConversationID))
+	reason := m.consent(m.conversationOf(args.Key, args.ConversationID))
+	if full && reason == "" {
+		return "computer_session_denied"
+	}
+	return reason
 }
 
 // handleDevices answers one request about the devices over the terminal link. It works beside the link: writing the list takes the lock of
@@ -136,6 +151,7 @@ func (m *WorkSessions) devicesLoop(ctx context.Context) {
 	t := time.NewTicker(devicesTick)
 	defer t.Stop()
 	for {
+		m.retireLegacyPanes(ctx, false)
 		m.applyDevices(ctx)
 		select {
 		case <-ctx.Done():
@@ -169,6 +185,12 @@ func (m *WorkSessions) applyDevices(ctx context.Context) {
 	stopped := false
 	for _, conversation := range closed {
 		ended := true
+		if m.stopConversationHands != nil {
+			if err := m.stopConversationHands(ctx, conversation, loopv1.HandsAccessClosed); err != nil {
+				m.log.WarnContext(ctx, "computer work under a closed access is not proven stopped", slog.Any("error", err))
+				ended = false
+			}
+		}
 		for key := range full {
 			if !full[key] || m.conversationOf(key, "") != conversation {
 				continue

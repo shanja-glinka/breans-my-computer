@@ -18,6 +18,8 @@ type Request struct {
 	Width, Height int
 	// Screenshot is the absolute path of a new PNG file with the window after the last step; "" takes none.
 	Screenshot string
+	// Capture returns the final PNG in memory without requiring a file.
+	Capture bool
 	// Cover is the file for the picture of the page as it opened, before the steps; "" takes none. It is absolute like Screenshot.
 	Cover string
 	// AllowLocal opens the loopback addresses of this computer, and only on the port of URL: the server of the caller's own
@@ -65,6 +67,12 @@ type Result struct {
 	Steps   []StepResult
 	// FinalURL is the address after redirects and steps.
 	FinalURL string
+	// WindowWidth and ScrollWidth measure the viewport and document after the last step, in CSS pixels.
+	WindowWidth, ScrollWidth int
+	// OverflowElement names an element beyond the viewport when one was found.
+	OverflowElement string
+	// PNG holds the final viewport when Capture was requested.
+	PNG []byte
 }
 
 // MaxTextBytes bounds the text of a page.

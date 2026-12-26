@@ -24,7 +24,8 @@ type OwnerNoteInput struct {
 
 // OwnerQuestionInput is the command by which the core asks the owner a question about the root task of an assignment when no attempt
 // is open. The root task waits for the answer as it waits for a question of an attempt, and the answer makes it ready again. QuestionID
-// names the question, so a repeated command asks once. Options are the answers the owner chooses from.
+// names the question, so a repeated command asks once. Options are the answers the owner chooses from; when the question is about the
+// action an interrupted attempt of the root task began, the first of them says that the action happened.
 type OwnerQuestionInput struct {
 	CommandRef string
 	Origin     threadcore.Origin
@@ -70,8 +71,9 @@ func (s State) NoteOwnerOutcome(cmd OwnerNoteInput) (State, []Event, []Outgoing,
 
 // AskOwnerOutcome asks the owner a question about the root task of an assignment when no attempt is open. The question is asked by the
 // representative, belongs to the root task and waits for the answer: an answer to it makes the root task ready again through the same
-// path as an answer to a question of an attempt. The root task must be ready, accepted or submitted; a running, stopped or finished task
-// is refused with ErrInvalidTransition, and the caller asks again later. A question with the same id is refused with ErrConflict.
+// path as an answer to a question of an attempt. The root task must be ready, accepted, submitted, or wait on an external action its last
+// attempt began; a running, stopped or finished task is refused with ErrInvalidTransition, and the caller asks again later. A question with
+// the same id is refused with ErrConflict.
 func (s State) AskOwnerOutcome(cmd OwnerQuestionInput) (State, []Event, []Outgoing, error) {
 	if err := s.begin(cmd.CommandRef, cmd.Origin); err != nil {
 		return s, nil, nil, err
@@ -89,10 +91,13 @@ func (s State) AskOwnerOutcome(cmd OwnerQuestionInput) (State, []Event, []Outgoi
 	if err := s.refuseStopped("question"); err != nil {
 		return s, nil, nil, err
 	}
+	interrupted := s.unconfirmedAttempt(root)
 	switch root.State {
 	case ItemReady, ItemAccepted, ItemSubmitted:
 	default:
-		return s, nil, nil, fmt.Errorf("%w: item %q is %s, not open for a question", ErrInvalidTransition, root.ID, root.State)
+		if interrupted < 0 {
+			return s, nil, nil, fmt.Errorf("%w: item %q is %s, not open for a question", ErrInvalidTransition, root.ID, root.State)
+		}
 	}
 	if err := checkOptions(cmd.Options, false); err != nil {
 		return s, nil, nil, err
@@ -102,6 +107,9 @@ func (s State) AskOwnerOutcome(cmd OwnerQuestionInput) (State, []Event, []Outgoi
 	}
 	next := s.clone()
 	it := &next.Items[next.itemIndex(root.ID)]
+	if interrupted >= 0 {
+		closeAskedAttempt(next, it, &next.Attempts[interrupted], nil)
+	}
 	it.State, it.WaitReason, it.WaitDetail = ItemWaiting, WaitQuestion, ""
 	it.Revision++
 	ev := newEvent(&next, EventQuestionAsked, root.ID, cmd.CommandRef, cmd.Origin)

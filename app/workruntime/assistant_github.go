@@ -34,6 +34,9 @@ func (uc *AssistantAct) assistantGitHubRead(ctx context.Context, req workconvv1.
 	if err != nil {
 		return workconvv1.ActReceipt{}, err
 	}
+	if state.Trial.Active() {
+		return denied(work.TrialRefusal)
+	}
 	if !allowed || !ownerGitHubAssignment(state, req) {
 		return denied("private_owner_assignment_required")
 	}

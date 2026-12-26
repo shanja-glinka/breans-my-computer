@@ -274,6 +274,13 @@ func TestPolicyRegistrationRaisesExhaustedCapOnlyAfterMatchingAck(t *testing.T) 
 	if after.Work.Limits.CooperatorTurnsPerHour != 120 {
 		t.Fatal("confirmed cap missing")
 	}
+	// The changed limits gave the work a revision of its own; the commands of its roles are still those of the assembly it runs on.
+	if err := store.SetRoleToolsStale(ctx, workID, true); err != nil {
+		t.Fatal(err)
+	}
+	if stale, err := store.StaleRoleTools(ctx, workID); err != nil || len(stale) != 1 || stale[0].Revision != before.Work.ConfigRevision {
+		t.Fatalf("the assembly to read the commands from: %+v, %v, want %q", stale, err, before.Work.ConfigRevision)
+	}
 	limits := after.Work.Limits
 	limits.CooperatorTurnsPerHour = before.Work.Limits.CooperatorTurnsPerHour
 	if !reflect.DeepEqual(limits, before.Work.Limits) || !reflect.DeepEqual(after.Attempts, before.Attempts) || !reflect.DeepEqual(after.Progress, before.Progress) || !reflect.DeepEqual(after.Items, before.Items) || !reflect.DeepEqual(after.Work.Participants, before.Work.Participants) {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/jpeg"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/workrole"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workskillv1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/ports/workstate"
@@ -208,5 +210,29 @@ func TestWorkImageRoleToolStagesOnlyAnAuthorizedRealImage(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRoleImageDiscoveryUsesCurrentForeignConsent(t *testing.T) {
+	rig := newTelegramGateRig(t)
+	tool := workrole.Tool{Name: "image", ImageOutputVersion: workrole.ToolImageOutputVersionPNGBase64V1}
+	if err := rig.tools.ReplaceRoleTools(t.Context(), "work", map[string][]workrole.Tool{"assistant": {tool}}, workstate.RoleToolKey{RoleKey: "assistant", Name: tool.Name}); err != nil {
+		t.Fatal(err)
+	}
+	rig.tools.owners["work"] = "owner"
+	var decision string
+	consent := commandConsentFunc(func(workbridgev1.RoleCommandBody) (workbridgev1.RoleCommandResponse, error) {
+		if decision == "offline" {
+			return workbridgev1.RoleCommandResponse{}, errors.New("offline")
+		}
+		return workbridgev1.RoleCommandResponse{Foreign: true, Decision: decision}, nil
+	})
+	checks := NewResultChecks(rig.tools, nil, nil, nil, "").WithRoleCommandConsent(consent)
+	skills := NewSkills(rig.store).WithRoleTools(rig.tools).WithResultChecks(checks)
+	for _, decision = range []string{workbridgev1.RoleCommandPending, workbridgev1.RoleCommandAllowed, workbridgev1.RoleCommandRefused, "offline"} {
+		images, err := skills.roleImageOutput(t.Context(), telegramGateBinding())
+		if err != nil || images != (decision == workbridgev1.RoleCommandAllowed) {
+			t.Fatalf("decision %q: image discovery = %t, %v", decision, images, err)
+		}
 	}
 }

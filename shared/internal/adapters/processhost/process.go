@@ -32,14 +32,16 @@ type Config struct {
 	Env []string
 	// Dir is the working directory; empty keeps the caller's.
 	Dir string
-	// Signal, when set, receives every TERM/KILL the process host sends to
-	// the tree (cancellation, RSS or output limit, cleanup). A command that
-	// runs its payload under another UID (the host worker's isolated CLI
-	// user) cannot be signalled by this process, so the hook delivers it.
+	// Signal forwards TERM and KILL for Run and untracked sessions. The hook
+	// can deliver the signal for a payload running under the isolated CLI user.
 	Signal func(syscall.Signal)
 	// Registry, when set, records the process group of the run until its cleanup is verified, so that the next start of
 	// the host worker ends a group that a crash left running (see [Registry]). Nil records nothing.
 	Registry *Registry
+	// LauncherTurn binds a personal model process to its journal turn across a restart.
+	LauncherTurn string
+	// TrackTree lets an interactive session verify cleanup of its descendants outside its original process group.
+	TrackTree bool
 	// ImageAllowance and ImageBytes charge the image echoes of stdout apart from MaxOutput (stderr is never charged so): ImageBytes
 	// reports, for one complete line of stdout, how many of its bytes are image data (0 for any other line, which then counts against
 	// MaxOutput), and the sum of those bytes is bounded by ImageAllowance. A nil ImageBytes or a zero allowance keeps one limit for all
@@ -136,7 +138,7 @@ func Run(ctx context.Context, cfg Config, input []byte) ([]byte, error) {
 	close(treeReady)
 	if cfg.Registry != nil {
 		// A group that cannot be recorded is not run: it is ended now, so that no unrecorded group outlives a crash.
-		if err := cfg.Registry.record(cmd.Process.Pid, marker); err != nil {
+		if err := cfg.Registry.record(cmd.Process.Pid, marker, cfg.LauncherTurn); err != nil {
 			_ = signalGroup(cmd, syscall.SIGKILL)
 			_ = cmd.Wait()
 			return nil, fmt.Errorf("record process group: %w", err)

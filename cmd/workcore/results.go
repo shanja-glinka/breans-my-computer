@@ -26,15 +26,20 @@ const (
 	resultSweep = time.Minute
 )
 
+// resultGit is the git that never names or opens a file of the owner that looks like a secret.
+func resultGit() *gitbox.Git {
+	return gitbox.New(config.GitEnvironment()).WithSecrets(func(path string) bool {
+		return hostfiles.Filter{}.Check(strings.Split(path, "/")) != nil
+	})
+}
+
 // resultsOf returns the scenario of the results of the store, made on the first call.
 func resultsOf(store *worksqlite.Store, cfg config.WorkCoreConfig, logger *slog.Logger) *workruntime.WorkResults {
 	if v, ok := workResults.Load(store); ok {
 		return v.(*workruntime.WorkResults) //nolint:forcetypeassert // only this function stores into the map
 	}
-	git := gitbox.New(config.GitEnvironment()).WithSecrets(func(path string) bool {
-		return hostfiles.Filter{}.Check(strings.Split(path, "/")) != nil
-	})
-	var shots workruntime.PageShots
+	git := resultGit()
+	var shots workruntime.ResultShots
 	if projects, err := projectsAt(cfg.DataDir); err == nil {
 		shots = projects
 	}

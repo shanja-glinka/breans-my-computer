@@ -54,6 +54,10 @@ func (g *Git) SnapshotProjectBox(ctx context.Context, in workstate.ProjectSnapsh
 	if index, err := g.runProject(ctx, reg.path, "write-tree"); err != nil || index != baseTree {
 		return workstate.ErrProjectBoxDirty
 	}
+	// Even an attempt that changed nothing does not hand over a merge it left unfinished.
+	if err := g.projectMergeFinished(ctx, reg, head); err != nil {
+		return err
+	}
 	files, err := g.projectSnapshotChanges(ctx, reg.path, in)
 	if err != nil || len(files) == 0 {
 		return err

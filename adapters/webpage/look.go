@@ -198,27 +198,57 @@ func lookWith(ctx context.Context, program string, target *url.URL, r Request) (
 	if err := l.prepare(ctx); err != nil {
 		return Result{}, launchError(ctx, said.String(), err)
 	}
+	if r.Width != 0 || r.Height != 0 {
+		metrics := map[string]any{"width": cmp.Or(r.Width, 1280), "height": cmp.Or(r.Height, 800), "deviceScaleFactor": 1, "mobile": false}
+		if err := b.Call(ctx, b.PageSession(), "Emulation.setDeviceMetricsOverride", metrics, nil); err != nil {
+			return Result{}, launchError(ctx, said.String(), err)
+		}
+	}
 	if err := l.b.Navigate(ctx, target.String()); err != nil {
 		return Result{}, l.notOpened(ctx, err)
 	}
 	l.rest(ctx, loadLimit)
 	if r.Cover != "" {
-		if err := l.picture(ctx, r.Cover); err != nil {
+		if _, err := l.picture(ctx, r.Cover); err != nil {
 			return Result{}, err
 		}
 	}
 	out := Result{Steps: l.steps(ctx, r.Steps)}
-	var page struct{ Title, Text, URL string }
-	if err := l.b.Eval(ctx, l.b.PageSession(), `({Title: document.title, Text: (document.body?.innerText || "").slice(0, `+strconv.Itoa(MaxTextBytes)+`), URL: location.href})`, &page); err != nil {
+	var page struct {
+		Title, Text, URL, OverflowElement string
+		WindowWidth, ScrollWidth          int
+	}
+	if err := l.b.Eval(ctx, l.b.PageSession(), `(() => {
+		const width = window.innerWidth, scroll = document.documentElement.scrollWidth;
+		let element = "";
+		if (scroll > width) {
+			const nodes = document.getElementsByTagName("*");
+			let right = width;
+			for (let i = 0; i < Math.min(5000, nodes.length); i++) {
+				const e = nodes[i], edge = e.getBoundingClientRect().right + window.scrollX;
+				if (edge <= right || edge > scroll + 1) continue;
+				right = edge;
+				element = e.localName + (e.id ? "#" + e.id : e.classList.length ? "." + e.classList[0] : "");
+			}
+		}
+		return {Title: document.title, Text: (document.body?.innerText || "").slice(0, `+strconv.Itoa(MaxTextBytes)+`), URL: location.href,
+			WindowWidth: width, ScrollWidth: scroll, OverflowElement: element.slice(0, 120)};
+	})()`, &page); err != nil {
 		return Result{}, l.notOpened(ctx, err)
 	}
 	out.Title, out.Text, out.FinalURL = cleanText(page.Title, 300), readable(page.Text), page.URL
 	if dead(page.URL) {
 		out.Text, out.FinalURL = "", l.lastAsked()
 	}
-	if r.Screenshot != "" {
-		if err := l.picture(ctx, r.Screenshot); err != nil {
+	out.WindowWidth, out.ScrollWidth = page.WindowWidth, page.ScrollWidth
+	out.OverflowElement = cleanText(page.OverflowElement, 120)
+	if r.Screenshot != "" || r.Capture {
+		png, err := l.picture(ctx, r.Screenshot)
+		if err != nil {
 			return Result{}, err
+		}
+		if r.Capture {
+			out.PNG = png
 		}
 	}
 	l.mu.Lock()
@@ -446,25 +476,28 @@ func (l *looker) rest(ctx context.Context, limit time.Duration) {
 	}
 }
 
-// picture writes the window to a new file.
-func (l *looker) picture(ctx context.Context, path string) error {
+// picture captures the viewport and optionally writes a trimmed copy to a new file.
+func (l *looker) picture(ctx context.Context, path string) ([]byte, error) {
 	failed := func(err error) error {
 		return &Error{Code: CodeScreenshot, Cause: "снимок страницы не сохранён", Action: "Повторите просмотр", Err: err}
 	}
 	png, err := l.b.Screenshot(ctx)
 	if err != nil {
-		return failed(err)
+		return nil, failed(err)
+	}
+	if path == "" {
+		return png, nil
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|syscall.O_NOFOLLOW, 0o600) //nolint:gosec // the caller names a new file of its own
 	if err != nil {
-		return failed(err)
+		return nil, failed(err)
 	}
 	_, err = f.Write(trimmed(png))
 	if err = errors.Join(err, f.Close()); err != nil {
 		_ = os.Remove(path)
-		return failed(err)
+		return nil, failed(err)
 	}
-	return nil
+	return png, nil
 }
 
 // readable drops the control characters and the empty lines of the text of a page and cuts it to [MaxTextBytes].

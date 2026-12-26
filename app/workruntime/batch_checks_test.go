@@ -10,9 +10,61 @@ import (
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/workrole"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/ports"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/ports/workstate"
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
+
+func TestBatchChecksUseLiveConsentForEachRoleAndRetryAfterEnable(t *testing.T) {
+	r := newBatchRig(t, true)
+	check := r.tools.byWork["w1"]["dev"][1]
+	if err := r.tools.ReplaceRoleTools(t.Context(), "w1", r.tools.byWork["w1"], workstate.RoleToolKey{RoleKey: "qa", Name: check.Name}); err != nil {
+		t.Fatal(err)
+	}
+	var calls int
+	var decide func() (string, error)
+	r.checks.WithRoleCommandConsent(commandConsentFunc(func(body workbridgev1.RoleCommandBody) (workbridgev1.RoleCommandResponse, error) {
+		calls++
+		if body.RoleKey != "qa" || body.Digest != check.Fingerprint() {
+			t.Errorf("unexpected consent subject: %+v", body)
+		}
+		decision, err := decide()
+		return workbridgev1.RoleCommandResponse{Foreign: true, Decision: decision}, err
+	}))
+	// Decide changes after planning the key, before either role's copy of the check can start.
+	decide = func() (string, error) {
+		if calls == 1 {
+			return workbridgev1.RoleCommandAllowed, nil
+		}
+		return workbridgev1.RoleCommandRefused, nil
+	}
+	r.pass(t)
+	if r.exec.runs != 0 || calls != 2 || r.markOf(t).Outcome != work.BatchNotRun {
+		t.Fatalf("consent revoked after planning: runs = %d, lookups = %d, mark = %+v", r.exec.runs, calls, r.markOf(t))
+	}
+	decide = func() (string, error) { return workbridgev1.RoleCommandPending, nil }
+	for range MaxBatchRuns + 1 {
+		r.pass(t)
+	}
+	// A work does not wait for the answer: the reviews go on, and the outcome says that nothing was checked (D-233).
+	if mark := r.markOf(t); r.exec.runs != 0 || mark.Outcome != work.BatchRefused || !strings.Contains(mark.Detail, "has not enabled them yet") {
+		t.Fatalf("consent pending: runs = %d, mark = %+v", r.exec.runs, mark)
+	}
+	if held := r.store.states["w1"].Batches()[0].HeldReviews; len(held) != 0 {
+		t.Fatalf("the reviews wait for the owner's answer: %v", held)
+	}
+	decide = func() (string, error) { return "", errors.New("offline") }
+	r.pass(t)
+	if r.exec.runs != 0 || r.markOf(t).Outcome != work.BatchNotRun {
+		t.Fatalf("consent unavailable: runs = %d, mark = %+v", r.exec.runs, r.markOf(t))
+	}
+	decide = func() (string, error) { return workbridgev1.RoleCommandAllowed, nil }
+	r.exec.answer = ToolRun{ExitCode: 0}
+	r.pass(t)
+	if r.exec.runs != 1 || r.markOf(t).Outcome != work.BatchPassed {
+		t.Fatalf("consent restored on the same version: runs = %d, mark = %+v", r.exec.runs, r.markOf(t))
+	}
+}
 
 // memBatchRecords keeps the runs of the checks of the batches in memory, as the SQLite store does.
 type memBatchRecords struct {
@@ -426,12 +478,12 @@ type decisionErrTools struct {
 }
 
 // ToolDecision fails once the calls reach failFrom.
-func (d *decisionErrTools) ToolDecision(ctx context.Context, ownerID, digest string) (string, error) {
+func (d *decisionErrTools) ToolDecision(_ context.Context, ownerID, digest string) (string, error) {
 	d.calls++
 	if d.failFrom > 0 && d.calls >= d.failFrom {
 		return "", errors.New("the store of the decisions is gone")
 	}
-	return d.memTools.ToolDecision(ctx, ownerID, digest)
+	return d.localDecision(ownerID, digest), nil
 }
 
 // markOf returns the mark of the batch k1@4 in the state of the work.
@@ -514,7 +566,7 @@ func TestANotRunIsTriedAgainWithinTheBound(t *testing.T) {
 // not run and the batch is not checked, but this is no refusal of the owner that would let the acceptance go on.
 func TestAnUnreadableDecisionIsNoRefusal(t *testing.T) {
 	r := newBatchRig(t, true)
-	tools := &decisionErrTools{memTools: r.tools, failFrom: 2} // checksOf reads the decision once, the run a second time
+	tools := &decisionErrTools{memTools: r.tools, failFrom: 3} // The planning pass checks both roles that hold the tool.
 	r.checks = NewBatchChecks(r.store, tools, r.records, batchFolders{}, r.exec, r.tree, noDecisionClock{}, "/home")
 	r.pass(t)
 	if m := r.markOf(t); m.Outcome != work.BatchNotRun || r.exec.runs != 0 {

@@ -107,7 +107,7 @@ type reserved struct {
 // A choose that continues a note (IMPL-071 step Z7) starts the new branch at the tip of the branch the note names, which git confirmed (boxStart);
 // when git does not confirm it the choose is refused as note_branch_missing before the place of the box is reserved, so nothing is made, and only the
 // owner's explicit word (cont.startFromCurrent) starts it from the current branch. The note is read from the folder the owner chose, before any write.
-func (uc *FolderRequests) chooseBox(ctx context.Context, ans workstate.FolderAnswer, path, mode string, cont boxContinue) workstate.FolderAnswer {
+func (uc *FolderRequests) chooseBox(ctx context.Context, ans workstate.FolderAnswer, path, mode string, cont boxContinue, wantStack bool) workstate.FolderAnswer {
 	if mode == "" {
 		mode = workbridgev1.WorkspaceWrite
 	}
@@ -161,7 +161,7 @@ func (uc *FolderRequests) chooseBox(ctx context.Context, ans workstate.FolderAns
 	}
 	cur := uc.describe(view.Path)
 	ans.Outcome = workstate.FolderOK
-	ans.Folder = &workstate.FolderChoice{Name: filepath.Base(folder), Mode: view.Mode, Repo: true, Docs: cur.Docs, BoxBranch: plan.Branch}
+	ans.Folder = &workstate.FolderChoice{Name: filepath.Base(folder), Mode: view.Mode, Repo: true, RepositoryKey: uc.repositoryKey(ctx, folder), Docs: cur.Docs, BoxBranch: plan.Branch, Stack: uc.stack.inspect(view.Path, wantStack)}
 	return ans
 }
 

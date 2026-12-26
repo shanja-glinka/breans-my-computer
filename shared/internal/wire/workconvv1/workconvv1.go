@@ -199,6 +199,8 @@ const (
 	ReplyResult = "result"
 	// ReplyProgress is the representative’s text-only update to the owner of a personal Work.
 	ReplyProgress = "progress"
+	// ReplyUnderstanding is the representative's note to the conversation at the first delegation.
+	ReplyUnderstanding = "understanding"
 )
 
 // Refusal codes beyond the shared wire codes.
@@ -688,7 +690,7 @@ type CommandsStatusResponse struct {
 }
 
 // Reply is one reply of the representative to the human, in the order of Ord, which never resets. TextID
-// is the dedup key. Kind is ReplyQuestion, ReplyResult or ReplyProgress. QuestionID is set for a question.
+// is the dedup key. Kind is ReplyQuestion, ReplyResult, ReplyProgress or ReplyUnderstanding. QuestionID is set for a question.
 type Reply struct {
 	Ord                    int64  `json:"ord"`
 	TextID                 string `json:"textId"`

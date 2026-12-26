@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
+	"unicode"
 
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 )
@@ -16,14 +18,15 @@ const maxImageBytes = 5 << 20
 
 // outLine is one stdout line of a Claude Code process, reduced to the fields the host reads.
 type outLine struct {
-	Type        string          `json:"type"`
-	Subtype     string          `json:"subtype"`
-	IsError     bool            `json:"is_error"`
-	Usage       json.RawMessage `json:"usage"`
-	CommandUUID string          `json:"command_uuid"`
-	State       string          `json:"state"`
-	Message     json.RawMessage `json:"message"`
-	Response    json.RawMessage `json:"response"`
+	Type            string          `json:"type"`
+	Subtype         string          `json:"subtype"`
+	IsError         bool            `json:"is_error"`
+	Usage           json.RawMessage `json:"usage"`
+	ParentToolUseID string          `json:"parent_tool_use_id"`
+	CommandUUID     string          `json:"command_uuid"`
+	State           string          `json:"state"`
+	Message         json.RawMessage `json:"message"`
+	Response        json.RawMessage `json:"response"`
 	// Error is the word an assistant line carries for a refusal of the provider; raw, since another line may hold an object here.
 	Error json.RawMessage `json:"error"`
 	// RateLimitInfo is the limit of the login of a rate_limit_event line; "rejected" means that it is used up.
@@ -113,6 +116,18 @@ func encodeInput(in ports.TurnInput) (string, error) {
 		return "", errors.New("claude input is not encodable")
 	}
 	return string(raw), nil
+}
+
+// handsInput protects literal file mentions and leading slash commands from Claude's input processing.
+func handsInput(in ports.TurnInput) ports.TurnInput {
+	const joiner = "\u2060"
+	text := strings.ReplaceAll(in.Text, "@", "@"+joiner)
+	if rest := strings.TrimLeftFunc(text, unicode.IsSpace); strings.HasPrefix(rest, "/") {
+		offset := len(text) - len(rest)
+		text = text[:offset] + joiner + rest
+	}
+	in.Text = text
+	return in
 }
 
 // imageBlock reads one local image of an input. A file over 5 MiB, unreadable, or of a type Claude Code does not take is refused

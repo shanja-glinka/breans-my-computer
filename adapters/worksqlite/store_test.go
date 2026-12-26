@@ -174,6 +174,9 @@ func TestRoundTripKeepsEveryField(t *testing.T) {
 	dir := dataDir(t)
 	store := openStore(t, dir)
 	want := sampleState()
+	want.Items[2].Replaces = want.Items[1].ID
+	want.Items[2].Return = &work.PartReturn{By: "alice", Reason: "Мелкий текст <b>", Criterion: 2, OwnerQuote: &work.OwnerQuote{MessageID: "m1", Text: "крупно"}, Seq: 9, Attempt: "a-1"}
+	want.Attempts[1].Snapshot.ProjectRead = true
 	rec, got, err := store.Apply(ctx, workID, "cmd-1", "fp-1", fixedTransition(want, sampleEvents(), sampleOutgoing()))
 	if err != nil {
 		t.Fatalf("apply: %v", err)
@@ -184,6 +187,10 @@ func TestRoundTripKeepsEveryField(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("apply returned %+v, want %+v", got, want)
 	}
+	if err := store.SetEngineer(ctx, workID); err != nil {
+		t.Fatalf("record the engineering contract: %v", err)
+	}
+	want.Work.Engineer = true
 	loaded, err := store.Load(ctx, workID)
 	if err != nil {
 		t.Fatalf("load: %v", err)

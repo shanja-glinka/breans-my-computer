@@ -9,7 +9,6 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/adapters/clock"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/adapters/idgen"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/config"
-	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/gitbox"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/worknote"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/worksqlite"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/workruntime"
@@ -34,7 +33,7 @@ func resourcesOf(store *worksqlite.Store, cfg config.WorkCoreConfig) *workruntim
 	if v, ok := boxResources.Load(store); ok {
 		return v.(*workruntime.BoxResources) //nolint:forcetypeassert // only this function stores into the map
 	}
-	git := gitbox.New(config.GitEnvironment())
+	git := resultGit()
 	hostClock := clock.NewSystem()
 	// The release writes the note of the work while its copy is still there (IMPL-071 Z7, D-143).
 	notes := workruntime.NewWorkNoteWriter(store, worknote.New(git, hostClock.Now), git, folderPolicy(cfg), hostClock).WithBoxes(git)

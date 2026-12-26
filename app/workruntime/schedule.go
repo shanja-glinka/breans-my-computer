@@ -27,18 +27,22 @@ type ScheduleRequest struct {
 // store writes the attempt, the new state and the execute request in one Apply. The
 // transition calls no executor; Deliver hands the execute request over after the commit.
 type Schedule struct {
+	audience       ExchangeAudience
 	store          workstate.Store
 	ids            ports.IDGenerator
 	clock          ports.Clock
 	journal        journalReader
 	docs           repoDocReader
+	stack          StackReader
 	tools          roleToolReader
 	team           TeamStore
+	runs           ProjectRuns
 	stage          func(context.Context, TurnStage)
 	grants         BridgeGrants
 	log            *slog.Logger
 	first          firstRoutes
 	deliveryChecks *ResultChecks
+	interrupted    *Interrupted
 }
 
 // BridgeGrants asks Core for the Bridge grant of a Work (IMPL-083 phase 4 L1): a registration that negotiates route grants. It is the same
@@ -91,6 +95,12 @@ type repoDocReader interface {
 type journalReader interface {
 	// JournalEvents returns up to limit stored events of the work with seq at least from, in order.
 	JournalEvents(ctx context.Context, workID string, from int64, limit int) ([]workstate.JournalEvent, error)
+}
+
+// WithInterrupted makes the schedule tell an attempt what the one before it left when it was cut off (D-245). It returns uc.
+func (uc *Schedule) WithInterrupted(i *Interrupted) *Schedule {
+	uc.interrupted = i
+	return uc
 }
 
 // NewSchedule wires the scenario to the store of the works and to the identifier generator.
@@ -189,8 +199,13 @@ func (uc *Schedule) Execute(ctx context.Context, req ScheduleRequest) (CommandRe
 	if uc.tools != nil {
 		in.RoleTools = uc.tools.RoleToolNotes(ctx, st)
 	}
+	if len(slots) > 0 {
+		var combine string
+		in.Interrupted, in.EndedRuns, combine = uc.interrupted.Prepare(ctx, st, nowMs(uc.clock))
+		in.RoleTools = withCombineNote(st, in.RoleTools, combine)
+	}
 	if slices.ContainsFunc(st.Items, func(it work.Item) bool { return it.State == work.ItemReady || it.State == work.ItemAccepted }) {
-		in.Team = teamFacts(ctx, uc.team, req.WorkID)
+		in.Team = teamFacts(ctx, uc.team, uc.stack, uc.runs, req.WorkID)
 	}
 	if st.Work.Coop {
 		// Only a work whose Core announced cooperation carries the time: it stamps the attempts into the journal, which a
@@ -204,6 +219,10 @@ func (uc *Schedule) Execute(ctx context.Context, req ScheduleRequest) (CommandRe
 			}
 		}
 	}
+	var facts projectFacts
+	if st.Resource != nil {
+		ctx = projectRead(ctx, uc.store, uc.audience, req.WorkID, nowMs(uc.clock), &facts)
+	}
 	var posted []work.Outgoing
 	var held, projectPeerPaths []string
 	p, err := bind("Schedule", in, "", func(s work.State) (work.State, []work.Event, []work.Outgoing, error) {
@@ -212,6 +231,7 @@ func (uc *Schedule) Execute(ctx context.Context, req ScheduleRequest) (CommandRe
 		}
 		cmd := in
 		cmd.Held = held
+		cmd.ProjectConditions = facts.memory.Conditions
 		cmd.ProjectPeerPaths = projectPeerPaths
 		next, events, outs, err := s.Schedule(cmd)
 		posted = outs

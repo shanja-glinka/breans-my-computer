@@ -82,6 +82,14 @@ func (s State) AcceptMessage(cmd AcceptMessageInput) (State, []Event, []Outgoing
 	if err := s.checkReplyInput(cmd); err != nil {
 		return s, nil, nil, err
 	}
+	if cmd.Reply != nil {
+		reply := *cmd.Reply
+		reply.ResultRootID = ""
+		if cmd.ReplyToQuestionID == "" && reply.Entries[0].State == ReplyLive {
+			reply.ResultRootID = s.publishedResultRoot(cmd.ReplyResultTextID)
+		}
+		cmd.Reply = &reply
+	}
 	if cmd.ReplyToQuestionID != "" {
 		return s.acceptReply(cmd)
 	}
@@ -113,12 +121,13 @@ func (s State) acceptReply(cmd AcceptMessageInput) (State, []Event, []Outgoing, 
 	if cmd.AuthorID != s.Work.OwnerID && !s.questionOfAuthor(q, cmd.AuthorID) {
 		return s, nil, nil, fmt.Errorf("%w: %q answers only the questions of its own assignments, not question %q", ErrForbidden, cmd.AuthorID, q.ID)
 	}
-	if err := refuseChoice(q, cmd.Text); err != nil {
+	if err := s.refuseChoice(q, cmd.AuthorID, cmd.Text); err != nil {
 		return s, nil, nil, err
 	}
 	next := s.clone()
 	ev := newEvent(&next, EventMessageAccepted, q.ItemID, cmd.CommandRef, cmd.Origin)
 	evs := []Event{ev, answerQuestion(&next, qi, cmd.MessageID, cmd.CommandRef, cmd.Origin)}
+	settleAskedAction(&next, q, cmd.Text)
 	next.Messages = append(next.Messages, Message{
 		ID:                cmd.MessageID,
 		AuthorID:          cmd.AuthorID,
@@ -259,11 +268,36 @@ func (s State) acceptNew(cmd AcceptMessageInput) (State, []Event, []Outgoing, er
 	return next, []Event{ev, assigned}, nil, nil
 }
 
+// AskGoesToLead reports whether an owner-directed question from this attempt goes through the representative.
+func (s State) AskGoesToLead(executionRequestID, addressedTo string) bool {
+	lead := s.Work.RepresentativeID
+	if lead == "" || s.Work.LocalOnly || addressedTo != "" && addressedTo != s.Work.OwnerID && addressedTo != lead {
+		return false
+	}
+	if p, ok := s.participant(lead); !ok || !p.reads() {
+		return false
+	}
+	ai := s.attemptIndex(executionRequestID)
+	if ai < 0 || s.Attempts[ai].ParticipantID == lead || s.disposition(ai) != threadcore.DispositionJudge {
+		return false
+	}
+	it, ok := s.Item(s.Attempts[ai].ItemID)
+	if !ok {
+		return false
+	}
+	if isHumanRoot(it) {
+		if mi := s.messageIndex(it.SourceMessageID); mi >= 0 && s.Messages[mi].AddressedTo == s.Attempts[ai].ParticipantID {
+			return false
+		}
+	}
+	return true
+}
+
 // Ask records a question that the executor of the current attempt asks. The attempt
 // ends as suspended and the item waits for an answer; a stale attempt is refused.
 //
-// AddressedTo names the participant the question is for. Empty or the representative is a question for the person,
-// as before. Any other id must be a participant of this work other than the asker (ErrInvalid otherwise) and never the
+// AddressedTo names the question's recipient. A question for the owner may go through the representative.
+// Any other id must be a participant of this work other than the asker (ErrInvalid otherwise) and never the
 // ambient (ErrForbidden, CodeAmbientNotAddressable): the question is internal, no person sees it by itself (K80,
 // K85), and it opens the inbox item of the addressee when it has none (InboxItemID, see NeedsInbox) so the
 // addressee is woken for it (K103).
@@ -290,6 +324,12 @@ func (s State) Ask(cmd AskInput) (State, []Event, []Outgoing, error) {
 	// did not converge).
 	if cmd.AddressedTo == s.Work.OwnerID {
 		cmd.AddressedTo = ""
+	}
+	if !cmd.ViaCoordinator && s.AskGoesToLead(cmd.ExecutionRequestID, cmd.AddressedTo) {
+		cmd.ViaCoordinator, cmd.AddressedTo = true, ""
+		if cmd.InboxItemID == "" {
+			cmd.InboxItemID = s.derivedItemID(inboxIDPrefix)
+		}
 	}
 	if cmd.ViaCoordinator {
 		if cmd.AddressedTo != "" || s.Work.RepresentativeID == "" || s.Work.RepresentativeID == s.Attempts[ai].ParticipantID {
@@ -390,6 +430,7 @@ func (s State) Ask(cmd AskInput) (State, []Event, []Outgoing, error) {
 		Options:     slices.Clone(cmd.Options),
 		Sheet:       cmd.Sheet,
 	})
+	next.bindActionClarification(&next.Questions[len(next.Questions)-1])
 	evs = append(evs, ev)
 	if opens {
 		evs = append(evs, openInboxFor(&next, cmd.AddressedTo, asker, cmd.InboxItemID, cmd.CommandRef, cmd.Origin)...)
@@ -457,7 +498,7 @@ func (s State) Answer(cmd AnswerInput) (State, []Event, []Outgoing, error) {
 	if err := s.refuseSheetAnswer(q, cmd.AuthorID); err != nil {
 		return s, nil, nil, err
 	}
-	if err := refuseChoice(q, cmd.Text); err != nil {
+	if err := s.refuseChoice(q, cmd.AuthorID, cmd.Text); err != nil {
 		return s, nil, nil, err
 	}
 	if cmd.SourceSheetID != "" && (cmd.SourceSheetID != q.ID || q.Sheet == "" || cmd.AuthorID != s.Work.OwnerID || cmd.Origin != threadcore.OriginHuman) {
@@ -488,6 +529,7 @@ func (s State) Answer(cmd AnswerInput) (State, []Event, []Outgoing, error) {
 	next := s.clone()
 	ev := newEvent(&next, EventMessageAccepted, q.ItemID, cmd.CommandRef, cmd.Origin)
 	evs := []Event{ev, answerQuestion(&next, qi, cmd.AnswerMessageID, cmd.CommandRef, cmd.Origin)}
+	settleAskedAction(&next, q, cmd.Text)
 	next.Messages = append(next.Messages, Message{
 		ID:                cmd.AnswerMessageID,
 		AuthorID:          cmd.AuthorID,
@@ -521,6 +563,9 @@ func (s State) Delegate(cmd DelegateInput) (State, []Event, []Outgoing, error) {
 // MaxTextBytes; a run without the schema keeps the delegation it had before roles.
 func (s State) DelegateParts(cmd DelegatePartsInput) (State, []Event, []Outgoing, error) {
 	if err := s.begin(cmd.CommandRef, cmd.Origin); err != nil {
+		return s, nil, nil, err
+	}
+	if err := s.refuseStopped("delegate parts"); err != nil {
 		return s, nil, nil, err
 	}
 	if cmd.ExecutionRequestID == "" || len(cmd.Parts) == 0 {
@@ -619,6 +664,13 @@ func (s State) DelegateParts(cmd DelegatePartsInput) (State, []Event, []Outgoing
 	if strict && pi >= 0 && s.depth(pi) >= MaxDelegationDepth {
 		return s, nil, nil, fmt.Errorf("%w: delegation below item %q is deeper than %d levels", ErrInvalid, s.Items[pi].ID, MaxDelegationDepth)
 	}
+	if err := s.applyDecision(ai, parts, cmd.Decision); err != nil {
+		return s, nil, nil, err
+	}
+	understanding, conditions, err := s.delegationUnderstanding(pi, cmd)
+	if err != nil {
+		return s, nil, nil, err
+	}
 	next := s.clone()
 	att := next.Attempts[ai]
 	next.Attempts[ai].Outcome = OutcomeSuspended
@@ -630,6 +682,15 @@ func (s State) DelegateParts(cmd DelegatePartsInput) (State, []Event, []Outgoing
 	done, evs, outs, err := next.applyDelegation(parentIdx, att.ParticipantID, answerOf, cmd)
 	if err != nil {
 		return s, nil, nil, err
+	}
+	if understanding != "" {
+		event := newEvent(&done, EventPeerMessageSent, att.ItemID, cmd.CommandRef, cmd.Origin)
+		done.PeerMessages = append(done.PeerMessages, PeerMessage{
+			ID: understandingID(att.ItemID), From: att.ParticipantID, To: done.Work.OwnerID,
+			Kind: PeerNote, Text: understanding, ItemID: att.ItemID, Seq: event.Seq,
+		})
+		evs = append(evs, event)
+		evs = append(evs, done.recordProjectConditions(conditions, att.ItemID, cmd.ProjectMemory, cmd.CommandRef, cmd.Origin)...)
 	}
 	evs = append(evs, takeLeftFollowups(&done, ai, cmd.CommandRef, cmd.Origin)...) // the owner does not wait for the parts
 	evs = append(evs, openForOwner(&done, cmd.CommandRef, cmd.Origin)...)
@@ -648,12 +709,8 @@ func (s State) applyDelegation(parentIdx int, actor, answerOf string, cmd Delega
 			return s, nil, nil, err
 		}
 	}
-	parent.State = ItemWaiting
-	parent.WaitReason = WaitDependency
-	parent.WaitDetail = ""
-	parent.Revision++
 	parentID, parentLead, parentSource := parent.ID, parent.LeadID, parent.SourceMessageID
-	evs := []Event{newEvent(&s, EventItemDelegated, parentID, cmd.CommandRef, cmd.Origin)}
+	evs := []Event{waitForDelegatedParts(&s, parentIdx, cmd.CommandRef, cmd.Origin)}
 	for _, part := range cmd.Parts {
 		child := Item{
 			ID:              part.ChildItemID,
@@ -733,9 +790,15 @@ func checkSheet(sheet string, internal, withOptions bool) error {
 	return nil
 }
 
-// refuseChoice refuses a text that is not one of the offered answers of a choice question (Question.Choice): such a question takes only
-// the value of one of its options as its answer. Any other question takes any text, so it passes.
-func refuseChoice(q Question, text string) error {
+// refuseChoice enforces the options of a closed choice. Only the owner may answer an interrupted action,
+// including questions stored as closed choices by earlier versions.
+func (s State) refuseChoice(q Question, authorID, text string) error {
+	if q.ServiceAction == ServiceInterruptedAction {
+		if authorID != s.Work.OwnerID {
+			return fmt.Errorf("%w: only the owner can settle an interrupted action", ErrForbidden)
+		}
+		return nil
+	}
 	if !q.Choice {
 		return nil
 	}
@@ -774,4 +837,12 @@ func checkOptions(options []QuestionOption, internal bool) error {
 		}
 	}
 	return nil
+}
+
+// waitForDelegatedParts puts an assignment back behind the parts it must report.
+func waitForDelegatedParts(next *State, ii int, ref string, origin threadcore.Origin) Event {
+	item := &next.Items[ii]
+	item.State, item.WaitReason, item.WaitDetail = ItemWaiting, WaitDependency, ""
+	item.Revision++
+	return newEvent(next, EventItemDelegated, item.ID, ref, origin)
 }

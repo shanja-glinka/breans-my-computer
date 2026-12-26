@@ -59,18 +59,20 @@ type Revision struct {
 	// Empty means this is the final turn revision, whose ID is the run ID.
 	ParentRunID string `json:"parentRunId,omitempty"`
 	// CheckpointID names the installed derived prefix actually used by this turn.
-	CheckpointID   string          `json:"checkpointId,omitempty"`
-	CycleID        string          `json:"cycleId"`
-	CutoffID       string          `json:"cutoffId"`
-	CutoffAt       time.Time       `json:"cutoffAt"`
-	MaxRound       int             `json:"maxRound"`
-	Sources        []Source        `json:"sources"`
-	ToolScope      *ToolScope      `json:"toolScope,omitempty"`
-	Canonical      json.RawMessage `json:"canonical"`
-	Envelope       json.RawMessage `json:"envelope"`
-	ManifestDigest string          `json:"manifestDigest"`
-	Estimate       InputEstimate   `json:"estimate"`
-	CreatedAt      time.Time       `json:"createdAt"`
+	CheckpointID string          `json:"checkpointId,omitempty"`
+	CycleID      string          `json:"cycleId"`
+	CutoffID     string          `json:"cutoffId"`
+	CutoffAt     time.Time       `json:"cutoffAt"`
+	MaxRound     int             `json:"maxRound"`
+	Sources      []Source        `json:"sources"`
+	ToolScope    *ToolScope      `json:"toolScope,omitempty"`
+	Canonical    json.RawMessage `json:"canonical"`
+	Envelope     json.RawMessage `json:"envelope"`
+	// DecisionBasis maps numbers in the delivered discussion to its exact visible message sources.
+	DecisionBasis  map[string]string `json:"decisionBasis,omitempty"`
+	ManifestDigest string            `json:"manifestDigest"`
+	Estimate       InputEstimate     `json:"estimate"`
+	CreatedAt      time.Time         `json:"createdAt"`
 }
 
 // Seal validates the scope and binds the exact immutable input and source list.
@@ -178,6 +180,7 @@ func (c Checkpoint) Validate(r Revision) error {
 // CanonicalInput contains safe exact prompt-source descriptors. It excludes
 // object keys, access tokens, native state and other agents' private positions.
 type CanonicalInput struct {
+	Decision         *DecisionData  `json:"decision,omitempty"`
 	Instructions     string         `json:"instructions"`
 	ProfileDelivered bool           `json:"profileDelivered"`
 	Title            string         `json:"title"`
@@ -189,6 +192,23 @@ type CanonicalInput struct {
 	Attempt          int            `json:"attempt"`
 	Violations       []string       `json:"violations"`
 	RLimit           int            `json:"rLimit"`
+	Through          *MessageData   `json:"through,omitempty"`
+	Return           *ReturnData    `json:"return,omitempty"`
+	Promise          *ReturnData    `json:"promise,omitempty"`
+	ReturnsOff       bool           `json:"returnsOff,omitempty"`
+}
+
+// DecisionData freezes the recorded choice shown to the discussion turn.
+type DecisionData struct {
+	Message    MessageData `json:"message"`
+	RecordedAt time.Time   `json:"recordedAt"`
+}
+
+// ReturnData freezes the condition and prior position shown for a promised check.
+type ReturnData struct {
+	DueAt      time.Time `json:"dueAt"`
+	Check      string    `json:"check"`
+	PositionID string    `json:"positionId,omitempty"`
 }
 
 // Metadata is the non-sensitive reconstruction passport submitted with a turn.

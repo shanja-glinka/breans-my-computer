@@ -21,10 +21,6 @@ import (
 // whichever path delivers it, so the same report always has the same fingerprint.
 const reportOrigin = threadcore.OriginSystem
 
-// reasonCancelledUnasked is the reason of an attempt the executor cancelled without a stop
-// of the owner. Its external effect is not known, so the item waits for a reconciliation.
-const reasonCancelledUnasked = "executor cancelled the attempt without a stop request"
-
 // ResultRequest is the executor's report about one execution request of a work. Every report
 // is recorded with the system origin, whichever path delivers it.
 type ResultRequest struct {
@@ -49,11 +45,22 @@ type ResultOutcome struct {
 // running, pending and unknown_request change nothing. A final report of a stopping
 // item is kept as history and completes the stop in the same transaction.
 type RecordResult struct {
+	audience       ExchangeAudience
+	runs           ProjectJournal
 	deliveryChecks *ResultChecks
 	store          workstate.Store
 	clock          ports.Clock
 	versions       AcceptanceVersions
 	workspace      *Workspace
+	facts          *AttemptFacts
+	grace          *unknownGrace
+}
+
+// WithAttemptFacts makes the outcome of an attempt that was cut off rest on the facts of this computer (D-245): where the run could write and which
+// external actions it began. It also makes an unknown outcome wait for a certain word. It needs the clock of the host. It returns uc.
+func (uc *RecordResult) WithAttemptFacts(facts *AttemptFacts) *RecordResult {
+	uc.facts, uc.grace = facts, newUnknownGrace(uc.clock)
+	return uc
 }
 
 // AcceptanceVersions fixes the version of the tree of a work before a report is recorded, when an acceptance in it may need it
@@ -124,22 +131,39 @@ func (uc *RecordResult) execute(ctx context.Context, req ResultRequest, current 
 		return ResultOutcome{}, err
 	}
 	req.Report.TreeDigest, req.Report.TreeFixed = tree.digest, tree.fixed
-	p, err := prepareReportAt(ref, req.Report, nowMs(uc.clock))
+	if req.Report.Facts, err = uc.factsFor(ctx, req); err != nil {
+		return ResultOutcome{}, err
+	}
+	var facts projectFacts
+	if req.Report.Status == workstate.ExecutionSucceeded {
+		ctx = projectRead(ctx, uc.store, uc.audience, req.WorkID, nowMs(uc.clock), &facts)
+		if _, ok := workstate.ProjectReadFor(ctx, req.WorkID); ok && uc.runs != nil {
+			if history, err := uc.runs.ReviewRuns(req.WorkID); err == nil {
+				facts.runs = history
+			}
+		}
+	}
+	p, err := prepareReportWithProject(ref, req.Report, nowMs(uc.clock), tree.parts, &facts)
 	if err != nil {
 		return ResultOutcome{}, err
+	}
+	var evidence trialEvidence
+	if reader, ok := uc.runs.(TrialTrees); ok && req.Report.Status == workstate.ExecutionSucceeded {
+		evidence = trialTree(ctx, uc.store, req.WorkID, reader)
 	}
 	var res CommandResult
 	if store, ok := uc.store.(workstate.SkillStore); ok {
 		var rec workstate.Receipt
 		var state work.State
-		transition := NewSkills(uc.store).finalizeTransition(ref, req.Report, nowMs(uc.clock), p, tree)
-		if current != nil {
+		transition := NewSkills(uc.store).finalizeTransition(ref, req.Report, nowMs(uc.clock), p, tree, &facts)
+		if current != nil || evidence.seq != 0 {
 			apply := transition
 			transition = func(st work.State, session workstate.SkillSession) (work.State, []work.Event, []work.Outgoing, workstate.SkillSession, json.RawMessage, error) {
-				if !current() {
+				if current != nil && !current() {
 					return st, nil, nil, session, nil, workstate.ErrSupersededResult
 				}
-				return apply(st, session)
+				next, evs, out, saved, raw, err := apply(st, session)
+				return evidence.accepted(st, next), evs, out, saved, raw, err
 			}
 		}
 		rec, state, err = store.ApplySkillCompletion(ctx, req.WorkID, ref, p.fingerprint, req.Report.ExecutionRequestID, transition)
@@ -154,9 +178,26 @@ func (uc *RecordResult) execute(ctx context.Context, req ResultRequest, current 
 				return apply(st)
 			}
 		}
+		p.transition = evidence.wrap(p.transition)
 		res, err = commit(ctx, uc.store, req.WorkID, ref, p)
 	}
 	return ResultOutcome{Recorded: true, CommandResult: res}, err
+}
+
+// factsFor collects what this computer knows of a run that ended without a result, before the transition that decides by it. The facts are no part of the
+// command, so a repeated report with other facts is the same report.
+func (uc *RecordResult) factsFor(ctx context.Context, req ResultRequest) (*work.Evidence, error) {
+	if uc.facts == nil || req.Report.Status == workstate.ExecutionSucceeded {
+		return nil, nil //nolint:nilnil // a result needs no evidence, and without the reader there is none
+	}
+	st, err := uc.store.Load(ctx, req.WorkID)
+	if errors.Is(err, workstate.ErrUnknownWork) {
+		return nil, nil //nolint:nilnil // the transition refuses the report for its own reason
+	}
+	if err != nil {
+		return nil, err
+	}
+	return uc.facts.of(ctx, st, req.Report.ExecutionRequestID, runEnded(req.Report.Status))
 }
 
 func (uc *RecordResult) treeForReport(ctx context.Context, req ResultRequest, current func() bool) (acceptTree, error) {
@@ -169,21 +210,25 @@ func (uc *RecordResult) treeForReport(ctx context.Context, req ResultRequest, cu
 		if err != nil {
 			return acceptTree{}, err
 		}
-		if st.Project != nil && st.Project.Boxes {
-			if st.ResultDisposition(req.Report.ExecutionRequestID) != threadcore.DispositionJudge {
-				return acceptTree{}, nil
-			}
-			meta, err := decodeSkillMetadata(session.Data)
-			if err != nil {
-				return acceptTree{}, err
-			}
-			if meta.Native && meta.Pending != nil {
-				action = meta.Pending.Action
+		if st.ResultDisposition(req.Report.ExecutionRequestID) != threadcore.DispositionJudge {
+			return acceptTree{}, nil
+		}
+		meta, err := decodeSkillMetadata(session.Data)
+		if err != nil {
+			return acceptTree{}, err
+		}
+		if meta.Native && meta.Pending != nil {
+			action = meta.Pending.Action
+			parts := acceptanceTrees(ctx, uc.versions, req.WorkID, action)
+			if st.Project != nil && st.Project.Boxes {
 				if meta.needsProjectSnapshot(action) {
-					return uc.workspace.snapshotProjectResult(ctx, st, meta, current, nowMs(uc.clock)), nil
+					tree := uc.workspace.snapshotProjectResult(ctx, st, meta, current, nowMs(uc.clock))
+					tree.parts = parts
+					return tree, nil
 				}
 				if action.Action == workbridgev1.ActionSubmit {
 					tree := uc.workspace.projectTreeForSession(ctx, st, meta, req.Report.ExecutionRequestID)
+					tree.parts, tree.mergeCheck = parts, uc.workspace.mergeCheck(ctx, meta.Binding.Ref)
 					if st.ProjectDeliveryReview(req.Report.ExecutionRequestID) {
 						tree.deliveryReviewWatermark = st.Project.DeliveryReviewWatermark()
 						if current := uc.deliveryChecks.observeProjectDelivery(ctx, st, nowMs(uc.clock), true); current != nil {
@@ -194,20 +239,31 @@ func (uc *RecordResult) treeForReport(ctx context.Context, req ResultRequest, cu
 					return tree, nil
 				}
 			}
+			return acceptTree{parts: parts}, nil
 		}
 	}
-	if uc.versions == nil {
-		return acceptTree{}, nil
+	action, _ = parseAction(req.Report.Result)
+	return acceptTree{parts: acceptanceTrees(ctx, uc.versions, req.WorkID, action)}, nil
+}
+
+// acceptanceTrees fixes the tree of each named part before applying the action.
+func acceptanceTrees(ctx context.Context, versions AcceptanceVersions, workID string, action workbridgev1.Action) map[string]work.AcceptanceTree {
+	if versions == nil {
+		return nil
 	}
-	if action.Action == "" {
-		action, _ = parseAction(req.Report.Result)
+	ids := action.Accept
+	if action.Action == workbridgev1.ActionAcceptPart || action.Action == workbridgev1.ActionReturnPart {
+		ids = append(slices.Clone(ids), action.ItemID)
 	}
-	var itemID string
-	if action.Action == workbridgev1.ActionAcceptPart {
-		itemID = action.ItemID
+	if len(ids) == 0 {
+		return nil
 	}
-	digest, fixed := uc.versions.AcceptanceTree(ctx, req.WorkID, itemID)
-	return acceptTree{digest: digest, fixed: fixed}, nil
+	trees := make(map[string]work.AcceptanceTree, len(ids))
+	for _, id := range ids {
+		digest, fixed := versions.AcceptanceTree(ctx, workID, id)
+		trees[id] = work.AcceptanceTree{Digest: digest, Fixed: fixed}
+	}
+	return trees
 }
 
 // Re-read the pinned receipt outside the state transaction. A positive
@@ -289,14 +345,18 @@ func isFinal(status workstate.ExecutionStatus) bool {
 // prepareReport maps a final report to the transition that records it under the command
 // reference ref.
 func prepareReport(ref string, rep workstate.ExecutionReport) (prepared, error) {
-	return prepareReportAt(ref, rep, 0)
+	return prepareReportAt(ref, rep, 0, nil)
 }
 
 // prepareReportAt is prepareReport for a report received at nowMs milliseconds of the clock of the host; zero is no time. The
 // transition of the report ends with Settle (settled), so the signals the report causes, such as a failure that repeats,
 // follow it in the same transaction.
-func prepareReportAt(ref string, rep workstate.ExecutionReport, nowMs int64) (prepared, error) {
-	p, err := bindReport(ref, rep, nowMs)
+func prepareReportAt(ref string, rep workstate.ExecutionReport, nowMs int64, trees map[string]work.AcceptanceTree) (prepared, error) {
+	return prepareReportWithProject(ref, rep, nowMs, trees, &projectFacts{})
+}
+
+func prepareReportWithProject(ref string, rep workstate.ExecutionReport, nowMs int64, trees map[string]work.AcceptanceTree, facts *projectFacts) (prepared, error) {
+	p, err := bindReport(ref, rep, nowMs, trees, facts)
 	if err != nil {
 		return prepared{}, err
 	}
@@ -360,7 +420,7 @@ func noteRun(ref string, rep workstate.ExecutionReport, s work.State) (work.Stat
 }
 
 // bindReport maps a final report to the transition that records it, without the step that follows.
-func bindReport(ref string, rep workstate.ExecutionReport, nowMs int64) (prepared, error) {
+func bindReport(ref string, rep workstate.ExecutionReport, nowMs int64, trees map[string]work.AcceptanceTree, facts *projectFacts) (prepared, error) {
 	id := rep.ExecutionRequestID
 	stop := work.ConfirmStoppedInput{CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id}
 	var (
@@ -374,7 +434,7 @@ func bindReport(ref string, rep workstate.ExecutionReport, nowMs int64) (prepare
 		// the text is a plain result or the action of a run sent with the schema (actions.go).
 		in := work.RecordResultInput{CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, Text: rep.Result, Evidence: rep.Evidence}
 		op, input = "RecordResult", in
-		record = withContinuation(ref, rep, reportTransition(ref, rep, nowMs))
+		record = withContinuation(ref, rep, reportTransition(ref, rep, nowMs, trees, facts))
 	case workstate.ExecutionFailed:
 		if limit, ok := limitAttempt(ref, rep, nowMs); ok {
 			// NowMs is a clock value used by the transition to settle the hold, not part of
@@ -382,18 +442,20 @@ func bindReport(ref string, rep workstate.ExecutionReport, nowMs int64) (prepare
 			// later, while still applying the time of the first receipt.
 			fingerprintInput := limit
 			fingerprintInput.NowMs = 0
+			limit.Evidence = rep.Facts
 			record := func(s work.State) (work.State, []work.Event, []work.Outgoing, error) {
 				return s.LimitAttempt(limit)
 			}
 			return bind("LimitAttempt", fingerprintInput, "", confirmingStop(record, id, stop))
 		}
-		in := work.FailAttemptInput{CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, Outcome: work.OutcomeFailed, Reason: rep.Reason}
+		reason, _ := workbridgev1.SplitProviderLimit(rep.Reason)
+		in := work.FailAttemptInput{CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, Outcome: work.OutcomeFailed, Reason: reason, Evidence: rep.Facts}
 		op, input = "FailAttempt", in
 		record = func(s work.State) (work.State, []work.Event, []work.Outgoing, error) {
 			return s.FailAttempt(in)
 		}
 	case workstate.ExecutionUnknownEffect:
-		in := work.FailAttemptInput{CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, Outcome: work.OutcomeUnknownEffect, Reason: rep.Reason}
+		in := work.FailAttemptInput{CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, Outcome: work.OutcomeUnknownEffect, Reason: rep.Reason, Evidence: rep.Facts}
 		// An unknown effect never confirms a stop: on a stopping attempt the work keeps the item stopping and
 		// waiting for the executor, the attempt ends as unknown_effect for the owner's reconciliation, and the
 		// cancel keeps being asked until a terminal outcome confirms the stop.
@@ -401,7 +463,7 @@ func bindReport(ref string, rep workstate.ExecutionReport, nowMs int64) (prepare
 			return s.FailAttempt(in)
 		})
 	case workstate.ExecutionCancelled:
-		unasked := work.FailAttemptInput{CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, Outcome: work.OutcomeUnknownEffect, Reason: reasonCancelledUnasked}
+		unasked := work.FailAttemptInput{CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, Outcome: work.OutcomeUnknownEffect, Reason: work.ReasonCancelledUnasked, Evidence: rep.Facts}
 		return bind("Cancelled", stop, "", func(s work.State) (work.State, []work.Event, []work.Outgoing, error) {
 			if attemptItemStopping(s, id) {
 				return s.ConfirmStopped(stop)
@@ -419,7 +481,8 @@ func bindReport(ref string, rep workstate.ExecutionReport, nowMs int64) (prepare
 // work. A report without that reason, or one received without the time of the host (nowMs zero), which a hold needs,
 // is no such command: it fails the attempt as every failure does.
 func limitAttempt(ref string, rep workstate.ExecutionReport, nowMs int64) (work.LimitAttemptInput, bool) {
-	resetAt, limited := workbridgev1.ParseProviderLimit(rep.Reason)
+	reason, idle := workbridgev1.SplitProviderLimit(rep.Reason)
+	resetAt, limited := workbridgev1.ParseProviderLimit(reason)
 	if !limited || nowMs <= 0 {
 		return work.LimitAttemptInput{}, false
 	}
@@ -428,7 +491,7 @@ func limitAttempt(ref string, rep workstate.ExecutionReport, nowMs int64) (work.
 		untilMs = max(resetAt.UnixMilli(), 0) // a time before the epoch is no time either
 	}
 	return work.LimitAttemptInput{
-		CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: rep.ExecutionRequestID, Reason: rep.Reason, UntilMs: untilMs, NowMs: nowMs,
+		CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: rep.ExecutionRequestID, Reason: reason, UntilMs: untilMs, NowMs: nowMs, Idle: idle,
 	}, true
 }
 

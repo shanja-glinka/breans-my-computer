@@ -100,9 +100,10 @@ Commands:
   project   the program of the skill "Запуск проекта" (D-223), in Russian: project prepare|run|look|wait installs the dependencies
             of the copy of a work, runs a script the project itself names and shows a page of the project in the headless browser of
             this computer. serve does the job; an agent reaches it only as a tool of its role.
-  page, file, notify  the programs of the skill "Действия на компьютере" (D-223), in Russian: page read shows the text of a public page, file
-            list|read|range|find|ask reads the folders the owner allowed, notify show puts a notice on the screen. They run only at the
-            owner's request in the personal conversation. In a terminal the owner uses file folders|allow PATH|forget NAME.
+  page, notify  "Действия на компьютере" (D-223): page read shows a public page and notify show displays a notice.
+  file      "Файлы на компьютере" (D-240): list|read|range|find|ask accesses folders the owner allows. change prepares
+            edits at the owner's request in a personal conversation. In a terminal the owner grants read access with
+            file allow PATH and permits edits separately with file write NAME. See file folders|readonly NAME|forget NAME.
   works     list the registered works
   command   apply any command: --work W --op OP [--payload JSON] [--actor A] [--command-id ID]
   agent-grant  issue --work W --participant A --credential-file NEW [--recipients B,C] [--broadcast] [--read-inbox] [--read-own-profile] [--wake-recipient B] [--coordinate]

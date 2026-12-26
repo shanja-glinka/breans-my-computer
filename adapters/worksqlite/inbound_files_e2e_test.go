@@ -793,16 +793,20 @@ func TestOpeningAFileByIDCopiesItIntoTheSessionOfTheTurn(t *testing.T) {
 	if got.Status != string(workskillv1.StatusApplied) || json.Unmarshal(got.Data, &data) != nil || data.Path == "" {
 		t.Fatalf("the file beyond the budget by id: %+v", got)
 	}
-	body, err := os.ReadFile(filepath.Join(session, data.Path))
-	want := pdfB
+	name, want := "two.pdf", pdfB
 	if left == e2eFileA {
-		want = pdfA
+		name, want = "one.pdf", pdfA
 	}
+	copyPath := filepath.Join(session, work.AttachmentPath(left, name))
+	if data.Path != copyPath {
+		t.Fatalf("the copy must be in the pinned session at %q, got %q", copyPath, data.Path)
+	}
+	body, err := os.ReadFile(copyPath)
 	if err != nil || string(body) != string(want) {
 		t.Fatalf("the copy at %q: %d bytes, %v", data.Path, len(body), err)
 	}
 	staged.Release()
-	if _, err := os.Stat(filepath.Join(session, data.Path)); err == nil {
+	if _, err := os.Stat(copyPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("the copy made at the request stays after the end of the turn")
 	}
 	// A read after the end of the turn copies nothing.

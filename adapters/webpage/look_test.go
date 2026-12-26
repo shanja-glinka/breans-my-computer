@@ -243,3 +243,18 @@ func TestStepsDoWhatAPersonDoes(t *testing.T) {
 		t.Errorf("the picture: %d bytes, %v", len(png), err)
 	}
 }
+
+func TestLookMeasuresTheFinalPageAtPhoneWidth(t *testing.T) {
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<!doctype html><title>Prices</title><body style="margin:0"><button onclick="this.hidden=true;document.querySelector('div').hidden=false">Prices</button><div hidden id="prices" style="width:505px">Total</div></body>`))
+	}))
+	defer site.Close()
+	got, err := testLook(t, Request{URL: site.URL, AllowLocal: true, Width: 390, Height: 800, Capture: true, Steps: []Step{{Do: "click", Target: "Prices"}, {Do: "expect", Target: "Total"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.WindowWidth != 390 || got.ScrollWidth != 505 || got.OverflowElement != "div#prices" || len(got.Steps) != 2 || !got.Steps[1].OK || !strings.HasPrefix(string(got.PNG), "\x89PNG") {
+		t.Fatalf("width=%d/%d element=%q steps=%+v image=%d", got.WindowWidth, got.ScrollWidth, got.OverflowElement, got.Steps, len(got.PNG))
+	}
+}

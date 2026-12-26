@@ -3,11 +3,14 @@ package hostworker_test
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/hostworker"
 )
 
@@ -48,6 +51,45 @@ func runWorker(ctx context.Context, w *hostworker.Worker) <-chan error {
 	done := make(chan error, 1)
 	go func() { done <- w.Run(ctx) }()
 	return done
+}
+
+func TestFirstInventoryWaitsForStartupProbes(t *testing.T) {
+	for _, delay := range []time.Duration{3 * time.Second, time.Minute} {
+		t.Run(delay.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				pending := func() bool { return time.Since(start) < delay }
+				link := &pollingLink{}
+				w := hostworker.New(link, hostworker.Config{
+					HostID: "h", Journal: journal(t), Personal: true,
+					Executors: map[string]ports.CLIExecutor{"codex": &cli{digest: "d1"}},
+					WorkCore: func() hostworker.WorkCoreState {
+						return hostworker.WorkCoreState{Enabled: true, Live: !pending()}
+					},
+					StartupProbesPending: pending,
+				}, slog.New(slog.DiscardHandler))
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				done := runWorker(ctx, w)
+				synctest.Wait()
+				if link.registrationCount() != 0 || link.pollCount() != 0 {
+					t.Fatal("work admitted before startup probes")
+				}
+				<-w.Ready()
+				synctest.Wait()
+				if elapsed := time.Since(start); elapsed != min(delay, 20*time.Second) || link.registrationCount() != 1 || link.pollCount() == 0 {
+					t.Fatalf("first poll at %v, registrations=%d polls=%d", elapsed, link.registrationCount(), link.pollCount())
+				}
+				if got := slices.Contains(link.workCoreFeatures(t), workbridgev1.CapabilityWorkCore); got != (delay <= 20*time.Second) {
+					t.Fatalf("first inventory advertised live Work core: %v", got)
+				}
+				cancel()
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+			})
+		})
+	}
 }
 
 // TestWorkerReadyAndRegistrationStatus checks that Ready closes once the worker runs its main loop, and that the registration

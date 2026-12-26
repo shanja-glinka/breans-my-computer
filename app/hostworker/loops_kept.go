@@ -40,6 +40,7 @@ const (
 // ThreadRef names where the thread of a session lives: its executor, the principal and the session its server runs for, and the provider
 // login (empty for the default one).
 type ThreadRef struct {
+	Hands                           bool
 	Executor, Principal, SessionKey string
 	LoginID                         string
 	LoginGeneration                 int64
@@ -47,6 +48,7 @@ type ThreadRef struct {
 
 // droppedThread is a thread the session no longer uses whose files are still to be removed.
 type droppedThread struct {
+	Hands           bool      `json:"hands,omitempty"`
 	ID              string    `json:"id"`
 	Executor        string    `json:"executor,omitempty"`
 	LoginID         string    `json:"loginId,omitempty"`
@@ -59,21 +61,24 @@ func (l *AssistantLoops) keepsThreads() bool { return l.cfg.ThreadRoots != nil }
 // asideThread is the thread of the talk while a run of another kind has the session: a reaction, a planned run and a picture have tools of
 // their own, so each goes to its own thread, and the talk goes on in its thread after them. The fields are those of [loopState].
 type asideThread struct {
-	ThreadID        string                  `json:"threadId"`
-	Executor        string                  `json:"executor,omitempty"`
-	Digest          string                  `json:"digest"`
-	LoginID         string                  `json:"loginId,omitempty"`
-	LoginGeneration int64                   `json:"loginGeneration,omitempty"`
-	Generation      int64                   `json:"generation"`
-	LoginVersion    string                  `json:"loginVersion,omitempty"`
-	Erased          int64                   `json:"erased,omitempty"`
-	LastTurn        time.Time               `json:"lastTurn"`
-	Usage           ports.AgentUsage        `json:"threadUsage,omitzero"`
-	ComputerSkills  bool                    `json:"computerSkills,omitempty"`
-	OwnerCard       bool                    `json:"ownerCard,omitempty"`
-	SkillReads      []loopv1.SkillReadProof `json:"skillReads,omitempty"`
-	SkillDelivered  map[string]string       `json:"skillDelivered,omitempty"`
-	OwnWordsThread  string                  `json:"ownWordsThread,omitempty"`
+	handsState
+	ThreadID         string                  `json:"threadId"`
+	Executor         string                  `json:"executor,omitempty"`
+	Digest           string                  `json:"digest"`
+	LoginID          string                  `json:"loginId,omitempty"`
+	LoginGeneration  int64                   `json:"loginGeneration,omitempty"`
+	Generation       int64                   `json:"generation"`
+	LoginVersion     string                  `json:"loginVersion,omitempty"`
+	Erased           int64                   `json:"erased,omitempty"`
+	LastTurn         time.Time               `json:"lastTurn"`
+	Usage            ports.AgentUsage        `json:"threadUsage,omitzero"`
+	ComputerSkills   bool                    `json:"computerSkills,omitempty"`
+	OwnerCard        bool                    `json:"ownerCard,omitempty"`
+	SkillReads       []loopv1.SkillReadProof `json:"skillReads,omitempty"`
+	SkillDelivered   map[string]string       `json:"skillDelivered,omitempty"`
+	OwnWordsThread   string                  `json:"ownWordsThread,omitempty"`
+	ForeignTurn      string                  `json:"foreignTurn,omitempty"`
+	ForeignServiceID string                  `json:"foreignServiceId,omitempty"`
 }
 
 // setAside clears the place for the new thread the input opens. The thread of the talk is kept for the next message when this input is not one;
@@ -91,6 +96,7 @@ func (l *AssistantLoops) setAside(s *loopSession, args loopv1.InputArgs) {
 			ThreadID: st.ThreadID, Executor: st.Executor, Digest: st.Digest, LoginID: st.LoginID, LoginGeneration: st.LoginGeneration,
 			Generation: st.Generation, LoginVersion: st.LoginVersion, Erased: st.Erased, LastTurn: st.LastTurn, Usage: st.Usage,
 			ComputerSkills: st.ComputerSkills, OwnerCard: st.OwnerCard, SkillReads: st.SkillReads, SkillDelivered: st.SkillDelivered, OwnWordsThread: st.OwnWordsThread,
+			ForeignTurn: st.ForeignTurn, ForeignServiceID: st.ForeignServiceID, handsState: st.handsState,
 		}
 		l.mu.Lock()
 		delete(l.threads, st.ThreadID)
@@ -111,6 +117,7 @@ func (l *AssistantLoops) takeBack(s *loopSession, args loopv1.InputArgs) {
 	back.Generation, back.LoginVersion, back.Erased, back.LastTurn, back.Usage = a.Generation, a.LoginVersion, a.Erased, a.LastTurn, a.Usage
 	back.ComputerSkills, back.OwnerCard, back.SkillReads, back.SkillDelivered = a.ComputerSkills, a.OwnerCard, a.SkillReads, a.SkillDelivered
 	back.OwnWordsThread, back.Opened, back.Talk, back.Aside = a.OwnWordsThread, true, true, nil
+	back.ForeignTurn, back.ForeignServiceID, back.handsState = a.ForeignTurn, a.ForeignServiceID, a.handsState
 	if loopThreadFresh(back, args) {
 		return
 	}
@@ -126,7 +133,7 @@ func (l *AssistantLoops) takeBack(s *loopSession, args loopv1.InputArgs) {
 // retireAside remembers the thread that was set aside for removal. The caller holds s.mu and saves the state.
 func (l *AssistantLoops) retireAside(s *loopSession) {
 	if a := s.st.Aside; a != nil {
-		s.st.Dropped = append(s.st.Dropped, droppedThread{ID: a.ThreadID, Executor: a.Executor, LoginID: a.LoginID, LoginGeneration: a.LoginGeneration, At: l.cfg.Now()})
+		s.st.Dropped = append(s.st.Dropped, droppedThread{ID: a.ThreadID, Hands: a.Hands, Executor: a.Executor, LoginID: a.LoginID, LoginGeneration: a.LoginGeneration, At: l.cfg.Now()})
 		s.st.Aside, s.dropAt = nil, time.Time{}
 	}
 }
@@ -194,8 +201,24 @@ func resumeFailed(ctx context.Context, err error) bool {
 	return !ok || refused.reason == "write_not_written"
 }
 
-// abandonResume gives the input back to the queue after a failed load: the thread is dropped, so the next step opens a new one for the same
-// input. Nothing of the input was sent.
+// sendAgain lets the next attempt of in send its transport writes once more: the program answered the last one with a refusal before any turn
+// began, so they carried nothing out. It reports false when a write is still open or the input was given back too often, and changes nothing then.
+func (l *AssistantLoops) sendAgain(s *loopSession, in *loopInput) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	begun := slices.ContainsFunc(s.events, func(e loopEvent) bool {
+		return e.Kind == ports.AgentTurnStarted || e.Kind == ports.AgentToolCallStarted
+	})
+	if begun || !untouched(s, []string{in.Args.Input.CommandID}) {
+		return false
+	}
+	in.LoginRetries++
+	in.RetryFrom, in.RetryOps = len(in.Writes), nil
+	return true
+}
+
+// abandonResume gives the input back to the queue after a failed load, or after a turn the program refused for a thread it does not have: the
+// thread is dropped, so the next step opens a new one for the same input. No turn of the input began.
 func (l *AssistantLoops) abandonResume(s *loopSession, srv *loopServer, in *loopInput, err error) {
 	l.cfg.Log.WarnContext(l.ctx, "kept thread not resumed", slog.String("session", s.key), slog.Any("error", err))
 	s.mu.Lock()
@@ -211,7 +234,7 @@ func (l *AssistantLoops) abandonResume(s *loopSession, srv *loopServer, in *loop
 // replaceServer ends the server of one session after its thread was dropped, so no process keeps what was dropped and a unit that serves
 // one thread is not asked for a second. A server many sessions share stays: the thread is deleted in it (deleteThread).
 func (l *AssistantLoops) replaceServer(s *loopSession, srv *loopServer) {
-	if srv != nil && l.cfg.ServerPerSession {
+	if srv != nil && (l.cfg.ServerPerSession || srv.hands) {
 		l.closeSessionServer(s, srv)
 	}
 }
@@ -220,6 +243,7 @@ func (l *AssistantLoops) replaceServer(s *loopSession, srv *loopServer) {
 func (l *AssistantLoops) dropThread(s *loopSession) {
 	l.retireThread(s)
 	s.st.ThreadID, s.st.Digest, s.st.Opened, s.st.LastTurn = "", "", false, time.Time{}
+	s.st.ForeignTurn, s.st.ForeignServiceID = "", ""
 	s.st.Usage, s.usage, s.turnUsage = ports.AgentUsage{}, ports.AgentUsage{}, ports.AgentUsage{}
 	s.resumed, s.expire = false, nil
 }
@@ -231,7 +255,7 @@ func (l *AssistantLoops) retireThread(s *loopSession) {
 		return
 	}
 	if l.keepsThreads() && !wire.APIExecutor(s.st.Executor) {
-		s.st.Dropped = append(s.st.Dropped, droppedThread{ID: id, Executor: s.st.Executor, LoginID: s.st.LoginID, LoginGeneration: s.st.LoginGeneration, At: l.cfg.Now()})
+		s.st.Dropped = append(s.st.Dropped, droppedThread{ID: id, Hands: s.st.Hands, Executor: s.st.Executor, LoginID: s.st.LoginID, LoginGeneration: s.st.LoginGeneration, At: l.cfg.Now()})
 		s.dropAt = time.Time{}
 	}
 	l.mu.Lock()
@@ -294,7 +318,7 @@ func (l *AssistantLoops) removeDropped(ctx context.Context, s *loopSession) {
 	s.mu.Unlock()
 	gone := map[string]bool{}
 	for _, t := range dropped {
-		ref := ThreadRef{Executor: executorOf(t.Executor), Principal: principal, SessionKey: s.key, LoginID: t.LoginID, LoginGeneration: t.LoginGeneration}
+		ref := ThreadRef{Hands: t.Hands, Executor: executorOf(t.Executor), Principal: principal, SessionKey: s.key, LoginID: t.LoginID, LoginGeneration: t.LoginGeneration}
 		err := l.removeThread(ctx, ref, t.ID)
 		if err != nil {
 			l.cfg.Log.WarnContext(ctx, "files of a dropped thread not removed", slog.String("session", s.key), slog.Any("error", err))
@@ -313,7 +337,17 @@ func (l *AssistantLoops) removeThread(ctx context.Context, ref ThreadRef, id str
 	if len(id) < minThreadID || strings.ContainsAny(id, "/\\*?[") {
 		return nil
 	}
-	if !l.cfg.ServerPerSession {
+	if ref.Hands && ref.Executor == "claude" {
+		if l.cfg.ThreadFiles == nil {
+			return errors.New("assistant journal locations unavailable")
+		}
+		var errs []error
+		for _, path := range l.cfg.ThreadFiles(ref, id) {
+			errs = append(errs, os.RemoveAll(path))
+		}
+		return errors.Join(errs...)
+	}
+	if !l.cfg.ServerPerSession && !ref.Hands {
 		call, cancel := context.WithTimeout(ctx, loopResumeWait)
 		if err := l.deleteThread(call, ref, id); err != nil {
 			l.cfg.Log.InfoContext(ctx, "thread not deleted by the CLI", slog.String("session", ref.SessionKey), slog.Any("error", err))
@@ -445,20 +479,31 @@ func (l *AssistantLoops) sweepThreads(ctx context.Context) {
 		if principal == "" {
 			continue
 		}
-		keep := func(id, executor, loginID string, loginGeneration int64, last time.Time) {
+		keep := func(id, executor, loginID string, loginGeneration int64, last time.Time, hands bool) {
 			if wire.APIExecutor(executor) {
 				return
 			}
-			for _, root := range l.cfg.ThreadRoots(ThreadRef{Executor: executorOf(executor), Principal: principal, SessionKey: s.key, LoginID: loginID, LoginGeneration: loginGeneration}) {
-				roots[root] = true
+			ref := ThreadRef{Hands: hands, Executor: executorOf(executor), Principal: principal, SessionKey: s.key, LoginID: loginID, LoginGeneration: loginGeneration}
+			if !hands || ref.Executor != "claude" {
+				for _, root := range l.cfg.ThreadRoots(ref) {
+					roots[root] = true
+				}
 			}
 			if len(id) >= minThreadID {
-				known[id] = &threadFiles{session: s, id: id, last: last, busy: busy}
+				t := &threadFiles{session: s, id: id, last: last, busy: busy}
+				if hands && ref.Executor == "claude" && l.cfg.ThreadFiles != nil {
+					for _, path := range l.cfg.ThreadFiles(ref, id) {
+						if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+							t.bytes += info.Size()
+						}
+					}
+				}
+				known[id] = t
 			}
 		}
-		keep(st.ThreadID, st.Executor, st.LoginID, st.LoginGeneration, st.LastTurn)
+		keep(st.ThreadID, st.Executor, st.LoginID, st.LoginGeneration, st.LastTurn, st.Hands)
 		if a := st.Aside; a != nil {
-			keep(a.ThreadID, a.Executor, a.LoginID, a.LoginGeneration, a.LastTurn)
+			keep(a.ThreadID, a.Executor, a.LoginID, a.LoginGeneration, a.LastTurn, a.Hands)
 		}
 	}
 	var all []*threadFiles
@@ -476,6 +521,7 @@ func (l *AssistantLoops) sweepThreads(ctx context.Context) {
 			for id, t := range known {
 				if strings.Contains(path[len(root):], id) {
 					t.bytes += info.Size()
+					total -= info.Size()
 					return nil
 				}
 			}
@@ -487,6 +533,7 @@ func (l *AssistantLoops) sweepThreads(ctx context.Context) {
 		}
 	}
 	for _, t := range known {
+		total += t.bytes
 		all = append(all, t)
 	}
 	slices.SortFunc(all, func(a, b *threadFiles) int { return a.last.Compare(b.last) })

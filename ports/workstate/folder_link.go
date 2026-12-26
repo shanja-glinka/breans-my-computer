@@ -3,6 +3,8 @@ package workstate
 import (
 	"context"
 	"time"
+
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 )
 
 // Outcomes of an answer to a folder request.
@@ -11,9 +13,7 @@ const (
 	FolderRefused = "refused"
 )
 
-// FolderRequest is a question the owner's site put to this computer about the folder of a work (IMPL-070, D-127). Kind is
-// list, create, choose, dialog, tools or box, and the other fields are those the kind uses. Paths in it are the owner's own, typed in the
-// product; they are served and forgotten.
+// FolderRequest is a question from the owner about a work folder or a project selected for a team.
 type FolderRequest struct {
 	ID, WorkID, Kind                string
 	Input, Parent, Name, Path, Mode string
@@ -23,6 +23,10 @@ type FolderRequest struct {
 	// the branch of that note is missing (IMPL-071 step Z7).
 	ContinueFrom     string
 	StartFromCurrent bool
+	// WantStack asks for the project stack in the answer.
+	WantStack bool
+	// Trial asks for the runs of the trial copy alone.
+	Trial bool
 }
 
 // FolderEntry is one directory of a listing: Reason is empty when it may be the folder of a work, Repo tells a git repository
@@ -31,6 +35,7 @@ type FolderEntry struct {
 	Name, Reason string
 	Repo         bool
 	Docs         []string
+	Stack        *workbridgev1.FolderStack
 }
 
 // FolderListing is the listing of a directory: Dir is the directory listed, Current describes it, Prefix is the start of a
@@ -68,10 +73,12 @@ type FolderNoteStatus struct {
 // FolderChoice is the folder set for a work, without its path: the display name and the mode. BoxBranch is the branch of the
 // box the work was bound to, empty when the work works in the folder itself; the path of the box is never in it.
 type FolderChoice struct {
-	Name, Mode string
-	Repo       bool
-	Docs       []string
-	BoxBranch  string
+	Name, Mode    string
+	Repo          bool
+	Docs          []string
+	BoxBranch     string
+	RepositoryKey string
+	Stack         *workbridgev1.FolderStack
 }
 
 // FolderToolState is a tool of a role of a work as this computer holds it, without its command (IMPL-070 B5b, D-129): the role
@@ -112,6 +119,7 @@ type FolderAnswer struct {
 	Box                         *FolderBoxPreview
 	Result                      *ResultChanges
 	Shot                        *ResultShot
+	Project                     *workbridgev1.ProjectBrief
 }
 
 // FolderPoll is what one poll returned: the waiting requests, each handed out once, and Active, which says that an owner's site

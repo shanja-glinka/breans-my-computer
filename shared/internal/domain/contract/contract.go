@@ -1,11 +1,17 @@
 package contract
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
+
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/thread"
 )
 
 // Version is the contract version stored with every position record.
@@ -87,6 +93,132 @@ type PublicReply struct {
 	Sources           []string `json:"sources"`
 }
 
+// DecisionDraft is a proposal backed by numbers from the delivered discussion history.
+type DecisionDraft struct {
+	Text  string   `json:"text"`
+	Basis []string `json:"basis"`
+}
+
+// AuthorOffer proposes one private order based on messages in the delivered history.
+type AuthorOffer struct {
+	Kind    string   `json:"kind"`
+	Name    string   `json:"name"`
+	Purpose string   `json:"purpose"`
+	Basis   []string `json:"basis"`
+}
+
+var offerNumber = regexp.MustCompile(`^⟨м[1-9]\d*⟩$`)
+
+// Valid checks the shape of an offer before its references are resolved.
+func (o AuthorOffer) Valid() bool {
+	if (o.Kind != "skill" && o.Kind != "role") || len(o.Basis) == 0 || len(o.Basis) > 6 ||
+		len(o.Name) > 128 || !utf8.ValidString(o.Name) || strings.TrimSpace(o.Name) == "" || strings.ContainsAny(o.Name, "\r\n\x00") ||
+		len(o.Purpose) > 4096 || !utf8.ValidString(o.Purpose) || strings.TrimSpace(o.Purpose) == "" || strings.ContainsRune(o.Purpose, 0) {
+		return false
+	}
+	for i, label := range o.Basis {
+		if !offerNumber.MatchString(label) || slices.Contains(o.Basis[:i], label) {
+			return false
+		}
+	}
+	return true
+}
+
+func parseAuthorOffer(raw json.RawMessage) *AuthorOffer {
+	var o AuthorOffer
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&o) != nil {
+		return nil
+	}
+	o.Name = strings.TrimSpace(StripDecisionNumbers(o.Name))
+	o.Purpose = strings.TrimSpace(StripDecisionNumbers(o.Purpose))
+	normalizeBasis(o.Basis)
+	if !o.Valid() {
+		return nil
+	}
+	return &o
+}
+
+// ComeBack is a public promise to check a condition, or to withdraw an earlier promise.
+type ComeBack struct {
+	On    *string `json:"on"`
+	Check string  `json:"check"`
+}
+
+// Due validates a new promise against the UTC day of publication.
+func (c ComeBack) Due(now time.Time) (time.Time, error) {
+	if c.On == nil {
+		return time.Time{}, &ViolationError{Reasons: []string{"comeBack.on is required to schedule a return"}}
+	}
+	day, err := time.Parse(time.DateOnly, *c.On)
+	today := now.UTC().Truncate(24 * time.Hour)
+	if err != nil || day.Format(time.DateOnly) != *c.On || day.Before(today.AddDate(0, 0, 1)) || day.After(today.AddDate(0, 0, 60)) {
+		return time.Time{}, &ViolationError{Reasons: []string{"comeBack.on must be a date from tomorrow through 60 days from now"}}
+	}
+	if strings.TrimSpace(c.Check) == "" || utf8.RuneCountInString(c.Check) > 300 || strings.ContainsAny(c.Check, "\x00\r\n\v\f\u0085\u2028\u2029") {
+		return time.Time{}, &ViolationError{Reasons: []string{"comeBack.check must be one line of 1 to 300 characters"}}
+	}
+	return day.Add(7 * time.Hour), nil
+}
+
+// Valid reports whether the draft fits the bounds before its sources are resolved.
+func (d DecisionDraft) Valid() bool {
+	return len(d.Basis) > 0 && len(d.Basis) <= thread.MaxDecisionSources && !strings.ContainsRune(d.Text, 0) && thread.CheckDecisionInput(d.Text, nil) == nil
+}
+
+// decisionNumber matches the internal reference syntax used in discussion prompts.
+var decisionNumber = regexp.MustCompile(`⟨[мМmM]\d+⟩[ 	]*`)
+
+// StripDecisionNumbers removes internal references before text crosses into a public reply or a stored position.
+func StripDecisionNumbers(s string) string {
+	return decisionNumber.ReplaceAllString(s, "")
+}
+
+func parseDecisionDraft(raw json.RawMessage) *DecisionDraft {
+	var draft *DecisionDraft
+	if json.Unmarshal(raw, &draft) != nil || draft == nil {
+		return nil
+	}
+	draft.Text = strings.TrimSpace(StripDecisionNumbers(draft.Text))
+	if !draft.Valid() {
+		return nil
+	}
+	normalizeBasis(draft.Basis)
+	return draft
+}
+
+func normalizeBasis(basis []string) {
+	for i, label := range basis {
+		label = strings.TrimSpace(label)
+		if strings.HasPrefix(label, "м") {
+			label = "⟨" + label + "⟩"
+		}
+		basis[i] = label
+	}
+}
+
+func parseComeBack(raw json.RawMessage) (*ComeBack, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	var fields *struct {
+		On    json.RawMessage `json:"on"`
+		Check *string         `json:"check"`
+	}
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, &ViolationError{Reasons: []string{"comeBack must be null or an object with on and check"}}
+	}
+	if fields == nil {
+		return nil, nil
+	}
+	var on *string
+	if fields.Check == nil || json.Unmarshal(fields.On, &on) != nil {
+		return nil, &ViolationError{Reasons: []string{"comeBack requires on (a date or null) and a check string"}}
+	}
+	return &ComeBack{On: on, Check: *fields.Check}, nil
+}
+
 // Position is the service record of one version of the agent's position.
 type Position struct {
 	Stance             Stance        `json:"stance"`
@@ -104,9 +236,12 @@ type Position struct {
 // the state of participation (typically [StanceNotEvaluated]). Abstain
 // false requires a non-empty PublicReply and an evaluated stance.
 type Result struct {
-	Abstain     bool         `json:"abstain"`
-	PublicReply *PublicReply `json:"publicReply"`
-	Position    Position     `json:"position"`
+	Abstain       bool           `json:"abstain"`
+	PublicReply   *PublicReply   `json:"publicReply"`
+	Position      Position       `json:"position"`
+	DecisionDraft *DecisionDraft `json:"decisionDraft,omitempty"`
+	Offer         *AuthorOffer   `json:"offer"`
+	ComeBack      *ComeBack      `json:"comeBack,omitempty"`
 }
 
 // ViolationError lists, in plain words, why a result violates the
@@ -124,11 +259,14 @@ func (e *ViolationError) Error() string {
 
 // Parse decodes raw JSON into a [Result] and validates it. It returns a
 // [*ViolationError] for malformed JSON, unknown enum values or an invalid
-// pair; the text is never altered.
+// pair. Internal decision references are omitted from public and position text.
 func Parse(raw json.RawMessage) (Result, error) {
 	var wire struct {
-		Abstain     *bool `json:"abstain"`
-		PublicReply *struct {
+		Abstain       *bool           `json:"abstain"`
+		DecisionDraft json.RawMessage `json:"decisionDraft"`
+		Offer         json.RawMessage `json:"offer"`
+		ComeBack      json.RawMessage `json:"comeBack"`
+		PublicReply   *struct {
 			Addressee         *string  `json:"addressee"`
 			Text              string   `json:"text"`
 			DecisiveCondition *string  `json:"decisiveCondition"`
@@ -173,22 +311,33 @@ func Parse(raw json.RawMessage) (Result, error) {
 		Abstain: *wire.Abstain,
 		Position: Position{
 			Stance: stance, StatementType: statementType,
-			Thesis: wire.Position.Thesis, Grounds: wire.Position.Grounds, Assumptions: wire.Position.Assumptions,
-			Unknowns: wire.Position.Unknowns, RevisionConditions: wire.Position.RevisionConditions, Change: wire.Position.Change,
+			Thesis: StripDecisionNumbers(wire.Position.Thesis), Grounds: StripDecisionNumbers(wire.Position.Grounds), Assumptions: StripDecisionNumbers(wire.Position.Assumptions),
+			Unknowns: StripDecisionNumbers(wire.Position.Unknowns), RevisionConditions: StripDecisionNumbers(wire.Position.RevisionConditions), Change: StripDecisionNumbers(wire.Position.Change),
 		},
 	}
 	if wire.PublicReply != nil {
-		r.PublicReply = &PublicReply{Text: wire.PublicReply.Text, Sources: wire.PublicReply.Sources}
+		r.PublicReply = &PublicReply{Text: StripDecisionNumbers(wire.PublicReply.Text), Sources: wire.PublicReply.Sources}
 		if wire.PublicReply.Addressee != nil {
-			r.PublicReply.Addressee = *wire.PublicReply.Addressee
+			r.PublicReply.Addressee = StripDecisionNumbers(*wire.PublicReply.Addressee)
 		}
 		if wire.PublicReply.DecisiveCondition != nil {
-			r.PublicReply.DecisiveCondition = *wire.PublicReply.DecisiveCondition
+			r.PublicReply.DecisiveCondition = StripDecisionNumbers(*wire.PublicReply.DecisiveCondition)
 		}
 		if r.PublicReply.Sources == nil {
 			r.PublicReply.Sources = []string{}
 		}
+		for i, source := range r.PublicReply.Sources {
+			r.PublicReply.Sources[i] = StripDecisionNumbers(source)
+		}
 		r.PublicReply.Text, r.PublicReply.Sources = LiftCitations(r.PublicReply.Text, r.PublicReply.Sources)
+	}
+	if !r.Abstain {
+		r.DecisionDraft = parseDecisionDraft(wire.DecisionDraft)
+		r.Offer = parseAuthorOffer(wire.Offer)
+		r.ComeBack, err = parseComeBack(wire.ComeBack)
+		if err != nil {
+			return Result{}, err
+		}
 	}
 	if err := r.Validate(); err != nil {
 		return Result{}, err

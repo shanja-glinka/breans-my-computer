@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/projectdeps"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/config"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/meetingv1"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/gitbox"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/projectkit"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/roletoolexec"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/webpage"
@@ -29,12 +31,18 @@ import (
 // messages are in Russian: the agent reads them and the owner may see them.
 
 const projectUsage = "использование: workcore project <подкоманда> …\n" +
-	"  prepare                                поставить зависимости проекта по его файлам блокировки\n" +
+	"  prepare [имя] [--dir=папка]            поставить зависимости проекта по его файлам блокировки или его же установкой:\n" +
+	"                                         setup.sh, setup, install, deps, dependencies, bootstrap, vendor\n" +
 	"  run <имя> [--dir=папка]                запустить команду, которую называет сам проект\n" +
-	"  look <имя> [--path=/путь] [--steps=JSON] [--width=390] [--dir=папка]\n" +
-	"                                         поднять страницу этой командой, пройти шаги, снять, остановить\n" +
+	"  check [имя] [--dir=папка]              проверить проект: без имени это check.sh, test или check. Код 0 — пройдена, 1 — нет,\n" +
+	"                                         3 — запускать нечего, 5 — ещё идёт\n" +
+	"  look [имя] [--path=/путь] [--steps=JSON] [--width=390] [--dir=папка]\n" +
+	"                                         открыть страницу, пройти шаги и снять. Для простого HTML команда не нужна\n" +
 	"  wait <номер>                           дождаться итога долгого запуска\n" +
-	"Папка — от корня проекта, по умолчанию корень. Для Go имена: test, build, vet.\n"
+	"Папка — от корня проекта, по умолчанию корень. Имена берутся из самого проекта: package.json, composer.json, обычные имена языка\n" +
+	"(test, build, check, serve), Makefile, justfile, Taskfile, скрипты *.sh. Имя, занятое раньше по этому порядку, — с приставкой: make:test.\n" +
+	"Какие имена есть, скажет ответ на неизвестное имя.\n" +
+	"При запуске сети наружу нет, открыты только шрифты Google; сеть есть у установки.\n"
 
 const (
 	// projectWait is how long a command waits for its job: inside the 90 seconds a tool has.
@@ -44,8 +52,11 @@ const (
 	projectTextBytes = 8 << 10
 	projectSteps     = 30
 
-	projectFD       = 3
-	projectFromCore = "--from-core"
+	projectFD        = 3
+	projectFromCore  = "--from-core"
+	projectFromTrial = "--from-trial-core"
+	// projectInside is the program behind the guard of a project (projectkit.Inside); the kit alone starts it.
+	projectInside = "inside"
 )
 
 func projectCommand(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -66,11 +77,19 @@ func projectsAt(dataDir string) (*projectjobs.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &projectjobs.Service{Store: store, Check: newProjectKit().Check}, nil
+	kit := newProjectKit()
+	return &projectjobs.Service{Store: store, Check: kit.Check, Tree: kit.Tree, Cover: kit.Cover}, nil
 }
 
 func newProjectKit() *projectkit.Kit {
-	return projectkit.New(roletoolexec.RuntimeEnv(os.Environ()), roletoolexec.WaitExited, lookAtProject)
+	env := roletoolexec.RuntimeEnv(os.Environ())
+	gitEnv := slices.Concat(env, []string{"GIT_TERMINAL_PROMPT=0"})
+	return projectkit.New(env, projectkit.Tools{
+		Look: lookAtProject, AwaitExit: roletoolexec.WaitExited, Proxy: webpage.ServePublic, Dial: webpage.DialPublic,
+		Git: func(ctx context.Context, program, dir string, args ...string) (string, error) {
+			return gitbox.New(gitEnv).WithProgram(program).InCopy(ctx, dir, args...)
+		},
+	})
 }
 
 // lookAtProject opens a page of the server the kit has just started; only the port of that address is open to the page.
@@ -91,14 +110,17 @@ func lookAtProject(ctx context.Context, r projectkit.PageRequest) (projectjobs.P
 }
 
 func runProject(ctx context.Context, args []string, stdout, stderr io.Writer, env docEnv, open func() (*projectjobs.Service, error)) int {
-	want := map[string]int{"prepare": 0, "run": 1, "look": 1, "wait": 1, "exec": 2}
-	optional := map[string]int{"run": 1, "look": 4}
+	want := map[string]int{"prepare": 0, "run": 1, "check": 0, "look": 0, "wait": 1, "exec": 2}
+	optional := map[string]int{"prepare": 2, "run": 1, "check": 2, "look": 5}
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		say(stdout, "%s", projectUsage)
 		if len(args) == 0 {
 			return exitUsage
 		}
 		return exitOK
+	}
+	if args[0] == projectInside {
+		return projectkit.Inside(args[1:], stderr)
 	}
 	n, known := want[args[0]]
 	if given := len(args) - 1; !known || given < n || given > n+optional[args[0]] {
@@ -107,11 +129,11 @@ func runProject(ctx context.Context, args []string, stdout, stderr io.Writer, en
 	}
 	var text strings.Builder
 	var err error
-	passed := true
+	code := exitOK
 	if args[0] == "exec" {
 		err = runProjectJob(ctx, args[1], args[2], env, open)
 	} else {
-		passed, err = projectRun(ctx, args[0], args[1:], env, open, &text)
+		code, err = projectRun(ctx, args[0], args[1:], env, open, &text)
 	}
 	if err != nil {
 		var f *docFailure
@@ -122,68 +144,77 @@ func runProject(ctx context.Context, args []string, stdout, stderr io.Writer, en
 		return f.code
 	}
 	say(stdout, "%s", cleanText(text.String()))
-	if !passed {
-		return exitFailure
-	}
-	return exitOK
+	return code
 }
 
-// projectRun does one operation of an agent; passed is false when what was asked for ran and failed, or could not run.
-func projectRun(ctx context.Context, name string, a []string, env docEnv, open func() (*projectjobs.Service, error), out *strings.Builder) (passed bool, err error) {
+// projectRun does one operation of an agent and returns its exit code: exitFailure when what was asked for ran and failed, or could not
+// run; a check has two more (projectjobs.ExitNothingRan).
+func projectRun(ctx context.Context, name string, a []string, env docEnv, open func() (*projectjobs.Service, error), out *strings.Builder) (code int, err error) {
 	scope, _ := env.lookup(roletoolexec.EnvScope)
 	work, ok := meetingv1.WorkOf(scope)
 	if !ok {
-		return false, refused("проект запускает участник Работы, у которого есть доступ к её папке, а компьютер этого не подтвердил. В личной беседе создай Работу с этой папкой")
+		return 0, refused("проект запускает участник Работы, у которого есть доступ к её папке, а компьютер этого не подтвердил. В личной беседе создай Работу с этой папкой")
 	}
 	place, _, err := docPlaceFrom(env)
 	defer place.close()
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	if !place.canRead() {
-		return false, refused("у твоей роли нет доступа к папке проекта: проверку запускает разработчик, ревьюер или приёмщик")
+		return 0, refused("у твоей роли нет доступа к папке проекта: проверку запускает разработчик, ревьюер или приёмщик")
 	}
 	service, err := open()
 	if err != nil {
-		return false, broken("задания проекта на этом компьютере не открылись: %s", errText(err))
+		return 0, broken("задания проекта на этом компьютере не открылись: %s", errText(err))
 	}
 	if name == "wait" {
 		id, err := strconv.Atoi(strings.TrimSpace(a[0]))
 		if err != nil || id < 1 {
-			return false, refused("номер запуска — целое число из ответа project_run или project_look, а не %q", a[0])
+			return 0, refused("номер запуска — целое число из ответа project_run или project_look, а не %q", a[0])
 		}
 		if job, err := service.Get(place.folder, id); err != nil || job.Request.Work != work {
-			return false, refused("запуска %d в этой копии проекта нет", id)
+			return 0, refused("запуска %d в этой копии проекта нет", id)
 		}
-		return projectAnswer(ctx, service, id, place, out)
+		job, err := service.Await(ctx, id, projectWait)
+		if err != nil {
+			return 0, err
+		}
+		return projectAnswer(service, job, place, out)
 	}
 	own, _ := env.lookup(roletoolexec.EnvFolderOwn)
 	r := projectjobs.Request{Kind: projectjobs.Kind(name), Work: work, Folder: place.folder, Write: place.canWrite(), Own: own == "1"}
+	r.ExecutionID, _ = env.lookup(roletoolexec.EnvExecution)
+	r.ItemID, _ = env.lookup(roletoolexec.EnvItem)
+	r.Participant, _ = env.lookup(roletoolexec.EnvParticipant)
 	given := map[string]string{"dir": ""}
 	if r.Kind == projectjobs.KindLook {
 		given = map[string]string{"dir": "", "path": "", "steps": "", "width": ""}
 	}
-	if len(a) > 0 {
-		r.Script = strings.TrimSpace(a[0])
-		for _, word := range a[1:] {
-			key, value, _ := strings.Cut(strings.TrimPrefix(word, "--"), "=")
-			if _, ok := given[key]; !ok || !strings.HasPrefix(word, "--") {
-				return false, refused("аргумент %q не понят", word)
-			}
-			given[key] = strings.TrimSpace(value)
+	words := a
+	if len(a) > 0 && !strings.HasPrefix(a[0], "--") {
+		r.Script, words = strings.TrimSpace(a[0]), a[1:]
+	}
+	for _, word := range words {
+		key, value, _ := strings.Cut(strings.TrimPrefix(word, "--"), "=")
+		if _, ok := given[key]; !ok || !strings.HasPrefix(word, "--") {
+			return 0, refused("аргумент %q не понят", word)
 		}
+		given[key] = strings.TrimSpace(value)
 	}
 	r.Dir = given["dir"]
 	if r.Kind == projectjobs.KindLook {
 		if r.Page, err = projectPage(given["path"], given["steps"], given["width"]); err != nil {
-			return false, err
+			return 0, err
 		}
 	}
-	job, err := service.Submit(r)
-	if err != nil {
-		return false, err
+	if r.Script == "" && r.Kind == projectjobs.KindRun {
+		return 0, refused("назови команду проекта, например test")
 	}
-	return projectAnswer(ctx, service, job.Request.ID, place, out)
+	job, err := service.Ask(ctx, r, projectWait)
+	if err != nil {
+		return 0, err
+	}
+	return projectAnswer(service, job, place, out)
 }
 
 // projectPage reads the page of a look and its steps.
@@ -220,29 +251,36 @@ func projectPage(path, steps, width string) (*projectjobs.Page, error) {
 	return page, nil
 }
 
-// projectAnswer waits for the job and prints where it stands.
-func projectAnswer(ctx context.Context, service *projectjobs.Service, id int, place docPlace, out *strings.Builder) (passed bool, err error) {
-	job, err := service.Await(ctx, id, projectWait)
-	if err != nil {
-		return false, err
-	}
-	st, files := job.State, service.Store.Files(id)
+// projectAnswer prints where the job stands.
+func projectAnswer(service *projectjobs.Service, job projectjobs.Job, place docPlace, out *strings.Builder) (code int, err error) {
+	id := job.Request.ID
+	st, files, check := job.State, service.Store.Files(id), job.Request.Kind == projectjobs.KindCheck
 	p := func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }
 	name := fmt.Sprintf("Запуск %d (%s)", id, projectTitle(job.Request))
 	switch {
+	case st.Reason == projectjobs.ReasonNotAccepted && check:
+		return 0, refused("ядро «Работы» на этом компьютере не приняло задание: оно выключено или занято, проверка не запускалась")
 	case st.Reason == projectjobs.ReasonNotAccepted:
-		return false, broken("ядро «Работы» на этом компьютере не приняло задание: оно выключено или занято. Повтори позже; если не поможет, сдай эту проверку как «не проверена» с этой причиной")
+		return 0, broken("ядро «Работы» на этом компьютере не приняло задание: оно выключено или занято. Повтори позже; если не поможет, сдай эту проверку как «не проверена» с этой причиной")
+	case st.Status == projectjobs.StatusCancelled && check:
+		return 0, refused("запуск %d остановлен: копия проекта освобождается, проверка не закончилась", id)
 	case st.Status == projectjobs.StatusCancelled:
-		return false, broken("запуск %d остановлен: копия проекта освобождается", id)
+		return 0, broken("запуск %d остановлен: копия проекта освобождается", id)
 	case !st.Status.Terminal():
 		what := "ждёт своей очереди"
 		if st.Status == projectjobs.StatusRunning {
 			what = "идёт " + time.Since(st.StartedAt).Round(time.Second).String()
 		}
-		p("%s ещё %s. Итог: project_wait %d. Пока он идёт, делай другую часть задания.", name, what, id)
+		if check {
+			p("%s ещё %s. Дождись project_wait %d или повтори этот же вызов и сдай результат снова: если файлы не изменятся, повторно проверка не запустится.", name, what, id)
+			projectTail(p, files.Log, 2<<10)
+			return projectjobs.ExitStillRuns, nil
+		}
+		p("%s ещё %s. Итог: project_wait %d или этот же вызов ещё раз. Пока он идёт, делай другую часть задания.", name, what, id)
 		projectTail(p, files.Log, 2<<10)
-		return true, nil
+		return exitOK, nil
 	}
+	passed, ran := false, job.Request.Kind == projectjobs.KindRun || check
 	took := st.EndedAt.Sub(st.StartedAt).Round(100 * time.Millisecond)
 	switch reason := projectReason(st); {
 	case reason != "":
@@ -250,21 +288,33 @@ func projectAnswer(ctx context.Context, service *projectjobs.Service, id int, pl
 	case job.Request.Kind == projectjobs.KindPrepare && st.Unprepared != "":
 		p("%s: НЕ ВЫПОЛНЕН.", name)
 	case st.TimedOut:
-		p("%s: НЕ ПРОЙДЕН, остановлен через 15 минут. Сервер так не запускают: для страницы есть project_look.", name)
+		p("%s: НЕ ПРОЙДЕН, остановлен через %s. Сервер так не запускают: для страницы есть project_look.", name, took.Round(time.Minute))
 	case st.ExitCode != 0:
 		p("%s: НЕ ПРОЙДЕН, код %d, %s.", name, st.ExitCode, took)
-	case job.Request.Kind == projectjobs.KindRun:
+	case ran:
 		p("%s: пройден, код 0, %s.", name, took)
 	default:
 		passed = st.Page == nil || !slices.ContainsFunc(st.Page.Steps, func(s projectjobs.StepSeen) bool { return !s.OK })
 		p("%s: готово за %s.", name, took)
 	}
-	if job.Request.Kind == projectjobs.KindRun {
+	if ran {
 		passed = st.Reason == "" && !st.TimedOut && st.ExitCode == 0
+	}
+	code = exitFailure
+	switch {
+	case passed:
+		code = exitOK
+	case check && slices.Contains([]string{projectjobs.ReasonUnknown, projectjobs.ReasonNoProgram, projectjobs.ReasonNoGuard}, st.Reason):
+		code = projectjobs.ExitNothingRan
+	case check && st.Reason == projectjobs.ReasonInterrupted:
+		code = projectjobs.ExitStillRuns // the same call starts it again
 	}
 	projectNotes(p, job)
 	if st.Reason == projectjobs.ReasonUnknown {
-		return false, nil // nothing ran: the log has nothing to say
+		return code, nil // nothing ran: the log has nothing to say
+	}
+	if !passed {
+		projectHint(p, files.Log)
 	}
 	if st.Page != nil {
 		projectSeen(p, job)
@@ -282,11 +332,32 @@ func projectAnswer(ctx context.Context, service *projectjobs.Service, id int, pl
 	if st.Page == nil {
 		projectTail(p, files.Log, projectTailBytes)
 	}
-	return passed, nil
+	return code, nil
+}
+
+// closedDatabase finds a refused connection by its port: one of the databases or of Docker.
+var closedDatabase = regexp.MustCompile(`(?i)(?:EPERM|not permitted|refused)[^\n]{0,200}[: ](?:1433|2375|2376|3306|5432|6379|9200|11211|27017)\b|\b(?:port |:)(?:1433|3306|5432|6379|9200|11211|27017)\b[^\n]{0,200}(?:EPERM|not permitted|refused)|docker\.sock|Docker daemon`)
+
+// projectHint says what is closed to a run whose log ends with the words of a closed network, a closed database or a closed file: its
+// author would look for the mistake in the project.
+func projectHint(p func(string, ...any), log string) {
+	tail := logTail(log, projectTailBytes)
+	has := func(words ...string) bool {
+		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(tail, w) })
+	}
+	switch {
+	case closedDatabase.MatchString(tail):
+		p("Запуски не подключаются к базам и Docker этого компьютера. Если проект умеет, запусти тесты на SQLite; иначе назови проверку непроверенной.")
+	case has("ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "no such host", "network is unreachable", "connect EPERM", "nodename nor servname", "Temporary failure in name resolution", "Could not resolve host", "module lookup disabled by GOPROXY=off", "при запуске наружу открыты только"):
+		p("Сеть наружу при запуске закрыта, поэтому обращение к внешнему адресу не прошло. Зависимости ставит project_prepare; проверку внешней службы назови непроверенной.")
+	}
 }
 
 func projectTitle(r projectjobs.Request) string {
-	title := map[projectjobs.Kind]string{projectjobs.KindPrepare: "зависимости", projectjobs.KindRun: r.Script, projectjobs.KindLook: "страница, " + r.Script}[r.Kind]
+	title := map[projectjobs.Kind]string{projectjobs.KindPrepare: "зависимости", projectjobs.KindRun: r.Script, projectjobs.KindCheck: strings.TrimSpace("проверка " + r.Script), projectjobs.KindLook: strings.TrimSpace("страница " + r.Script)}[r.Kind]
+	if r.Kind == projectjobs.KindPrepare && r.Script != "" {
+		title = "установка " + r.Script
+	}
 	if r.Dir != "" && r.Dir != "." {
 		title += " в " + r.Dir
 	}
@@ -329,8 +400,9 @@ func projectNotes(p func(string, ...any), job projectjobs.Job) {
 		switch {
 		case len(st.Prepared) > 0:
 			p("Установлено: %s.", strings.Join(st.Prepared, ", "))
+		case job.Request.Script != "":
 		case st.Unprepared == "":
-			p("Ставить нечего: файлов блокировки npm, pnpm, yarn и go.mod в проекте нет, или это не копия, а сама папка владельца — в неё компьютер ничего не ставит.")
+			p("Ставить нечего: файлов, по которым ставят зависимости (файл блокировки, go.mod, requirements.txt, pom.xml и подобные), в проекте нет, или это не копия, а сама папка владельца — в неё компьютер ничего не ставит.")
 		}
 	}
 	if st.ScriptsFailed {
@@ -346,8 +418,17 @@ func projectNotes(p func(string, ...any), job projectjobs.Job) {
 
 // unpreparedText says why the dependencies are not installed and what to do.
 func unpreparedText(cause string, write bool) string {
-	program := map[string]string{projectdeps.CauseNoNPM: "Node.js с npm", projectdeps.CauseNoPNPM: "pnpm", projectdeps.CauseNoYarn: "yarn", projectdeps.CauseNoGo: "Go"}[cause]
+	program := map[string]string{
+		projectdeps.CauseNoNPM: "Node.js с npm", projectdeps.CauseNoPNPM: "pnpm", projectdeps.CauseNoYarn: "yarn", projectdeps.CauseNoGo: "Go",
+		projectdeps.CauseNoUV: "uv", projectdeps.CauseNoPython: "Python", projectdeps.CauseNoPoetry: "Poetry", projectdeps.CauseNoPHP: "PHP", projectdeps.CauseNoComposer: "Composer",
+		projectdeps.CauseNoBun: "Bun", projectdeps.CauseNoCargo: "Rust с cargo", projectdeps.CauseNoJava: "Java (JDK)", projectdeps.CauseNoGradle: "Gradle", projectdeps.CauseNoMaven: "Maven",
+		projectdeps.CauseNoDotnet: ".NET SDK", projectdeps.CauseNoRuby: "Ruby с Bundler",
+	}[cause]
 	switch {
+	case cause == projectdeps.CauseNoBubblewrap:
+		return "на компьютере владельца нет bubblewrap, поэтому код проекта нечем отделить от его файлов и здесь ничего не запускается; проверь чтением и назови эту причину в результате"
+	case cause == projectdeps.CauseNoGuard:
+		return "на этом компьютере нечем отделить код проекта от файлов владельца, поэтому здесь ничего не запускается; проверь чтением и назови эту причину в результате"
 	case program != "":
 		return "на компьютере владельца нет программы " + program + "; назови её в результате, установить её может только владелец"
 	case cause == projectdeps.CauseNoNetwork:
@@ -355,9 +436,9 @@ func unpreparedText(cause string, write bool) string {
 	case cause == projectdeps.CauseNoSpace:
 		return "на диске владельца меньше 2 ГБ; место освобождает владелец"
 	case cause == projectdeps.CauseLockMismatch && write:
-		return "файл блокировки не сходится с package.json и не обновился; причина в журнале"
+		return "файл блокировки не сходится со списком пакетов и не обновился; причина в журнале"
 	case cause == projectdeps.CauseLockMismatch:
-		return "файл блокировки не сходится с package.json: это дефект изменения, его исправляет разработчик командой project_prepare"
+		return "файл блокировки не сходится со списком пакетов проекта: это дефект изменения, его исправляет разработчик командой project_prepare"
 	case cause == projectdeps.CauseTimeout:
 		return "установка не закончилась за 10 минут"
 	}
@@ -398,9 +479,15 @@ func headText(s string, limit int) string {
 }
 
 func projectTail(p func(string, ...any), name string, limit int64) {
+	if tail := logTail(name, limit); tail != "" {
+		p("--- конец журнала ---\n%s", tail)
+	}
+}
+
+func logTail(name string, limit int64) string {
 	f, err := os.Open(name) //nolint:gosec // the log of the job in the private store
 	if err != nil {
-		return
+		return ""
 	}
 	defer func() { _ = f.Close() }()
 	from := int64(0)
@@ -408,9 +495,7 @@ func projectTail(p func(string, ...any), name string, limit int64) {
 		from = max(st.Size()-limit, 0)
 	}
 	raw, _ := io.ReadAll(io.NewSectionReader(f, from, limit))
-	if tail := strings.TrimSpace(strings.ToValidUTF8(string(raw), "")); tail != "" {
-		p("--- конец журнала ---\n%s", tail)
-	}
+	return strings.TrimSpace(strings.ToValidUTF8(string(raw), ""))
 }
 
 // keepInTurn puts a file of the job into the area of the turn, where the agent opens it and attaches it to its result, and returns
@@ -444,7 +529,7 @@ func keepInTurn(place docPlace, from, name string) (string, error) {
 func runProjectJob(ctx context.Context, arg, word string, env docEnv, open func() (*projectjobs.Service, error)) error {
 	id, err := strconv.Atoi(arg)
 	var st syscall.Stat_t
-	if _, tool := env.lookup(roletoolexec.EnvFolderMode); tool || err != nil || word != projectFromCore ||
+	if _, tool := env.lookup(roletoolexec.EnvFolderMode); tool || err != nil || (word != projectFromCore && word != projectFromTrial) ||
 		syscall.Fstat(projectFD, &st) != nil || st.Mode&syscall.S_IFMT != syscall.S_IFIFO {
 		return refused("exec запускает только ядро «Работы»")
 	}
@@ -453,5 +538,7 @@ func runProjectJob(ctx context.Context, arg, word string, env docEnv, open func(
 	if err != nil {
 		return err
 	}
-	return projectjobs.RunJob(ctx, service.Store, newProjectKit(), id, os.NewFile(projectFD, "core"))
+	kit := newProjectKit()
+	kit.Trial = word == projectFromTrial
+	return projectjobs.RunJob(ctx, service.Store, kit, id, os.NewFile(projectFD, "core"))
 }

@@ -44,3 +44,32 @@ func TestComputerHelpPreservesThePreviouslyGrantedWorkServer(t *testing.T) {
 		}
 	}
 }
+
+type helperReadEvidence struct{ foreign, done bool }
+
+func (*helperReadEvidence) File(string)    {}
+func (*helperReadEvidence) Command(string) {}
+func (r *helperReadEvidence) Foreign()     { r.foreign = true }
+func (r *helperReadEvidence) Complete()    { r.done = true }
+
+func TestClaudeHelperPageAndForeignTools(t *testing.T) {
+	ws := workProfile(t, "write")
+	turn := ports.Turn{ComputerHelpAddress: "http://127.0.0.1:1234/mcp", ComputerHelpToken: "token", HelperPages: true}
+	settings, _, cleanup, err := workSkillFiles(t.TempDir(), ws, nil, testCLITmp, turn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	if raw, err := os.ReadFile(settings); err != nil || !strings.Contains(string(raw), "mcp__breans_computer__page_look") {
+		t.Fatalf("missing page_look: %s, %v", raw, err)
+	}
+	for tool, want := range map[string]bool{"Write": false, "StructuredOutput": false, "mcp__breans_computer__computer_help": false, "mcp__breans_computer__page_look": false, "mcp__breans_personal_role__mail": true, "WebSearch": true, "WebFetch": true, "unknown": true} {
+		raw := `{"type":"system","subtype":"init"}
+{"type":"assistant","message":{"content":[{"type":"tool_use","name":"` + tool + `","input":{"file":"index.html","file_path":"index.html"}}]}}
+{"type":"result","subtype":"success","result":"ok"}`
+		var reads helperReadEvidence
+		if _, err := parseTurn([]byte(raw), nil, false, &reads); err != nil || !reads.done || reads.foreign != want {
+			t.Errorf("%s: %+v %v", tool, reads, err)
+		}
+	}
+}

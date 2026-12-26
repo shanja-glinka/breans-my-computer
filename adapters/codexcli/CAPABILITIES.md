@@ -228,10 +228,20 @@ Linux is not verified here and announces nothing until its probe passes there.
 Not covered by the probe (residual): Build scripts in the folder (`package.json`,
 `Makefile`) run whatever the owner runs later; that is the owner's trust in the folder (N5, README of the personal mode).
 
+## Computer task helpers
+
+A helper with its own writable folder on the owner's personal computer gets `page_look` beside `computer_help`.
+The host supplies the folder and grants a fresh browser profile for each look. A helper can inspect its own file or a public HTTPS page.
+Only `save` creates a PNG in the output folder. A requested inline screenshot uses the tool image allowance below.
+
+The CLI reports tool calls locally. The host sends only the foreign-read mark with the helper's report and files.
+Public pages, searches, external tools, reads outside the folder and unrecognized or incomplete evidence require approval for a subsequent team start.
+A local page check alone leaves the owner's next request eligible for immediate execution.
+
 ## Output limit and session files of a turn with image tools (IMPL-073 block E)
 
 **Output.** The CLI process is read through a byte-bounded stdout and stderr (`processhost`, "process exceeded output byte limit"). Stdout and stderr keep
-their limit, `ports.Turn.ProcessOutputLimit()`: the task bound, never below 4 MiB. A turn whose tool server can return images (`Turn.AdmitsToolImages`: a personal
+their limit, `ports.Turn.ProcessOutputLimit()`: the task bound, never below 4 MiB. A turn whose tool server can return images (`Turn.AdmitsToolImages`: a helper with `page_look`, a personal
 role tool with the PNG result; a Work attempt the host marked `WorkToolImages` from what it can return: a role tool of the attempt that declares the PNG result, is held for the owner and not refused by
 the owner (D-137), as the work core tells when the binding is opened, while the live core returns typed images, or a file of the Work read as an image while the files of the Work are
 on this computer) also has `Turn.ImageAllowance()`: 2 (`ToolImageEchoFactor`) times 8 MiB (`ToolImageBudgetBytes`, the per-attempt budget of the servers, kept

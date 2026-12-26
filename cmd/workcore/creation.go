@@ -27,7 +27,9 @@ type creationStore interface {
 	ports.CreationMemoWriter
 	workstate.Store
 	workruntime.FolderReader
+	workruntime.ProjectChoiceReader
 	workruntime.FolderChooser
+	workruntime.WorkNoteStore
 }
 
 // creationLoop polls the creations Core asked of this computer and processes each one (IMPL-067 B5a).
@@ -49,24 +51,30 @@ func creationsOf(link hostLink, cfg config.WorkCoreConfig, interval time.Duratio
 	if !ok {
 		return nil, errors.New("the link to Core takes no folder answers")
 	}
-	return newCreationLoop(link.client, cfg, interval, store, link.asm, assemblies, link.reg, folders, workruntime.NewCapabilityCheck(), logger)
+	return newCreationLoop(link.client, cfg, interval, store, link.asm, assemblies, link.reg, folders, link.policies, workruntime.NewCapabilityCheck(), logger)
 }
 
 // newCreationLoop wires the loop over the signed client of this host. check judges whether this computer can build a
 // work from an assembly; the provider login is not part of it (see workruntime.CapabilityCheck).
-func newCreationLoop(client workbridge.Poster, cfg config.WorkCoreConfig, interval time.Duration, store creationStore, asm workruntime.AssemblySource, assemblies *workruntime.RegisterAssembly, reg workstate.Registrar, folders workstate.FolderLink, check ports.CreationCheck, logger *slog.Logger) (*creationLoop, error) {
+func newCreationLoop(client workbridge.Poster, cfg config.WorkCoreConfig, interval time.Duration, store creationStore, asm workruntime.AssemblySource, assemblies *workruntime.RegisterAssembly, reg workstate.Registrar, folders workstate.FolderLink, audience workruntime.ExchangeAudience, check ports.CreationCheck, logger *slog.Logger) (*creationLoop, error) {
 	host, err := workbridge.NewHostCreations(client, cfg.HostID)
 	if err != nil {
 		return nil, err
 	}
 	git := gitbox.New(config.GitEnvironment())
-	// The folder of a new project is made by this program when the owner has none (D-224 item 3).
-	create := workruntime.NewCreateFromRevision(asm, assemblies, store, check).
-		WithProjectFolders(workruntime.NewProjectFolders(store, store, store, folderPolicy(cfg), git, folders, logger))
-	// The note an earlier work left in the folder (IMPL-071 Z7) is read with the git program of this computer, and attached to the new work.
 	hostClock := clock.NewSystem()
 	book := worknote.New(git, hostClock.Now)
+	writer := workruntime.NewWorkNoteWriter(store, book, git, folderPolicy(cfg), hostClock).WithBoxes(git)
+
+	// The folder of a new project is made by this program when the owner has none (D-224 item 3).
+	create := workruntime.NewCreateFromRevision(asm, assemblies, store, check).
+		WithProjectFolders(workruntime.NewProjectFolders(store, store, store, folderPolicy(cfg), git, folders, logger).
+			WithProjectChoices(store).WithStack(newProjectKit().InspectStack).WithContinuation(writer, book, git, audience))
+	// The note an earlier work left in the folder (IMPL-071 Z7) is read with the git program of this computer, and attached to the new work.
 	proc := workruntime.NewProcessCreation(store, store, store, create, reg, host).WithContinuations(book, store, hostClock)
+	if registrar, ok := reg.(*workruntime.CreationRegistrar); ok {
+		registrar.WithProjectNotes(proc)
+	}
 	return &creationLoop{feed: host, proc: proc, fallback: hostOwnerPrefix + cfg.HostID, interval: interval}, nil
 }
 

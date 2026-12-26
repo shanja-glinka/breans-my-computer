@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/app/skilllibrary"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/workrole"
@@ -32,7 +34,7 @@ var _ workstate.RoleToolStore = (*Store)(nil)
 // roles that no longer have a tool lose it. A tool that does not pass the rules of form is an error and nothing is stored.
 // An empty set clears the work's tools. A tool whose command only changed its program name takes the decision of the owner on the
 // command it had before (IMPL-084, D-191); see [copyRenamedAllowances].
-func (s *Store) ReplaceRoleTools(ctx context.Context, workID string, byRole map[string][]workrole.Tool) error {
+func (s *Store) ReplaceRoleTools(ctx context.Context, workID string, byRole map[string][]workrole.Tool, marks ...workstate.RoleToolKey) error {
 	if workID == "" {
 		return errors.New("worksqlite: work id is required")
 	}
@@ -51,6 +53,10 @@ func (s *Store) ReplaceRoleTools(ctx context.Context, workID string, byRole map[
 	if err != nil {
 		return fmt.Errorf("replace tools of work %q: %w", workID, err)
 	}
+	previousForeign, err := knownForeignRoleTools(ctx, tx, workID)
+	if err != nil {
+		return rollbackAfter(tx, err)
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM role_tools WHERE work_id = ?`, workID); err != nil {
 		return rollbackAfter(tx, fmt.Errorf("replace tools of work %q: %w", workID, err))
 	}
@@ -60,8 +66,16 @@ func (s *Store) ReplaceRoleTools(ctx context.Context, workID string, byRole map[
 			if err != nil {
 				return rollbackAfter(tx, fmt.Errorf("encode tool %q: %w", t.Name, err))
 			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO role_tools (work_id, role_key, position, name, digest, tool) VALUES (?, ?, ?, ?, ?, ?)`,
-				workID, role, i, t.Name, t.Fingerprint(), string(raw)); err != nil {
+			digest := t.Fingerprint()
+			foreign := sql.NullBool{Valid: true}
+			if i := slices.IndexFunc(marks, func(m workstate.RoleToolKey) bool { return m.RoleKey == role && m.Name == t.Name }); i >= 0 {
+				foreign = sql.NullBool{Bool: true, Valid: !marks[i].Unclassified}
+			}
+			if previousForeign[[2]string{role, digest}] {
+				foreign = sql.NullBool{Bool: true, Valid: true}
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO role_tools (work_id, role_key, position, name, digest, tool, foreign_command) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				workID, role, i, t.Name, digest, string(raw), foreign); err != nil {
 				return rollbackAfter(tx, fmt.Errorf("store tool %q: %w", t.Name, err))
 			}
 		}
@@ -75,8 +89,27 @@ func (s *Store) ReplaceRoleTools(ctx context.Context, workID string, byRole map[
 	return nil
 }
 
+// knownForeignRoleTools preserves the requirement for an unchanged command after server rollback. A missing foreign flag in an
+// assembly can come from an older server, so a command already marked foreign still needs a live answer.
+func knownForeignRoleTools(ctx context.Context, tx *sql.Tx, workID string) (map[[2]string]bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT role_key, digest FROM role_tools WHERE work_id = ? AND foreign_command = 1`, workID)
+	if err != nil {
+		return nil, fmt.Errorf("read known foreign role tools: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	known := make(map[[2]string]bool)
+	for rows.Next() {
+		var key [2]string
+		if err := rows.Scan(&key[0], &key[1]); err != nil {
+			return nil, fmt.Errorf("read known foreign role tool: %w", err)
+		}
+		known[key] = true
+	}
+	return known, rows.Err()
+}
+
 const listRoleToolsSQL = `
-SELECT t.work_id, COALESCE(w.owner_id, ''), t.role_key, t.tool, t.digest, a.tool_digest IS NOT NULL, COALESCE(a.decision, '')
+SELECT t.work_id, COALESCE(w.owner_id, ''), t.role_key, t.tool, t.digest, t.foreign_command, a.tool_digest IS NOT NULL, COALESCE(a.decision, '')
 FROM role_tools t
 LEFT JOIN works w ON w.id = t.work_id
 LEFT JOIN role_tool_allowances a ON a.owner_id = w.owner_id AND a.tool_digest = t.digest`
@@ -85,8 +118,12 @@ LEFT JOIN role_tool_allowances a ON a.owner_id = w.owner_id AND a.tool_digest = 
 // empty workID lists every work; a roleKey narrows it to one role. A tool of a work that is not registered has no owner and never runs:
 // the decision is the owner's, and the tool runs only for a registered work (D-137).
 func (s *Store) RoleTools(ctx context.Context, workID, roleKey string) ([]StoredTool, error) {
+	return roleToolsOf(ctx, s.db, workID, roleKey)
+}
+
+func roleToolsOf(ctx context.Context, db querier, workID, roleKey string) ([]StoredTool, error) {
 	q := listRoleToolsSQL + ` WHERE (? = '' OR t.work_id = ?) AND (? = '' OR t.role_key = ?) ORDER BY t.work_id, t.role_key, t.position`
-	rows, err := s.db.QueryContext(ctx, q, workID, workID, roleKey, roleKey)
+	rows, err := db.QueryContext(ctx, q, workID, workID, roleKey, roleKey)
 	if err != nil {
 		return nil, fmt.Errorf("list role tools: %w", err)
 	}
@@ -99,7 +136,7 @@ func (s *Store) RoleTools(ctx context.Context, workID, roleKey string) ([]Stored
 			decided  bool
 			decision string
 		)
-		if err := rows.Scan(&st.WorkID, &st.OwnerID, &st.RoleKey, &raw, &st.Digest, &decided, &decision); err != nil {
+		if err := rows.Scan(&st.WorkID, &st.OwnerID, &st.RoleKey, &raw, &st.Digest, &st.Foreign, &decided, &decision); err != nil {
 			return nil, fmt.Errorf("read role tool: %w", err)
 		}
 		if err := json.Unmarshal([]byte(raw), &st.Tool); err != nil {
@@ -122,6 +159,84 @@ func (s *Store) RoleTools(ctx context.Context, workID, roleKey string) ([]Stored
 		return nil, fmt.Errorf("list role tools: %w", err)
 	}
 	return out, nil
+}
+
+// MarkRoleToolTrusted records Core's classification while the exact command is still a legacy row.
+func (s *Store) MarkRoleToolTrusted(ctx context.Context, workID, roleKey, digest string) error {
+	if _, err := s.db.ExecContext(ctx, `UPDATE role_tools SET foreign_command = 0
+WHERE work_id = ? AND role_key = ? AND digest = ? AND foreign_command IS NULL`, workID, roleKey, digest); err != nil {
+		return fmt.Errorf("record trusted role tool: %w", err)
+	}
+	return nil
+}
+
+// SetRoleToolsStale keeps whether the tools of the work wait for Core to say who wrote them.
+func (s *Store) SetRoleToolsStale(ctx context.Context, workID string, stale bool) error {
+	query := `DELETE FROM role_tools_refresh WHERE work_id = ?`
+	if stale {
+		query = `INSERT OR IGNORE INTO role_tools_refresh (work_id) VALUES (?)`
+	}
+	if _, err := s.db.ExecContext(ctx, query, workID); err != nil {
+		return fmt.Errorf("mark the tools of work %q: %w", workID, err)
+	}
+	return nil
+}
+
+// StaleRoleTools lists the works whose tools wait for Core to say who wrote them, or only the one named, with the assembly revision each runs on.
+func (s *Store) StaleRoleTools(ctx context.Context, workID string) ([]workstate.WorkRevision, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT w.id, w.config_revision FROM role_tools_refresh r JOIN works w ON w.id = r.work_id
+WHERE ?1 = '' OR w.id = ?1 ORDER BY w.id`, workID)
+	if err != nil {
+		return nil, fmt.Errorf("list works with stale tools: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []workstate.WorkRevision
+	for rows.Next() {
+		var w workstate.WorkRevision
+		if err := rows.Scan(&w.WorkID, &w.Revision); err != nil {
+			return nil, fmt.Errorf("read a work with stale tools: %w", err)
+		}
+		out = append(out, w)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if err := s.pinnedAssembly(ctx, &out[i]); err != nil {
+			return nil, fmt.Errorf("read the assembly of work %q: %w", out[i].WorkID, err)
+		}
+	}
+	return out, nil
+}
+
+// pinnedAssembly replaces the revision of a changed policy, which names no assembly, with the assembly revision the work still runs on.
+func (s *Store) pinnedAssembly(ctx context.Context, w *workstate.WorkRevision) error {
+	policies, err := s.PolicyRegistrationHistory(ctx, w.WorkID)
+	if err != nil {
+		return err
+	}
+	if current, ok, err := s.LatestPolicyRegistration(ctx, w.WorkID); err != nil {
+		return err
+	} else if ok {
+		policies = append(policies, current)
+	}
+	policy := func(revision string) bool {
+		return slices.ContainsFunc(policies, func(p workstate.ServicePolicyRegistration) bool { return p.Revision == revision })
+	}
+	if !policy(w.Revision) {
+		return nil
+	}
+	revisions, err := s.WorkConfigRevisions(ctx, w.WorkID)
+	if err != nil {
+		return err
+	}
+	for _, revision := range slices.Backward(revisions) {
+		if !policy(revision) {
+			w.Revision = revision
+			return nil
+		}
+	}
+	return nil
 }
 
 // copyAllowanceSQL copies the decision of the previous fingerprint to the new one, with its owner, its decision and its time. A
@@ -218,35 +333,54 @@ func (s *Store) ToolOwners(ctx context.Context, digest string) ([]string, error)
 // RecordToolCall keeps the fact that a tool was called and how it ended. The output and the values of the arguments are never
 // kept (D-129 item 6).
 func (s *Store) RecordToolCall(ctx context.Context, workID, executionRequestID, roleKey, toolName, digest, outcome string, atMs int64) error {
-	return s.RecordToolCallWithPeer(ctx, workID, executionRequestID, roleKey, toolName, digest, outcome, "", atMs)
+	_, err := s.BeginToolCall(ctx, ToolCall{
+		WorkID: workID, ExecutionRequestID: executionRequestID, RoleKey: roleKey, ToolName: toolName, Digest: digest, Outcome: outcome, CalledAtMs: atMs,
+	})
+	return err
 }
 
-// RecordToolCallWithPeer keeps the fact of a call like RecordToolCall, and the recipient the call names: a Telegram grant keeps its peer from the
-// moment it is recorded (IMPL-084 phase 4-T), so the sweep can ask the owner about it by name. The column bounds the peer to 256 bytes.
-func (s *Store) RecordToolCallWithPeer(ctx context.Context, workID, executionRequestID, roleKey, toolName, digest, outcome, peer string, atMs int64) error {
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO role_tool_calls (work_id, execution_request_id, role_key, tool_name, tool_digest, outcome, peer, called_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		workID, executionRequestID, roleKey, toolName, digest, outcome, peer, atMs); err != nil {
-		return fmt.Errorf("record tool call: %w", err)
+// BeginToolCall keeps a call before its program starts (D-245) and returns its number. A Telegram grant keeps its peer from the moment it is recorded
+// (IMPL-084 phase 4-T), so the sweep can ask the owner about it by name. The column bounds the peer to 256 bytes.
+func (s *Store) BeginToolCall(ctx context.Context, call ToolCall) (int64, error) {
+	digest := call.Digest
+	if call.InvocationDigest != "" {
+		digest += ":" + call.InvocationDigest
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT INTO role_tool_calls (work_id, execution_request_id, role_key, tool_name, tool_digest, outcome, peer, called_at_ms, external) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		call.WorkID, call.ExecutionRequestID, call.RoleKey, call.ToolName, digest, call.Outcome, call.Peer, call.CalledAtMs, boolInt(call.External))
+	if err != nil {
+		return 0, fmt.Errorf("record tool call: %w", err)
+	}
+	return res.LastInsertId()
+}
+
+// EndToolCall writes the outcome of a call that was begun and has none yet.
+func (s *Store) EndToolCall(ctx context.Context, id int64, outcome string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE role_tool_calls SET outcome = ? WHERE id = ? AND outcome = ?`, outcome, id, workstate.ToolStarted)
+	if err != nil {
+		return fmt.Errorf("record the end of a tool call: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return errors.Join(errors.New("worksqlite: the tool call was not begun or has ended"), err)
 	}
 	return nil
 }
 
 // ToolCalls returns the recorded calls of a work, oldest first.
 func (s *Store) ToolCalls(ctx context.Context, workID string) ([]ToolCall, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT work_id, execution_request_id, role_key, tool_name, tool_digest, outcome, peer, called_at_ms FROM role_tool_calls WHERE work_id = ? ORDER BY id`, workID)
-	if err != nil {
-		return nil, fmt.Errorf("read tool calls: %w", err)
+	return queryAll(ctx, s.db, selectToolCallsSQL, scanToolCall, workID)
+}
+
+const selectToolCallsSQL = `SELECT work_id, execution_request_id, role_key, tool_name, tool_digest, outcome, peer, called_at_ms, external FROM role_tool_calls WHERE work_id = ? ORDER BY id`
+
+func scanToolCall(rows *sql.Rows) (ToolCall, error) {
+	var c ToolCall
+	err := rows.Scan(&c.WorkID, &c.ExecutionRequestID, &c.RoleKey, &c.ToolName, &c.Digest, &c.Outcome, &c.Peer, &c.CalledAtMs, &c.External)
+	// scanToolCall reads the invocation suffix of a command; older rows and Telegram grants have only the tool digest.
+	if c.External && !strings.HasPrefix(c.Outcome, "telegram_") {
+		c.Digest, c.InvocationDigest, _ = strings.Cut(c.Digest, ":")
 	}
-	defer func() { _ = rows.Close() }()
-	var out []ToolCall
-	for rows.Next() {
-		var c ToolCall
-		if err := rows.Scan(&c.WorkID, &c.ExecutionRequestID, &c.RoleKey, &c.ToolName, &c.Digest, &c.Outcome, &c.Peer, &c.CalledAtMs); err != nil {
-			return nil, fmt.Errorf("read tool call: %w", err)
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
+	return c, err
 }
 
 // PruneSettledTelegramCalls removes, at most limit rows at a time, the calls of Telegram tools recorded before beforeMs for writes that have

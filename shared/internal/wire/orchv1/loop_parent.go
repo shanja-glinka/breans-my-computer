@@ -2,9 +2,24 @@ package orchv1
 
 import (
 	"strings"
+	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/meetingv1"
 )
+
+// ComputerJobLegMax bounds the CLI runtime of one computer job leg.
+const ComputerJobLegMax = time.Hour
+
+// LoopJob identifies one leg of a Chat helper job with a persistent workspace.
+type LoopJob struct {
+	// Key is the task ID of the job's first leg.
+	Key string `json:"key"`
+	// Leg is the one-based number of this run in the job.
+	Leg int `json:"leg"`
+	// Shown is the last leg before this one whose result the conversation shows, 0 for none. The computer sends the files of a later leg again:
+	// the owner stopped the job while its result was on the way, so nobody has seen them.
+	Shown int `json:"shown,omitempty"`
+}
 
 // LoopParent is the frozen provenance of a Chat helper created from an assistant tool call.
 type LoopParent struct {
@@ -35,6 +50,8 @@ type LoopParent struct {
 	// conversation with their messages (meetingv1.EncodeLinks). A computer runs no meeting command of a helper without the scope.
 	MeetingScope string `json:"meetingScope,omitempty"`
 	MeetingLinks string `json:"meetingLinks,omitempty"`
+	// Job reaches only a personal computer that supports a persistent job workspace.
+	Job *LoopJob `json:"job,omitempty"`
 }
 
 // validMeeting accepts no meeting basis, or a personal scope with bounded links on a helper with a working folder.
@@ -53,7 +70,8 @@ func (p LoopParent) Valid() bool {
 	thread, rest, ok := strings.Cut(p.ActionKey, ":")
 	turn, call, complete := strings.Cut(rest, ":")
 	return p.TaskID != "" && p.CallID != "" && ok && complete && thread != "" && turn != "" && call == p.CallID && p.validSkillKeys() &&
-		p.FilesMax >= 0 && p.FileMaxBytes >= 0 && p.validMeeting()
+		p.FilesMax >= 0 && p.FileMaxBytes >= 0 && p.validMeeting() &&
+		(p.Job == nil || p.Workspace && p.Job.Key != "" && len(p.Job.Key) <= 128 && p.Job.Leg > 0 && p.Job.Shown >= 0 && p.Job.Shown < p.Job.Leg)
 }
 
 // MaxLoopParentSkillKeys bounds the skills of the owner's computer one helper runs by.

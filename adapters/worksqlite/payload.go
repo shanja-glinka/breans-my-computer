@@ -1,6 +1,7 @@
 package worksqlite
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -191,11 +192,31 @@ func withholdExchangeWords(payload []byte) ([]byte, error) {
 // decisionsOf returns the payload form of the active entries of the journal; the list is never nil, so an emptied journal still replaces the rows of Core.
 func decisionsOf(list []work.Decision) workbridgev1.PayloadDecisions {
 	out := workbridgev1.PayloadDecisions{Entries: []workbridgev1.PayloadDecision{}}
+	var active, removed []workbridgev1.PayloadDecision
 	for _, d := range list {
-		if !d.Removed {
-			out.Entries = append(out.Entries, workbridgev1.PayloadDecision{ID: d.ID, Text: d.Text, AtMs: d.AtMs, Inherited: d.Inherited})
+		entry := workbridgev1.PayloadDecision{ID: d.ID, Text: d.Text, AtMs: d.AtMs, Inherited: d.Inherited}
+		if d.Kind == "" {
+			if !d.Removed {
+				out.Entries = append(out.Entries, entry)
+			}
+			continue
+		}
+		if d.Kind != work.KindDoneWhen || d.Removed && d.RemovedBy != work.RemovedByOwner {
+			continue
+		}
+		entry.Kind, entry.Key, entry.Basis, entry.Quote, entry.SourceTitle, entry.Removed = d.Kind, d.Key, d.Basis, d.Quote, d.SourceTitle, d.Removed
+		if d.Removed {
+			entry.AtMs = max(d.AtMs, d.RemovedAtMs)
+			removed = append(removed, entry)
+		} else {
+			active = append(active, entry)
 		}
 	}
+	for _, group := range [][]workbridgev1.PayloadDecision{active, removed} {
+		slices.SortStableFunc(group, func(a, b workbridgev1.PayloadDecision) int { return cmp.Compare(b.AtMs, a.AtMs) })
+	}
+	conditions := slices.Concat(active, removed)
+	out.Entries = append(out.Entries, conditions[:min(len(conditions), work.MaxProjectConditions)]...)
 	return out
 }
 
@@ -339,7 +360,10 @@ func resultOf(r work.Result, files []work.OutFile) resultPayload {
 	for _, v := range r.Evidence {
 		ev = append(ev, cutText(v))
 	}
-	return resultPayload{ItemID: r.ItemID, AttemptID: r.AttemptID, SubmittedBy: r.SubmittedBy, Text: cutText(r.Text), Evidence: ev, ServiceAction: r.ServiceAction, Files: filesOf(files)}
+	return resultPayload{
+		ItemID: r.ItemID, AttemptID: r.AttemptID, SubmittedBy: r.SubmittedBy, Text: cutText(r.Text),
+		Evidence: ev, ServiceAction: r.ServiceAction, ToPerson: r.ToPerson, Files: filesOf(files),
+	}
 }
 
 // journalResult keeps the classification of an accepted strategy turn during
@@ -822,8 +846,8 @@ func snapshotChunks(s work.State) ([][]byte, error) {
 			return nil, err
 		}
 	}
-	if len(s.ActiveDecisions()) > 0 {
-		if err := add(kindDecisions, decisionsOf(s.Decisions)); err != nil {
+	if decisions := decisionsOf(s.Decisions); len(decisions.Entries) > 0 {
+		if err := add(kindDecisions, decisions); err != nil {
 			return nil, err
 		}
 	}

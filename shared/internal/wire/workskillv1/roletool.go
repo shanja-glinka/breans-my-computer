@@ -15,6 +15,11 @@ const (
 	CatalogVersionV2 = "work-participant-v2"
 	// OperationTool is the name of the tool that runs a tool of the role of the attempt.
 	OperationTool = "work_tool"
+	// CatalogVersionV3 is the version of the catalog that has owner_skills as well (D-251). Admission selects it only for a role's run
+	// in a personal Work on a computer that announced work_owner_skills_v1.
+	CatalogVersionV3 = "work-participant-v3"
+	// OperationOwnerSkills is the name of the tool that lists and reads the skills the owner keeps on the computer.
+	OperationOwnerSkills = "owner_skills"
 
 	// MaxToolName bounds the name of a tool a call names; it is the bound of a tool name of a role.
 	MaxToolName = 48
@@ -60,13 +65,20 @@ func SkillNamesV2() []string {
 	return append(SkillNamesV1(), OperationTool)
 }
 
-// IsCatalog reports whether names is the exact catalog of version 1 or of version 2, and which version (empty when neither).
+// SkillNamesV3 returns a fresh copy of the exact participant catalog of version 3: the names of version 2 and owner_skills.
+func SkillNamesV3() []string {
+	return append(SkillNamesV2(), OperationOwnerSkills)
+}
+
+// IsCatalog reports whether names is the exact catalog of version 1, 2 or 3, and which version (empty when none).
 func IsCatalog(names []string) (version string, ok bool) {
 	switch {
 	case slices.Equal(names, SkillNamesV1()):
 		return CatalogVersionV1, true
 	case slices.Equal(names, SkillNamesV2()):
 		return CatalogVersionV2, true
+	case slices.Equal(names, SkillNamesV3()):
+		return CatalogVersionV3, true
 	}
 	return "", false
 }

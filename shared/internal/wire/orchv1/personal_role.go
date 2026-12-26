@@ -175,6 +175,9 @@ type PersonalRoleToolCheckResponse struct {
 	wire.Header
 	Allowed bool   `json:"allowed"`
 	Reason  string `json:"reason,omitempty"`
+	// OwnerWords are the owner's own words behind a call that changes files (D-240). The computer changes a file at once only when they
+	// name it; empty means the change waits for the owner's press. It is never logged.
+	OwnerWords string `json:"ownerWords,omitempty"`
 }
 
 // PersonalRoleToolHostResponse reports the Orchestrator check to the host; the process always runs locally on the host.
@@ -182,6 +185,8 @@ type PersonalRoleToolHostResponse struct {
 	wire.Header
 	Allowed bool   `json:"allowed"`
 	Reason  string `json:"reason,omitempty"`
+	// OwnerWords are those of [PersonalRoleToolCheckResponse], passed through unchanged for an allowed call. It is never logged.
+	OwnerWords string `json:"ownerWords,omitempty"`
 }
 
 // ValidateCall checks only bounded host-call transport data.

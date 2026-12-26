@@ -64,12 +64,18 @@ type MessengerReservation struct {
 	// OwnerComputerOnly marks a task that runs on the owner's computer and nowhere else (D-158 item 6, a scheduled commission
 	// run): it is funded as an own-computer run whatever the conversation's own choice is, so it holds no ordinary credits.
 	OwnerComputerOnly bool
+	SystemOnly        bool
+	PersonalChat      bool
+	GroupChat         bool
 	PlatformSchedule  *providerconnection.PlatformSchedule
 }
 
 // Validate checks required identifiers.
 func (m MessengerReservation) Validate() error {
 	if m.TaskID == "" || m.ConversationID == "" || m.PayerID == "" || m.InitiatorID == "" || m.AgentID == "" || m.Executor == "" ||
+		((m.SystemOnly || m.PersonalChat) && m.InitiatorID != m.PayerID) ||
+		(m.GroupChat && (m.PersonalChat || m.SystemOnly)) ||
+		(m.SystemOnly && (m.OwnerComputerOnly || m.PlatformSchedule != nil)) ||
 		(m.PlatformSchedule != nil && (m.OwnerComputerOnly || m.InitiatorID != m.PayerID || m.PlatformSchedule.Validate() != nil)) {
 		return ErrInvalid
 	}

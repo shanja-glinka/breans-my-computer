@@ -70,7 +70,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) int {
 		return exitFailure
 	}
 	defer func() { _ = store.Close() }()
-	if err := openAssistantLane(store, cfg.RequestTimeout); err != nil {
+	if err := openAssistantLane(store, cfg.RequestTimeout, projectRunsOf(cfg)); err != nil {
 		logger.ErrorContext(ctx, "work core did not open its assistant lane", slog.Any("error", err))
 		return exitUsage
 	}
@@ -113,7 +113,7 @@ func serve(ctx context.Context, args []string, stderr io.Writer) int {
 	}
 	defer func() { _ = server.Close() }()
 	logger.InfoContext(ctx, "work core serving", slog.String("executor", *mode))
-	if err := serveAll(ctx, server, store, exec, reg, proj, cfg, notes, creations, assemblies, link.audience, logger); err != nil {
+	if err := serveAll(ctx, server, store, exec, reg, proj, cfg, notes, creations, assemblies, link.policies, logger); err != nil {
 		logger.ErrorContext(ctx, "work core stopped", slog.Any("error", err))
 		return exitFailure
 	}
@@ -144,10 +144,11 @@ func depsOf(store *worksqlite.Store, rebinder workapi.Rebinder, register *workru
 	resources := resourcesOf(store, cfg)
 	workspace := workspaceOf(store, cfg, resources)
 	roleTools := workruntime.NewRoleToolCalls(store, store, store, roleExecutor, clock.NewSystem(), ownerHome()).
-		WithWorkAudience(link.audience).WithProjectWorkspace(workspace).WithGitHub(link.github).WithImages(link.images)
-	resultChecks := resultChecksOf(store, cfg, workspace)
+		WithWorkAudience(link.policies).WithRoleCommandConsent(link.policies).WithProjectWorkspace(workspace).
+		WithGitHub(link.github).WithServices(link.services).WithImages(link.images)
+	resultChecks := resultChecksOf(store, cfg, workspace).WithRoleCommandConsent(link.policies)
 	return workapi.Deps{
-		Commands:            workruntime.NewCommand(store).WithClock(clock.NewSystem()),
+		Commands:            workruntime.NewCommand(store).WithTrialTrees(projectTreesOf(cfg)).WithClock(clock.NewSystem()).WithAttemptFacts(attemptFactsOf(store, link.exec)),
 		Registrar:           register,
 		Rebinder:            rebinder,
 		States:              store,
@@ -165,7 +166,7 @@ func depsOf(store *worksqlite.Store, rebinder workapi.Rebinder, register *workru
 		FolderSet:           workruntime.NewSetWorkFolder(store, store, folderPolicy(cfg)),
 		FolderShow:          workruntime.NewShowWorkFolder(store),
 		Notes:               notes,
-		ParticipantSkills:   workruntime.NewSkills(store).WithClock(clock.NewSystem()).WithRoleTools(store).WithResultChecks(resultChecks).WithBatchVersions(batchChecksOf(store, cfg)).WithProjectWorkspace(workspace).WithExchangeAudience(link.audience),
+		ParticipantSkills:   workruntime.NewSkills(store).WithClock(clock.NewSystem()).WithRoleTools(store).WithResultChecks(resultChecks).WithBatchVersions(batchChecksOf(store, cfg)).WithProjectWorkspace(workspace).WithExchangeAudience(link.policies),
 		Tools:               workruntime.NewToolAdmin(store, clock.NewSystem()),
 		ParticipantTools:    roleTools,
 		ParticipantTelegram: roleTools,
@@ -191,9 +192,10 @@ type hostLink struct {
 	proj   workstate.Projector
 	asm    workruntime.AssemblySource
 	client *machinehttp.Client
-	// audience asks Core about the audience of the works of an exchange (IMPL-072 A8); nil without a signer.
-	audience workruntime.ExchangeAudience
+	// policies reads live audience and command decisions from Core. It is nil without a signer.
+	policies workPolicySource
 	github   workruntime.GitHubReader
+	services workruntime.ServiceReader
 	images   ports.ImageGenerator
 }
 
@@ -219,24 +221,28 @@ func coreExecutor(signer machinehttp.Signer, cfg config.WorkCoreConfig, store *w
 	return hostLink{
 		exec: bridge, reg: reg, proj: bridge, client: client,
 		asm:      &assemblyClient{client: client, host: cfg.HostID},
-		audience: &audienceClient{client: client, host: cfg.HostID},
+		policies: &workPolicyClient{RoleCommandConsent: bridge.plain, client: client, host: cfg.HostID},
 		github:   &githubClient{client: client, host: cfg.HostID},
+		services: &serviceClient{client: client.WithoutRedirects(), host: cfg.HostID},
 	}, nil
 }
 
 // serveAll runs the socket server, and beside it the scheduler when an executor is configured, and the projection
 // loops (the push and the site commands) when a projector is, and the creations loop when there is one. It returns when ctx ends or when one of them fails.
-func serveAll(ctx context.Context, server *workapi.Server, store *worksqlite.Store, exec workstate.Executor, reg workstate.Registrar, proj workstate.Projector, cfg config.WorkCoreConfig, notes *workruntime.Notes, creations *creationLoop, assemblies *workruntime.RegisterAssembly, audience workruntime.ExchangeAudience, logger *slog.Logger) error {
+func serveAll(ctx context.Context, server *workapi.Server, store *worksqlite.Store, exec workstate.Executor, reg workstate.Registrar, proj workstate.Projector, cfg config.WorkCoreConfig, notes *workruntime.Notes, creations *creationLoop, assemblies *workruntime.RegisterAssembly, policies workPolicySource, logger *slog.Logger) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	errs := make(chan error, 16)
 	var wg sync.WaitGroup
+	if exec != nil {
+		resultsOf(store, cfg, logger).WithTrialDecisions(policies)
+	}
 	wg.Go(func() { errs <- server.Serve(ctx) })
 	wg.Go(func() { errs <- runLocalPlans(ctx, workruntime.NewLocalPlans(store), localchat.New(store), logger) })
 	wg.Go(func() { errs <- runMeetings(ctx, cfg.DataDir, store, logger) })
-	wg.Go(func() { errs <- runProjects(ctx, cfg.DataDir, logger) })
+	wg.Go(func() { errs <- runProjects(ctx, cfg.DataDir, store, logger) })
 	if exec != nil {
-		runManagedWorkLoops(ctx, &wg, errs, store, exec, reg, proj, cfg, notes, creations, assemblies, audience, logger)
+		runManagedWorkLoops(ctx, &wg, errs, store, exec, reg, proj, cfg, notes, creations, assemblies, policies, logger)
 	}
 	first := <-errs
 	cancel()
@@ -244,7 +250,7 @@ func serveAll(ctx context.Context, server *workapi.Server, store *worksqlite.Sto
 	return first
 }
 
-func runManagedWorkLoops(ctx context.Context, wg *sync.WaitGroup, errs chan<- error, store *worksqlite.Store, exec workstate.Executor, reg workstate.Registrar, proj workstate.Projector, cfg config.WorkCoreConfig, notes *workruntime.Notes, creations *creationLoop, assemblies *workruntime.RegisterAssembly, audience workruntime.ExchangeAudience, logger *slog.Logger) {
+func runManagedWorkLoops(ctx context.Context, wg *sync.WaitGroup, errs chan<- error, store *worksqlite.Store, exec workstate.Executor, reg workstate.Registrar, proj workstate.Projector, cfg config.WorkCoreConfig, notes *workruntime.Notes, creations *creationLoop, assemblies *workruntime.RegisterAssembly, policies workPolicySource, logger *slog.Logger) {
 	// The note of every work with a folder is kept in the folder of its project (IMPL-071 Z7): once a minute and at the stop.
 	wg.Go(func() { errs <- runNotes(ctx, store, cfg, logger) })
 	// The attempts whose run Core reported as changed reach the reconciliation queue on attempts; the commits of the store wake the
@@ -252,7 +258,7 @@ func runManagedWorkLoops(ctx context.Context, wg *sync.WaitGroup, errs chan<- er
 	attempts := make(chan workruntime.AttemptPoints)
 	coverage := &heldRunCoverage{}
 	wg.Go(func() {
-		errs <- runSchedulerWithNotes(ctx, store, exec, reg, cfg, notes, audience, schedWakes{changes: store.Changes(), attempts: attempts, coverage: coverage}, logger)
+		errs <- runSchedulerWithNotes(ctx, store, exec, reg, cfg, notes, policies, schedWakes{changes: store.Changes(), attempts: attempts, coverage: coverage}, logger)
 	})
 	if waits, ok := proj.(runsWaiter); ok {
 		if cfg.BridgeTimeout <= config.WorkHoldWriteTimeout {
@@ -269,15 +275,21 @@ func runManagedWorkLoops(ctx context.Context, wg *sync.WaitGroup, errs chan<- er
 	// What the copies hold for the folders of the owner (IMPL-122, D-224 item 5).
 	wg.Go(func() { errs <- runResults(ctx, store, cfg, logger) })
 	// The checks of the batches (IMPL-072 A6, A7) run their programs beside the scheduler, so a long check never holds a turn back.
-	wg.Go(func() { errs <- runBatchChecks(ctx, store, cfg, logger) })
+	wg.Go(func() { errs <- runBatchChecks(ctx, store, cfg, policies, logger) })
 	// The local assistant lane offers the Starts of the representative to the Host and watches them (IMPL-083 phase 4); it runs
 	// with the scheduler that reserves them.
 	if lane := assistantLaneOf(store); lane != nil {
+		if dispatch, ok := lane.dispatch.(*workruntime.AssistantDispatch); ok {
+			dispatch.WithProjectAudience(policies)
+		}
 		wg.Go(func() { errs <- runAssistantLane(ctx, lane, logger) })
 	}
 	if proj != nil {
 		wg.Go(func() { errs <- runPush(ctx, store, proj, reg, cfg, store.PushChanges(), logger) })
-		wg.Go(func() { errs <- runCommands(ctx, store, proj, assemblies, cfg, logger) })
+		wg.Go(func() { errs <- runCommands(ctx, store, proj, assemblies, cfg, logger, policies) })
+		if assemblies != nil {
+			wg.Go(func() { errs <- runToolRefresh(ctx, assemblies, logger) })
+		}
 		// The folder requests of the owner's site (IMPL-070, D-127) travel the same link as the site commands.
 		if link, ok := proj.(workstate.FolderLink); ok {
 			wg.Go(func() { errs <- runFolders(ctx, store, link, cfg, logger) })
@@ -304,9 +316,9 @@ func runScheduler(ctx context.Context, store *worksqlite.Store, exec workstate.E
 }
 
 // runSchedulerWithNotes is runScheduler with the notes the state shows: the delivery notes why the executor holds a
-// request, such as a missing capability of the computer, and the socket server reads the same notes. audience asks Core about the audience of
-// the works of an exchange (IMPL-072 A8); without it no exchange is delivered.
-func runSchedulerWithNotes(ctx context.Context, store *worksqlite.Store, exec workstate.Executor, reg workstate.Registrar, cfg config.WorkCoreConfig, notes *workruntime.Notes, audience workruntime.ExchangeAudience, wakes schedWakes, logger *slog.Logger) error {
+// request, such as a missing capability of the computer, and the socket server reads the same notes. The policy source provides
+// the current consent for foreign checks and the audience for exchanges.
+func runSchedulerWithNotes(ctx context.Context, store *worksqlite.Store, exec workstate.Executor, reg workstate.Registrar, cfg config.WorkCoreConfig, notes *workruntime.Notes, policies workPolicySource, wakes schedWakes, logger *slog.Logger) error {
 	// The Bridge grants come from the executor itself: the run id recorder that wraps it below does not pass them on (IMPL-083 phase 4 L1).
 	grants, routedGrants := exec.(workruntime.BridgeGrants)
 	exec = runIDRecorder{Executor: exec, store: store, logger: logger}
@@ -314,9 +326,12 @@ func runSchedulerWithNotes(ctx context.Context, store *worksqlite.Store, exec wo
 	// The acceptance of a part of a batch with checks is compared with the version of the tree the checks passed on (IMPL-072 A7.5).
 	resources := resourcesOf(store, cfg)
 	workspace := workspaceOf(store, cfg, resources)
-	deliveryChecks := resultChecksOf(store, cfg, workspace)
-	results := workruntime.NewRecordResult(store).WithClock(hostClock).WithBatchVersions(batchChecksOf(store, cfg)).WithProjectWorkspace(workspace).
-		WithProjectDeliveryChecks(deliveryChecks)
+	deliveryChecks := resultChecksOf(store, cfg, workspace).WithRoleCommandConsent(policies)
+	// What this computer knows of an attempt that was cut off decides whether the team goes on by itself (D-245).
+	facts := attemptFactsOf(store, exec)
+	interrupted := workruntime.NewInterrupted(workspace, facts, resultGit())
+	results := workruntime.NewRecordResult(store).WithProjectJournal(policies, projectRunsOf(cfg)).WithClock(hostClock).WithBatchVersions(batchChecksOf(store, cfg)).WithProjectWorkspace(workspace).
+		WithProjectDeliveryChecks(deliveryChecks).WithAttemptFacts(facts)
 	reconcile := workruntime.NewReconcile(store, store, exec, results)
 	dispatch := workruntime.NewDispatch(reconcile, hostClock, logger).
 		WithRunCoverage(wakes.coverage.covers).
@@ -328,9 +343,9 @@ func runSchedulerWithNotes(ctx context.Context, store *worksqlite.Store, exec wo
 	stage := func(ctx context.Context, s workruntime.TurnStage) {
 		(*telemetry.Telemetry)(nil).TurnStage(ctx, logger, telemetry.TurnStageFields{Surface: s.Surface, Route: s.Route, Stage: s.Stage, Attrs: s.Attrs})
 	}
-	deliver := workruntime.NewDeliver(store, store, reg, dispatch.DeliveryExecutor(), results).WithNotes(notes).WithClock(hostClock).WithGate(resources).WithExchangeAudience(audience).WithStage(stage).WithProjectDeliveryChecks(deliveryChecks)
+	deliver := workruntime.NewDeliver(store, store, reg, dispatch.DeliveryExecutor(), results).WithNotes(notes).WithClock(hostClock).WithGate(resources).WithExchangeAudience(policies).WithStage(stage).WithProjectDeliveryChecks(deliveryChecks).WithInterrupted(interrupted)
 	ids := idgen.NewRandom()
-	schedule := workruntime.NewSchedule(store, ids).WithClock(hostClock).WithJournal(store).WithRepoDocs(workruntime.NewRepoDocs(store)).WithRoleTools(workruntime.NewRoleToolNotes(store)).WithTeam(store).WithStage(stage).WithLogger(logger).WithFirstGrantBackoff(cfg.ScheduleInterval).WithProjectDeliveryChecks(deliveryChecks)
+	schedule := workruntime.NewSchedule(store, ids).WithProjectAudience(policies).WithClock(hostClock).WithJournal(store).WithRepoDocs(workruntime.NewRepoDocs(store)).WithRoleTools(workruntime.NewRoleToolNotes(store)).WithTeam(store).WithStack(newProjectKit().InspectStack).WithStage(stage).WithLogger(logger).WithFirstGrantBackoff(cfg.ScheduleInterval).WithProjectDeliveryChecks(deliveryChecks).WithInterrupted(interrupted).WithRuns(projectRunsOf(cfg))
 	if routedGrants {
 		// A routed Work takes its Bridge run keys from Core's grants (IMPL-083 phase 4 L1).
 		schedule.WithBridgeGrants(grants)
@@ -678,7 +693,10 @@ func pushAll(ctx context.Context, store *worksqlite.Store, push *workruntime.Pus
 // text changes and asked again by the next poll. It returns when ctx ends, after the dialogs it opened are closed.
 func runFolders(ctx context.Context, store *worksqlite.Store, link workstate.FolderLink, cfg config.WorkCoreConfig, logger *slog.Logger) error {
 	git := gitbox.New(config.GitEnvironment())
+	kit := newProjectKit()
 	uc := workruntime.NewFolderRequests(link, store, store, folderPolicy(cfg), folderdialog.New()).
+		WithStack(kit.InspectStack).
+		WithProjectBrief(cfg.HostID, store, kit, projectRunsOf(cfg)).
 		WithRoleTools(workruntime.NewToolAdmin(store, clock.NewSystem())).
 		WithBox(git).
 		// The notes of earlier works (IMPL-071 Z7): offered with the listing of a folder, started from in a box, and their writing reported.
@@ -744,6 +762,12 @@ func runNotes(ctx context.Context, store *worksqlite.Store, cfg config.WorkCoreC
 	}
 }
 
+// attemptFactsOf reads what this computer knows of an attempt that was cut off; exec is nil without a link to Core.
+func attemptFactsOf(store *worksqlite.Store, exec workstate.Executor) *workruntime.AttemptFacts {
+	hostClock := clock.NewSystem()
+	return workruntime.NewAttemptFacts(store, store, exec, func() int64 { return hostClock.Now().UnixMilli() })
+}
+
 func workspaceOf(store *worksqlite.Store, cfg config.WorkCoreConfig, resources *workruntime.BoxResources) *workruntime.Workspace {
 	return workruntime.NewWorkspace(store, folderPolicy(cfg)).WithGate(resources).
 		WithProjectBoxes(store, resources, gitbox.New(config.GitEnvironment()))
@@ -763,8 +787,8 @@ func batchChecksOf(store *worksqlite.Store, cfg config.WorkCoreConfig) *workrunt
 // runBatchChecks runs the checks of the batches of every registered work once every workruntime.BatchCheckInterval (IMPL-072 A6, A7):
 // one pass at a time, so no two runs of a batch overlap. A failure of one work is logged and asked again at the next pass; the loop ends
 // with ctx, and a check it cut short is found after the restart as not run.
-func runBatchChecks(ctx context.Context, store *worksqlite.Store, cfg config.WorkCoreConfig, logger *slog.Logger) error {
-	checks := batchChecksOf(store, cfg)
+func runBatchChecks(ctx context.Context, store *worksqlite.Store, cfg config.WorkCoreConfig, consent workruntime.RoleCommandConsent, logger *slog.Logger) error {
+	checks := batchChecksOf(store, cfg).WithRoleCommandConsent(consent)
 	tick := time.NewTicker(workruntime.BatchCheckInterval)
 	defer tick.Stop()
 	for {
@@ -788,15 +812,39 @@ func runBatchChecks(ctx context.Context, store *worksqlite.Store, cfg config.Wor
 	}
 }
 
+// The first pass over the works whose commands an earlier program registered waits until this program has told Core what it can do.
+const (
+	toolRefreshDelay = 30 * time.Second
+	toolRefreshEvery = 5 * time.Minute
+)
+
+// runToolRefresh brings the commands of the roles into the works that already ran when this program was updated (D-233 item 5).
+func runToolRefresh(ctx context.Context, assemblies *workruntime.RegisterAssembly, logger *slog.Logger) error {
+	wait := time.NewTimer(toolRefreshDelay)
+	defer wait.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-wait.C:
+		}
+		if err := assemblies.RefreshTools(ctx); err != nil && ctx.Err() == nil {
+			logger.WarnContext(ctx, "commands of the roles not read again; tried again later", slog.Any("error", err))
+		}
+		wait.Reset(toolRefreshEvery)
+	}
+}
+
 // runCommands applies the site commands that Core leases to this host (IMPL-067 B3b). Core holds each poll until a command is ready or
 // workbridgev1.MaxWaitMS passes (IMPL-083 phase 2, design D4): the loop asks again at once after a command or a held empty answer, and
 // pauses for the command poll interval after a failure or an empty answer that came sooner. A failure of Core leaves the commands
 // leased; a failure of the local store stops the loop.
-func runCommands(ctx context.Context, store *worksqlite.Store, proj workstate.Projector, assemblies *workruntime.RegisterAssembly, cfg config.WorkCoreConfig, logger *slog.Logger) error {
+func runCommands(ctx context.Context, store *worksqlite.Store, proj workstate.Projector, assemblies *workruntime.RegisterAssembly, cfg config.WorkCoreConfig, logger *slog.Logger, policies workPolicySource) error {
 	// The registration of an assembly revision is the one the socket and the creations use, so every registration of this
 	// computer runs under its one mutex; the site command apply_team (IMPL-070, D-133) goes through it.
 	polls := &pollCounter{Projector: proj}
-	site := workruntime.NewSiteCommands(store, store, polls).WithClock(clock.NewSystem()).WithTeam(assemblies).WithResources(resourcesOf(store, cfg)).WithResults(resultsOf(store, cfg, logger))
+	exec, _ := proj.(workstate.Executor) // one link to Core serves the commands and the runs
+	site := workruntime.NewSiteCommands(store, store, polls).WithProjectAudience(policies).WithClock(clock.NewSystem()).WithTeam(assemblies).WithAttemptFacts(attemptFactsOf(store, exec)).WithResources(resourcesOf(store, cfg)).WithResults(resultsOf(store, cfg, logger))
 	if lane := assistantLaneOf(store); lane != nil {
 		site = site.WithAssistantIntake(lane.intake).WithAssistantRoute(lane.route, logger)
 	}

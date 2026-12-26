@@ -40,7 +40,7 @@ func pinClaudeLauncher(p *ports.Process) (func(), error) {
 	case bin != cli:
 		err = errors.New("the directly invoked CLI differs from the workspace probe")
 	default:
-		err = snapshotExecutable(cli.Path, command, cli.Digest)
+		command, err = snapshotCLI(cli, dir)
 	}
 	if err != nil {
 		cleanup()
@@ -77,6 +77,48 @@ func snapshotLauncher(bin ports.Binary, command string) error {
 	}
 	if current, err := filepath.EvalSymlinks(bin.Path); err != nil || current != bin.LauncherTarget {
 		return errors.New("the claude-work profile launcher changed before start")
+	}
+	return nil
+}
+
+// codexPackageFile marks the root of a native Codex package: bin/codex starts bin/codex-code-mode-host and finds codex-path/rg beside itself.
+const codexPackageFile = "codex-package.json"
+
+// snapshotCLI copies the checked CLI into dir and returns the path of the copy. The copy of a native Codex package keeps the layout of
+// the package: every other file is a link to the installed one, since the CLI looks for its own parts next to its executable.
+func snapshotCLI(cli ports.Binary, dir string) (string, error) {
+	name, bin := filepath.Base(cli.Path), filepath.Dir(cli.Path)
+	root := filepath.Dir(bin)
+	if _, err := os.Stat(filepath.Join(root, codexPackageFile)); err != nil || filepath.Base(bin) != "bin" {
+		command := filepath.Join(dir, name)
+		return command, snapshotExecutable(cli.Path, command, cli.Digest)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "bin"), 0o700); err != nil {
+		return "", err
+	}
+	if err := linkEntries(root, dir, "bin"); err != nil {
+		return "", err
+	}
+	if err := linkEntries(bin, filepath.Join(dir, "bin"), name); err != nil {
+		return "", err
+	}
+	command := filepath.Join(dir, "bin", name)
+	return command, snapshotExecutable(cli.Path, command, cli.Digest)
+}
+
+// linkEntries links every entry of from in to, except the named one.
+func linkEntries(from, to, except string) error {
+	entries, err := os.ReadDir(from)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.Name() == except {
+			continue
+		}
+		if err := os.Symlink(filepath.Join(from, e.Name()), filepath.Join(to, e.Name())); err != nil {
+			return err
+		}
 	}
 	return nil
 }

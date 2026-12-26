@@ -115,6 +115,14 @@ func authorOrAdmin(t Thread, actor user.User) error {
 	return nil
 }
 
+// AuthorizeAdmission requires the author to admit people to a private thread after the caller has checked management access.
+func (Access) AuthorizeAdmission(t Thread, actorID string) error {
+	if t.Visibility == VisibilityPrivate && !t.IsAuthor(actorID) {
+		return ErrNotAuthor
+	}
+	return nil
+}
+
 // AuthorizeMessageChange requires current thread readability at the caller and
 // own human authorship. Administrators gain no right over someone else's words.
 func (p Access) AuthorizeMessageChange(t Thread, m Message, actor user.User) error {

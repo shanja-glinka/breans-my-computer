@@ -47,20 +47,41 @@ func (c *assemblyClient) Assembly(ctx context.Context, workID, revision string) 
 	return resp, nil
 }
 
-// audienceClient asks Core about the audience of the works of an exchange between works (route work:exchange-audience, IMPL-072 A8, D-148 item
-// 9), signing the call as this host like the work bridge does: the owner and the computer come from the signature, the body names the works.
-type audienceClient struct {
+// workPolicySource provides Core's current audience and role command decisions.
+type workPolicySource interface {
+	workruntime.ExchangeAudience
+	workruntime.TrialDecisions
+	workruntime.RoleCommandConsent
+}
+
+// workPolicyClient shares the signed connection for Work policy lookups.
+type workPolicyClient struct {
+	workruntime.RoleCommandConsent
 	client *machinehttp.Client
 	host   string
 }
 
-var _ workruntime.ExchangeAudience = (*audienceClient)(nil)
+var _ workPolicySource = (*workPolicyClient)(nil)
 
 // ExchangeAudience returns Core's answer for every work asked, in its order. A refusal of Core that will not change on a retry (forbidden, not
 // found, an invalid body) is a *workstate.RefusedError with its code; a transport failure, a server error or an answer that does not name the
 // works asked is returned as an error, and the exchange waits.
-func (c *audienceClient) ExchangeAudience(ctx context.Context, workIDs ...string) ([]workbridgev1.ExchangeAudience, error) {
-	req := workbridgev1.HostExchangeAudienceRequest{Header: wire.V1(), WorkIDs: workIDs}
+func (c *workPolicyClient) ExchangeAudience(ctx context.Context, workIDs ...string) ([]workbridgev1.ExchangeAudience, error) {
+	return c.queryAudience(ctx, workbridgev1.ExchangeAudienceBody{WorkIDs: workIDs})
+}
+
+// TrialDecision reads the decision for one trial over the authenticated Work policy channel.
+func (c *workPolicyClient) TrialDecision(ctx context.Context, id string, ref workbridgev1.TrialRef) (string, error) {
+	answers, err := c.queryAudience(ctx, workbridgev1.ExchangeAudienceBody{WorkIDs: []string{id}, Trial: &ref})
+	if err != nil {
+		return "", err
+	}
+	return answers[0].TrialDecision, nil
+}
+
+func (c *workPolicyClient) queryAudience(ctx context.Context, body workbridgev1.ExchangeAudienceBody) ([]workbridgev1.ExchangeAudience, error) {
+	workIDs := body.WorkIDs
+	req := workbridgev1.HostExchangeAudienceRequest{Header: wire.V1(), ExchangeAudienceBody: body}
 	var resp workbridgev1.ExchangeAudienceResponse
 	path := fmt.Sprintf(workbridgev1.HostExchangeAudiencePathFormat, url.PathEscape(c.host))
 	if err := c.client.Post(ctx, path, hostv1.RouteClass, req, &resp); err != nil {

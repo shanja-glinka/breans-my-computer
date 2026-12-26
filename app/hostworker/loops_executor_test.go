@@ -2,7 +2,9 @@ package hostworker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"strings"
@@ -189,15 +191,74 @@ func TestOneLaunchPerExecutorAndPrincipal(t *testing.T) {
 	}
 }
 
-// TestALostTurnSettlesItsInputAsUnknownAndTheNextOpensANewThread: a turn whose process ended before it showed what it took ("lost", Claude)
-// does not settle its first input from the event and never gives it again: the input ends unknown, the thread is forgotten, and the next
-// input opens a new one, whether the thread kept no history (review F1B-04, round 4) or its history lacks the input.
-func TestALostTurnSettlesItsInputAsUnknownAndTheNextOpensANewThread(t *testing.T) {
+// TestALostTurnNeverGivesItsInputAgainAndTheNextOpensANewThread: a turn whose process ended before it showed what it took ("lost", Claude)
+// never gives its input again, the thread is forgotten, and the next input opens a new one, whether the thread kept no history (review
+// F1B-04, round 4) or its history lacks the input. A turn that called no tool of the host did nothing: its input ends undelivered with the
+// cause, so the person can repeat it at once (IMPL-129). After a call the outcome is unknown.
+func TestALostTurnNeverGivesItsInputAgainAndTheNextOpensANewThread(t *testing.T) {
 	for name, forget := range map[string]func(*fakeAgentServer){
 		"the thread lacks the input": func(srv *fakeAgentServer) { srv.messages["thread-1"] = nil },
 		"the thread kept no history": func(srv *fakeAgentServer) { srv.historyErr = ports.ErrThreadNotFound },
 		"the thread shows the input": func(*fakeAgentServer) {},
 		"the history cannot be read": func(srv *fakeAgentServer) { srv.historyErr = errors.New("transient") },
+	} {
+		for _, called := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, called %t", name, called), func(t *testing.T) {
+				f := newLoopFixture(t, "", 0, nil)
+				f.send(t, loopArgs("s1", "c1", 1, "d1"))
+				eventually(t, "delivered", func() bool { return f.status("c1") == loopv1.StatusDelivered })
+				srv := f.launcher.last()
+				srv.mu.Lock()
+				turn := srv.active["thread-1"]
+				forget(srv)
+				srv.mu.Unlock()
+				status, reason := loopv1.StatusUndelivered, loopv1.UndeliveredCLICrashed
+				if called {
+					status, reason = loopv1.StatusOutcomeUnknown, "turn_lost"
+					f.loops.toolCall(t.Context(), ports.ToolCall{ThreadID: "thread-1", TurnID: turn, CallID: "call-1", Tool: loopv1.ToolRichCheck, Arguments: json.RawMessage(`{"markdown":"x"}`)})
+				}
+				srv.events <- ports.AgentEvent{Kind: ports.AgentTokenUsage, ThreadID: "thread-1", Usage: &ports.AgentUsage{InputTokens: 100, OutputTokens: 10}}
+				srv.events <- ports.AgentEvent{Kind: ports.AgentTurnCompleted, ThreadID: "thread-1", TurnID: turn, Status: "lost"}
+				eventually(t, status, func() bool { return f.status("c1") == status })
+				r := f.reports.last("c1")
+				if r.Reason != reason {
+					t.Fatalf("reason = %q, want %q", r.Reason, reason)
+				}
+				// What the provider counted before the end is paid for, so it is reported with the input that did nothing.
+				if !called && (r.Usage == nil || r.Usage.InputTokens != 100 || r.Usage.OutputTokens != 10) {
+					t.Fatalf("usage of the ended turn = %+v", r.Usage)
+				}
+				if n := startTurns(srv); n != 1 {
+					t.Fatalf("a lost turn gave its input again: %d turns", n)
+				}
+				f.send(t, loopArgs("s1", "c2", 2, "d1"))
+				eventually(t, "a new thread", func() bool {
+					n := 0
+					for _, c := range srv.history() {
+						if strings.HasPrefix(c, "start_thread:") {
+							n++
+						}
+					}
+					return n == 2
+				})
+			})
+		}
+	}
+}
+
+// TestAFailedTurnThatDidNothingEndsWithItsCause (IMPL-129): a turn that failed before it called a tool or wrote a word ends its input undelivered
+// with the cause, so the person repeats it at once and the next message is not held. A program that ended under the turn also loses its thread.
+// After a call the outcome is unknown.
+func TestAFailedTurnThatDidNothingEndsWithItsCause(t *testing.T) {
+	for name, tc := range map[string]struct {
+		kind           ports.ErrorKind
+		called         bool
+		status, reason string
+		threads        int
+	}{
+		"the program ended":           {kind: ports.ErrorKindProgramEnded, status: loopv1.StatusUndelivered, reason: loopv1.UndeliveredCLICrashed, threads: 2},
+		"the provider failed":         {status: loopv1.StatusUndelivered, reason: loopv1.UndeliveredTurnFailed, threads: 1},
+		"the program ended afterward": {kind: ports.ErrorKindProgramEnded, called: true, status: loopv1.StatusOutcomeUnknown, reason: "turn_failed", threads: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newLoopFixture(t, "", 0, nil)
@@ -206,24 +267,57 @@ func TestALostTurnSettlesItsInputAsUnknownAndTheNextOpensANewThread(t *testing.T
 			srv := f.launcher.last()
 			srv.mu.Lock()
 			turn := srv.active["thread-1"]
-			forget(srv)
 			srv.mu.Unlock()
-			srv.events <- ports.AgentEvent{Kind: ports.AgentTurnCompleted, ThreadID: "thread-1", TurnID: turn, Status: "lost"}
-			eventually(t, "unknown", func() bool { return f.status("c1") == loopv1.StatusOutcomeUnknown })
-			if n := startTurns(srv); n != 1 {
-				t.Fatalf("a lost turn gave its input again: %d turns", n)
+			if tc.called {
+				f.loops.toolCall(t.Context(), ports.ToolCall{ThreadID: "thread-1", TurnID: turn, CallID: "call-1", Tool: loopv1.ToolRichCheck, Arguments: json.RawMessage(`{"markdown":"x"}`)})
+			}
+			srv.events <- ports.AgentEvent{Kind: ports.AgentTurnCompleted, ThreadID: "thread-1", TurnID: turn, Status: "failed", Error: "ended", ErrorKind: tc.kind}
+			eventually(t, tc.status, func() bool { return f.status("c1") == tc.status })
+			if r := f.reports.last("c1"); r.Reason != tc.reason {
+				t.Fatalf("reason = %q, want %q", r.Reason, tc.reason)
 			}
 			f.send(t, loopArgs("s1", "c2", 2, "d1"))
-			eventually(t, "a new thread", func() bool {
-				n := 0
-				for _, c := range srv.history() {
-					if strings.HasPrefix(c, "start_thread:") {
-						n++
-					}
+			eventually(t, "the next message runs", func() bool { return f.status("c2") == loopv1.StatusDelivered })
+			threads := 0
+			for _, c := range srv.history() {
+				if strings.HasPrefix(c, "start_thread:") {
+					threads++
 				}
-				return n == 2
-			})
+			}
+			if threads != tc.threads {
+				t.Fatalf("%d threads, want %d", threads, tc.threads)
+			}
 		})
+	}
+}
+
+// TestAMissingThreadGivesTheInputToANewOne (IMPL-129): the program says that it has no such conversation (its history was removed, or a refused
+// first turn never wrote one), so the same message opens a new thread and is answered instead of ending with an unknown outcome. Claude is asked
+// before the message is written, the Codex server answers the written request with a refusal.
+func TestAMissingThreadGivesTheInputToANewOne(t *testing.T) {
+	for name, written := range map[string]bool{"before the write": false, "as the answer to the write": true} {
+		t.Run(name, func(t *testing.T) { testMissingThread(t, written) })
+	}
+}
+
+func testMissingThread(t *testing.T, written bool) {
+	t.Helper()
+	f := newLoopFixture(t, "", 0, nil)
+	f.send(t, loopArgs("s1", "c1", 1, "d1"))
+	eventually(t, "delivered", func() bool { return f.status("c1") == loopv1.StatusDelivered })
+	srv := f.launcher.last()
+	srv.mu.Lock()
+	srv.events <- ports.AgentEvent{Kind: ports.AgentTurnCompleted, ThreadID: "thread-1", TurnID: srv.active["thread-1"], Status: "completed"}
+	srv.missing, srv.missingAnswers = "thread-1", written
+	srv.mu.Unlock()
+	eventually(t, "done", func() bool { return f.status("c1") == loopv1.StatusDone })
+	f.send(t, loopArgs("s1", "c2", 2, "d1"))
+	eventually(t, "c2 delivered", func() bool { return f.status("c2") == loopv1.StatusDelivered })
+	srv = f.launcher.last()
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if len(srv.messages["thread-2"]) != 1 || srv.messages["thread-2"][0].ClientMessageID != "c2" {
+		t.Fatalf("messages by thread: %v", srv.messages)
 	}
 }
 

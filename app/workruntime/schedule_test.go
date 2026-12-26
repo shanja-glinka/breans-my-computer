@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
+	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore"
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
 
@@ -44,6 +46,54 @@ func TestScheduleWritesAttemptAndExecuteInOneApply(t *testing.T) {
 	}
 	if st.Attempts[0].ID == st.Attempts[0].ExecutionRequestID {
 		t.Fatal("the execution request id is the attempt id; it must be its own id")
+	}
+}
+
+type scheduledTeam struct{ docFolders }
+
+func (scheduledTeam) ReplaceParticipantNames(context.Context, string, map[string]string) error {
+	return nil
+}
+
+func (scheduledTeam) ParticipantNames(context.Context, string) (map[string]string, error) {
+	return nil, nil
+}
+
+func TestScheduleReadsTheFolderStackForTheTurn(t *testing.T) {
+	t.Parallel()
+	folder := t.TempDir()
+	writeDoc(t, folder, "AGENTS.md", "Repository-specific instructions.")
+	for _, readable := range []bool{false, true} {
+		r := newRig()
+		w := testWork()
+		w.Participants[0].Roles = []string{"developer"}
+		w.Participants[0].DefaultRole = "developer"
+		if _, err := r.reg.Execute(t.Context(), RegisterWorkRequest{CommandID: "register-1", Origin: threadcore.OriginSystem, Work: w}); err != nil {
+			t.Fatal(err)
+		}
+		r.confirmRegistrations(t)
+		r.accept(t, "accept-1", "msg-1")
+		docs := docFolders{path: folder, mode: workbridgev1.WorkspaceRead, found: true}
+		calls := 0
+		r.sched.WithTeam(scheduledTeam{docs}).WithRepoDocs(NewRepoDocs(docs)).WithStack(func(path string) *workbridgev1.FolderStack {
+			if path != folder {
+				t.Fatalf("read %q, want the bound folder %q", path, folder)
+			}
+			calls++
+			if !readable {
+				return nil
+			}
+			return &workbridgev1.FolderStack{Names: []string{"python"}}
+		})
+		result := r.schedule(t)
+		if calls != 1 || len(result.State.Attempts) != 1 {
+			t.Fatalf("folder reads: %d; attempts: %+v", calls, result.State.Attempts)
+		}
+		snapshotText := result.State.Attempts[0].Snapshot.Context
+		if !strings.Contains(snapshotText, "Repository-specific instructions.") ||
+			strings.Contains(snapshotText, "Project stack: python.") != readable || strings.Contains(snapshotText, folder) {
+			t.Fatalf("turn context: %q", snapshotText)
+		}
 	}
 }
 

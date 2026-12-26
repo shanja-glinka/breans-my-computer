@@ -95,12 +95,13 @@ const ToolRunTimeout = workskillv1.ToolRunTimeout
 
 // The outcomes the record of a call keeps. They are words of this program, never text of the tool.
 const (
-	toolOutcomeOK         = "ok"
-	toolOutcomeFailed     = "exit_failed"
-	toolOutcomeTimedOut   = "timed_out"
-	toolOutcomeNotStarted = "not_started"
-	toolOutcomeRefused    = "refused"
-	toolOutcomeArguments  = "bad_arguments"
+	toolOutcomeOK          = workstate.ToolSucceeded
+	toolOutcomeFailed      = workstate.ToolExitFailed
+	toolOutcomeTimedOut    = "timed_out"
+	toolOutcomeStopUnknown = "stop_unproven"
+	toolOutcomeNotStarted  = workstate.ToolNotStarted
+	toolOutcomeRefused     = workstate.ToolNotPermitted
+	toolOutcomeArguments   = workstate.ToolBadArguments
 )
 
 const nativeToolCallPrefix = "@host-tool:"
@@ -111,6 +112,7 @@ var toolCallNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,47}$`)
 type RoleToolCalls struct {
 	store     workstate.Store
 	tools     workstate.RoleToolStore
+	consent   RoleCommandConsent
 	folders   folderReader
 	exec      ToolExecutor
 	clock     ports.Clock
@@ -118,9 +120,12 @@ type RoleToolCalls struct {
 	audience  ExchangeAudience
 	workspace *Workspace
 	github    GitHubReader
+	services  ServiceReader
 	images    ports.ImageGenerator
 	// telegramMu orders the check and the record of the Telegram grants of this computer.
 	telegramMu sync.Mutex
+	// externals orders the external calls of each attempt.
+	externals externalQueue
 }
 
 // NewRoleToolCalls wires the scenario to the store of the works (which must hold the skill sessions of the attempts), the
@@ -128,6 +133,12 @@ type RoleToolCalls struct {
 // that has no folder: the home directory of the owner.
 func NewRoleToolCalls(store workstate.Store, tools workstate.RoleToolStore, folders folderReader, exec ToolExecutor, clock ports.Clock, home string) *RoleToolCalls {
 	return &RoleToolCalls{store: store, tools: tools, folders: folders, exec: exec, clock: clock, home: home}
+}
+
+// WithRoleCommandConsent provides Core's live decision for commands that require consent.
+func (uc *RoleToolCalls) WithRoleCommandConsent(consent RoleCommandConsent) *RoleToolCalls {
+	uc.consent = consent
+	return uc
 }
 
 // WithWorkAudience sets the exchange audience of this computer's Works: the desktop selection and the Telegram writes are open only to a currently verified owner's private Work.
@@ -174,7 +185,12 @@ type ToolPlace struct {
 	TurnDir string
 	// Own says the copy belongs to one task of the work, so nobody else works in it now.
 	Own bool
+	// Attempt is who the tool runs for; the zero value is a run no attempt asked for.
+	Attempt ToolAttempt
 }
+
+// ToolAttempt names the attempt a tool runs for, its task and its participant: the journal of the runs of a project keeps them.
+type ToolAttempt struct{ ExecutionID, ItemID, ParticipantID string }
 
 type toolPlaceKey struct{}
 
@@ -217,17 +233,7 @@ func toolPlace(ctx context.Context, folders folderReader, workID, roleMode strin
 
 // grantedWorkspace is the work folder mode Core granted the participant of the attempt for its role, "" when none is known.
 func grantedWorkspace(state work.State, attempt work.Attempt) string {
-	for _, p := range state.Work.Participants {
-		if p.ID != attempt.ParticipantID {
-			continue
-		}
-		for _, g := range p.RoleGrants {
-			if g.Key == attempt.Snapshot.Role {
-				return g.Workspace
-			}
-		}
-	}
-	return ""
+	return workstate.GrantedWorkspace(state, attempt)
 }
 
 // Call runs the tool named by the call for the attempt the host bound. The answers that are not a run are refusals with a code
@@ -252,11 +258,11 @@ func (uc *RoleToolCalls) Call(ctx context.Context, binding workskillv1.Binding, 
 	if gateID == nativeToolCallPrefix {
 		return workskillv1.ToolResponse{}, errors.New("generate tool gate id")
 	}
-	fingerprint, err := skillFingerprint(binding, gateID, workskillv1.OperationTool, nil)
+	gateFingerprint, err := skillFingerprint(binding, gateID, workskillv1.OperationTool, nil)
 	if err != nil {
 		return workskillv1.ToolResponse{}, err
 	}
-	_, state, raw, err := skills.ApplySkillCall(ctx, binding.Ref.WorkID, binding.Ref.ExecutionRequestID, gateID, fingerprint,
+	_, state, raw, err := skills.ApplySkillCall(ctx, binding.Ref.WorkID, binding.Ref.ExecutionRequestID, gateID, gateFingerprint,
 		func(state work.State, session workstate.SkillSession) (nextState work.State, emitted []work.Event, emittedOutgoing []work.Outgoing, nextSession workstate.SkillSession, responseJSON json.RawMessage, failure error) {
 			meta, err := decodeSkillMetadata(session.Data)
 			if err != nil {
@@ -297,6 +303,12 @@ func (uc *RoleToolCalls) Call(ctx context.Context, binding workskillv1.Binding, 
 	if gate.Status != workskillv1.StatusApplied {
 		return refuseTool(response, gate.Code, gate.Message), nil
 	}
+	if state.Trial.Active() {
+		switch call.Name {
+		case workbridgev1.GitHubToolName, serviceToolName, workskillv1.GenerateImageTool, attachment.DesktopSelectionTool, projectDeliveryTool:
+			return refuseTool(response, workskillv1.CodeToolRefused, work.TrialRefusal), nil
+		}
+	}
 	if state.Project != nil && state.Project.Delivery != "" && call.Name == projectDeliveryTool {
 		return refuseTool(response, workskillv1.CodeToolRefused, "the computer verifies project delivery through its signed observation source"), nil
 	}
@@ -310,6 +322,9 @@ func (uc *RoleToolCalls) Call(ctx context.Context, binding workskillv1.Binding, 
 	}
 	if call.Name == workbridgev1.GitHubToolName {
 		return uc.githubRead(ctx, state, binding, at, call)
+	}
+	if call.Name == serviceToolName {
+		return uc.serviceRead(ctx, state, binding, at, call, gateID)
 	}
 	if call.Name == workskillv1.GenerateImageTool {
 		return uc.generateWorkImage(ctx, state, binding, at, call)
@@ -332,23 +347,18 @@ func (uc *RoleToolCalls) Call(ctx context.Context, binding workskillv1.Binding, 
 	record := func(outcome string) error {
 		return uc.tools.RecordToolCall(ctx, binding.Ref.WorkID, binding.Ref.ExecutionRequestID, at.Role, stored.Tool.Name, stored.Digest, outcome, now)
 	}
-	// The decision is the owner's, made on this computer for this exact command (its fingerprint) and read again at the call, so
-	// a command changed since a refusal is another fingerprint and runs again (D-137); the owner of the work is the owner of the state.
 	if stored.OwnerID == "" || stored.OwnerID != state.Work.OwnerID {
 		return refuseTool(response, workskillv1.CodeToolUnavailable, "the tool is not held for the owner of this work on this computer"), nil
 	}
-	decision, err := uc.tools.ToolDecision(ctx, state.Work.OwnerID, stored.Digest)
-	if err != nil {
-		return workskillv1.ToolResponse{}, err
+	external := externalTool(uc.exec, *stored)
+	if external && state.ActionPending(at.ItemID, workstate.CommandAction(stored.Tool.Command)) {
+		return refuseTool(response, workskillv1.CodeToolRefused, "The owner has not confirmed the outcome of the previous action. Do not repeat it."), record(toolOutcomeNotStarted)
 	}
-	if decision != workstate.ToolAllowed {
-		if err := record(toolOutcomeRefused); err != nil {
-			return workskillv1.ToolResponse{}, err
-		}
-		return refuseTool(response, workskillv1.CodeToolRefused, "the owner refused this tool on the computer"), nil
+	if state.Trial.Active() && !trialCommand(uc.exec, *stored) {
+		return refuseTool(response, workskillv1.CodeToolRefused, work.TrialRefusal), record(toolOutcomeRefused)
 	}
 	dir, place, err := uc.toolWorkspace(ctx, binding, state, at)
-	if folderErr, ok := errors.AsType[*FolderError](err); ok && folderErr.Reason == projectTreeChanged && IsProjectCommand(stored.Tool.Command) {
+	if folderErr, ok := errors.AsType[*FolderError](err); ok && folderErr.Reason == projectTreeChanged && runsProject(uc.exec, stored.Tool) {
 		// A run of this very participant that still goes may hold files in the copy; they are taken back at its end (D-223).
 		if err := record(toolOutcomeNotStarted); err != nil {
 			return workskillv1.ToolResponse{}, err
@@ -364,17 +374,63 @@ func (uc *RoleToolCalls) Call(ctx context.Context, binding workskillv1.Binding, 
 		}
 		return refuseTool(response, workskillv1.CodeToolUnavailable, "the tool has no directory to run in"), nil
 	}
+	if state.Trial.Active() && !trialFolder(state, dir) {
+		return refuseTool(response, workskillv1.CodeToolRefused, work.TrialRefusal), record(toolOutcomeRefused)
+	}
 	place.TurnDir = toolTurnArea(ctx, uc.folders, binding.Ref.WorkID, uc.home, call.TurnDir)
 	if place.TurnDir != "" && place.Folder != "" && overlapping(place.Folder, resolvedPath(place.TurnDir)) != overlapNone {
 		place.TurnDir = ""
 	}
+	place.Attempt = ToolAttempt{ExecutionID: binding.Ref.ExecutionRequestID, ItemID: at.ItemID, ParticipantID: at.ParticipantID}
 	runCtx := WithToolPlace(ctx, place)
 	switch {
 	case meetingv1.Operation(stored.Tool.Command) != "":
 		runCtx = WithMeetingBasis(runCtx, MeetingBasis{Scope: meetingv1.WorkScope(state.Work.ID), OwnerLinks: OwnerMeetingLinks(state)})
-	case IsProjectCommand(stored.Tool.Command):
+	case runsProject(uc.exec, stored.Tool):
 		runCtx = WithMeetingBasis(runCtx, MeetingBasis{Scope: meetingv1.WorkScope(state.Work.ID)})
 	}
+	permission, err := permit(ctx, uc.tools, uc.consent, state.Work.OwnerID, *stored)
+	if err != nil {
+		return workskillv1.ToolResponse{}, err
+	}
+	if permission != toolPermitted {
+		outcome, code, message := permission.refusal("the owner refused this tool on the computer")
+		return refuseTool(response, code, message), record(outcome)
+	}
+	var invocation string
+	if external && stored.Tool.ImageOutputVersion == 0 && call.Name != attachment.DesktopSelectionTool {
+		invocation, err = fingerprint("role_tool_invocation", struct {
+			Tool      string
+			Arguments map[string]string `json:",omitempty"`
+		}{stored.Digest, call.Arguments})
+		if err != nil {
+			return workskillv1.ToolResponse{}, err
+		}
+	}
+	if external {
+		leave, err := uc.externals.enter(ctx, binding.Ref.ExecutionRequestID)
+		if err != nil {
+			return refuseTool(response, workskillv1.CodeToolUnavailable, "an earlier action of this turn still runs: ask again in a minute"), nil //nolint:nilerr // the call was given up while it waited, nothing was started
+		}
+		defer leave()
+		waits, err := uc.telegramAwaited(ctx, binding.Ref.WorkID, binding.Ref.ExecutionRequestID)
+		if err != nil {
+			return workskillv1.ToolResponse{}, err
+		}
+		if waits {
+			return refuseTool(response, workskillv1.CodeToolUnavailable, "an earlier Telegram write of this turn is still being confirmed: ask again in a minute"), record(toolOutcomeNotStarted)
+		}
+	}
+	// The call is kept before anything starts: a program this computer lost sight of is known after a restart (D-245).
+	started, err := uc.tools.BeginToolCall(ctx, workstate.ToolCall{
+		WorkID: binding.Ref.WorkID, ExecutionRequestID: binding.Ref.ExecutionRequestID, RoleKey: at.Role, ToolName: stored.Tool.Name,
+		Digest: stored.Digest, InvocationDigest: invocation, Outcome: workstate.ToolStarted, CalledAtMs: now, External: external,
+	})
+	if err != nil {
+		return refuseTool(response, workskillv1.CodeToolUnavailable, "the computer could not keep the record of this call, so nothing was started"), nil //nolint:nilerr // the refusal is the answer: nothing ran
+	}
+	// The end is kept even when the caller has gone: the program has run.
+	record = func(outcome string) error { return uc.tools.EndToolCall(context.WithoutCancel(ctx), started, outcome) }
 	if call.Name == attachment.DesktopSelectionTool {
 		return uc.shareDesktopSelection(runCtx, state, at, *stored, tools, dir, place.TurnDir, call.Arguments, record)
 	}
@@ -436,6 +492,8 @@ func (uc *RoleToolCalls) Call(ctx context.Context, binding workskillv1.Binding, 
 	switch {
 	case run.TimedOut:
 		outcome = toolOutcomeTimedOut
+	case invocation != "" && (run.StopFailed || run.StopUnproven):
+		outcome = toolOutcomeStopUnknown
 	case run.ExitCode != 0 || imageFailed || run.StopFailed || run.StopUnproven:
 		outcome = toolOutcomeFailed
 	}

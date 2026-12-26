@@ -224,7 +224,7 @@ func Status(code wire.Code) int {
 		wire.CodeWorkerProfileUnavailable, wire.CodeWorkerProfileSecretMissing, wire.CodeWorkerProfileSecretConflict,
 		wire.CodeWorkerProfileDigestMismatch, workbridgev1.CodeBindingMismatch, workbridgev1.CodeBoundElsewhere,
 		workbridgev1.CodeCreationClosed, workbridgev1.CodeCreationRequired, workconvv1.CodeHostOutdated, workconvv1.CodeTeamAckRequired,
-		workfilesv1.CodeConflict:
+		workfilesv1.CodeConflict, workconvv1.CodeWorkReadSnapshotStale:
 		return http.StatusConflict
 	case workfilesv1.CodeNotYet:
 		return http.StatusNotFound
@@ -235,7 +235,8 @@ func Status(code wire.Code) int {
 	case wire.CodeMessageRateLimited:
 		return http.StatusTooManyRequests
 	case wire.CodeQuotaUnavailable, wire.CodeAgentUnavailable, wire.CodeResourceUnavailable,
-		wire.CodeOwnKeyMissing, wire.CodeOwnKeyLimit, wire.CodeOwnComputerUnavailable, wire.CodeOwnComputerRejected, wire.CodeOwnComputerConsent, wire.CodeInputTooLarge, wire.CodeSSHFailure:
+		wire.CodeOwnKeyMissing, wire.CodeOwnKeyLimit, wire.CodeOwnComputerOffline, wire.CodeOwnComputerUnavailable, wire.CodeOwnComputerRejected, wire.CodeOwnComputerConsent,
+		wire.CodeGroupOwnerOnly, wire.CodeInputTooLarge, wire.CodeSSHFailure:
 		return http.StatusUnprocessableEntity
 	case wire.CodeAdmissionUnavailable, wire.CodeUnavailable, wire.CodeSecretsUnavailable, workfilesv1.CodeBusy:
 		return http.StatusServiceUnavailable

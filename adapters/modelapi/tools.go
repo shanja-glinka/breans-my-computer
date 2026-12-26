@@ -206,7 +206,7 @@ func toolEndpoints(turn ports.Turn, vision bool) ([]toolEndpoint, error) {
 	}
 	var out []toolEndpoint
 	switch turn.Tools {
-	case "", "none", producttools.RichCheckPolicy:
+	case "", "none", producttools.RichCheckPolicy, producttools.FactsPolicy:
 		if turn.MCPAddress != "" || turn.MCPToken != "" {
 			return nil, errTools
 		}
@@ -237,8 +237,12 @@ func toolEndpoints(turn ports.Turn, vision bool) ([]toolEndpoint, error) {
 	if turn.TelegramMCPAddress != "" {
 		out = append(out, toolEndpoint{address: turn.TelegramMCPAddress, token: turn.TelegramMCPToken, required: turn.TelegramTools})
 	}
-	if turn.RichCheckAddress != "" || turn.RichCheckToken != "" || turn.Tools == producttools.RichCheckPolicy {
-		out = append(out, toolEndpoint{address: turn.RichCheckAddress, token: turn.RichCheckToken, required: []string{producttools.OpRichCheck}})
+	if turn.RichCheckAddress != "" || turn.RichCheckToken != "" || turn.Tools == producttools.RichCheckPolicy || turn.Tools == producttools.FactsPolicy {
+		required := []string{producttools.OpRichCheck}
+		if turn.Tools == producttools.FactsPolicy {
+			required = append(required, producttools.OpReadPage, producttools.OpCite)
+		}
+		out = append(out, toolEndpoint{address: turn.RichCheckAddress, token: turn.RichCheckToken, required: required})
 	}
 	if turn.ComputerHelpAddress != "" || turn.ComputerHelpToken != "" {
 		out = append(out, toolEndpoint{address: turn.ComputerHelpAddress, token: turn.ComputerHelpToken, required: []string{"computer_help"}})

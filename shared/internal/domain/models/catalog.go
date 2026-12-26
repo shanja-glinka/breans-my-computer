@@ -180,6 +180,29 @@ func Role(purpose Purpose, executor string) Entry {
 	return Entry{}
 }
 
+// Counterpart selects the model and effort for a role moving to another executor.
+func Counterpart(model, effort, executor string, reviews bool) (modelID, reasoningEffort string, ok bool) {
+	if executor == "" {
+		return "", "", false
+	}
+	source, _ := Current(Resolve(model))
+	purpose := ExecutorDefault
+	switch {
+	case reviews || source.HasRole(Frontier):
+		purpose = Frontier
+	case source.HasRole(ComputerDefault):
+		purpose = ComputerDefault
+	}
+	target := Role(purpose, executor)
+	if target.ID == "" && purpose != ExecutorDefault {
+		target = Role(ExecutorDefault, executor)
+	}
+	if target.ID == "" {
+		return "", "", false
+	}
+	return target.ID, EffortFor(target.ID, effort), true
+}
+
 // Holders returns all current holders of purpose in catalog order.
 func Holders(purpose Purpose) []Entry {
 	var result []Entry

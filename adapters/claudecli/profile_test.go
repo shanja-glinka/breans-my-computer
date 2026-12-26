@@ -2,7 +2,6 @@ package claudecli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -47,9 +46,8 @@ func TestPrepareProfileWritesDisabledHooksAndCleansUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got map[string]any
-	if err := json.Unmarshal(raw, &got); err != nil || got["disableAllHooks"] != true || len(got) != 1 {
-		t.Fatalf("profile file %s (%v), want only disableAllHooks true", raw, err)
+	if want := `{"disableAllHooks":true,"permissions":{"deny":["Read"]}}`; string(raw) != want {
+		t.Fatalf("profile file %s, want no hook and no file attached to the text: %s", raw, want)
 	}
 	cleanup()
 	if _, err := os.Stat(turn.NativeSettingsFile); !errors.Is(err, os.ErrNotExist) {

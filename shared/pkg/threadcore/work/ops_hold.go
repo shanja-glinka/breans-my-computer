@@ -190,6 +190,7 @@ func ProviderLimitReason(reason string) bool {
 // LimitAttemptInput is the command that records that the provider CLI ended the attempt of ExecutionRequestID at the
 // limit of the login (OQ-34). Reason is the reason of the report, ProviderLimitReason, kept by the attempt and its item.
 // UntilMs is the time of the reset the CLI gave, zero when it gave none; NowMs is the time of the command and is required.
+// Idle is the proof of the host that the provider refused the first request of the turn, so the turn changed nothing.
 type LimitAttemptInput struct {
 	CommandRef         string
 	Origin             threadcore.Origin
@@ -197,29 +198,14 @@ type LimitAttemptInput struct {
 	Reason             string
 	UntilMs            int64
 	NowMs              int64
+	Idle               bool      `json:",omitempty"`
+	Evidence           *Evidence `json:"-"`
 }
 
-// LimitAttempt records that the provider CLI ended an attempt at the limit of the login of the owner (OQ-34, D-117
-// item 5): the limit is no failure of the attempt and spends none of the attempts of its item.
-//
-// In project mode the participant is held independently (D-212). For
-// ordinary work the whole work is held (WorkHold with WorkHoldProviderLimit) until the reset, or for the deferral of the limits when the
-// CLI gave no time or a time not after NowMs, and never beyond NowMs+MaxWorkHoldMs; a hold that stands is extended to a
-// later time and never shortened. While it stands Schedule starts no attempt; Tick lifts it at its time, and the owner may
-// lift it before (ResumeWork). The hold is kept in the state of the work, so it survives a restart of the local core.
-//
-// The current attempt ends by what it may have done:
-//   - an attempt of a service participant (the cooperator or the ambient) has no tools and no folder, so it changed
-//     nothing outside the work: it ends as OutcomeLimited, and its item is ready again without growing Attempts; the turn
-//     starts anew, with the context of its time, after the hold;
-//   - an attempt of any other participant may have changed the folder of the work or the world: it ends as an unknown
-//     effect, not counted, and its item waits for the owner's reconciliation (Reconcile), which is never skipped: the turn
-//     is never repeated by itself. A not_happened finding then returns the item to ready without counting the attempt.
-//
-// The attempt and its item keep Reason, so the owner reads why in the state and in the projection. An attempt that is not
-// current (stale, superseded, or of a stopping item) is recorded as FailAttempt records it, which counts nothing; the work
-// is held all the same, since the limit is a fact of the login. An attempt that already ended this way changes nothing,
-// so a repeated delivery of the report counts nothing twice; one that ended otherwise is refused.
+// LimitAttempt holds the work, or the participant in project mode, until the reset of the provider's limit.
+// A current attempt ends according to the computer's facts. Contained work spends one attempt after it ends,
+// an idle or service turn can remain uncounted, and a possible external action waits for reconciliation.
+// A stale or stopping attempt keeps the recorded handling of FailAttempt. Reporting the same limit again changes nothing.
 func (s State) LimitAttempt(cmd LimitAttemptInput) (State, []Event, []Outgoing, error) {
 	if err := s.begin(cmd.CommandRef, cmd.Origin); err != nil {
 		return s, nil, nil, err
@@ -238,13 +224,16 @@ func (s State) LimitAttempt(cmd LimitAttemptInput) (State, []Event, []Outgoing, 
 		return s, nil, nil, fmt.Errorf("%w: attempt %q", ErrNotFound, cmd.ExecutionRequestID)
 	}
 	att := s.Attempts[ai]
-	effect := s.mayHaveEffect(att)
-	ended := OutcomeLimited
-	if effect {
-		ended = OutcomeUnknownEffect
+	current := s.disposition(ai) == threadcore.DispositionJudge
+	facts := cmd.Evidence
+	if !current {
+		facts = nil
 	}
+	ended, reason := s.interruptionOutcome(att, OutcomeFailed, cmd.Reason, true, cmd.Idle, facts)
 	if att.Outcome != OutcomeOpen {
-		limitedBefore := (att.Outcome == OutcomeLimited || att.Outcome == OutcomeUnknownEffect) && att.FailureReason == boundReason(cmd.Reason)
+		external, _ := externalReason(att.FailureReason)
+		limitedBefore := (att.Outcome == OutcomeLimited || att.Outcome == OutcomeUnknownEffect || att.Outcome == OutcomeFailed) &&
+			(att.FailureReason == boundReason(cmd.Reason) || external != "")
 		if att.Outcome == ended || limitedBefore {
 			return s, nil, nil, nil
 		}
@@ -255,11 +244,11 @@ func (s State) LimitAttempt(cmd LimitAttemptInput) (State, []Event, []Outgoing, 
 		until = cmd.NowMs + s.Work.Limits.providerDeferral()
 	}
 	until = min(until, cmd.NowMs+MaxWorkHoldMs)
-	if s.disposition(ai) != threadcore.DispositionJudge {
+	if !current {
 		// Not the current attempt: recorded as any failure of such an attempt, which counts nothing (a stopping item
 		// keeps waiting for the executor on an unknown effect, see FailAttempt).
 		outcome := OutcomeFailed
-		if effect {
+		if ended == OutcomeUnknownEffect {
 			outcome = OutcomeUnknownEffect
 		}
 		next, evs, outs, err := s.FailAttempt(FailAttemptInput{
@@ -272,33 +261,15 @@ func (s State) LimitAttempt(cmd LimitAttemptInput) (State, []Event, []Outgoing, 
 		return next, evs, outs, nil
 	}
 	next := s.clone()
-	na := &next.Attempts[ai]
-	na.Outcome = ended
-	x := &next.Items[next.itemIndex(att.ItemID)]
+	ii := next.itemIndex(att.ItemID)
+	x := &next.Items[ii]
 	x.Revision++
-	x.WaitDetail = "" // the hold of a running attempt ends with it
-	x.FailureReason = boundReason(cmd.Reason)
-	na.FailureReason = x.FailureReason
-	kind := EventAttemptLimited
-	if effect {
-		x.State = ItemWaiting
-		x.WaitReason = WaitExecutor
-		kind = EventAttemptUnknownEffect
-	} else {
-		x.State = ItemReady
-		x.WaitReason = ""
-	}
-	evs := []Event{newEvent(&next, kind, x.ID, cmd.CommandRef, cmd.Origin)}
+	x.WaitDetail = ""
+	next.Attempts[ai].IdleLimit = ended == OutcomeLimited && cmd.Idle
+	evs := recordInterruptedOutcome(&next, ai, ii, ended, reason, cmd.CommandRef, cmd.Origin)
+	evs = append(evs, askInterruptedAction(&next, ii, cmd.Evidence, cmd.CommandRef, cmd.Origin)...)
 	evs = append(evs, holdForProvider(&next, att.ParticipantID, until, cmd.CommandRef, cmd.Origin)...)
 	return next, evs, nil, nil
-}
-
-// mayHaveEffect reports whether the attempt may have changed something outside the work: every attempt but one of a
-// service participant, which runs without tools and without a folder (D-117 item 3). A participant the work does not know
-// is taken as one that may have.
-func (s State) mayHaveEffect(att Attempt) bool {
-	kind, ok := s.kindOf(att.ParticipantID)
-	return !ok || !kind.Service()
 }
 
 // holdForProvider holds the whole work until until for the limit of the provider: it begins the hold, or moves the time of

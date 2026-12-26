@@ -7,6 +7,7 @@ import (
 	"math"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -474,7 +475,7 @@ func TestServerRequestsAreAnswered(t *testing.T) {
 	}
 }
 
-func TestToolCallsRunInTheHostHandlerAndCloseCancelsThem(t *testing.T) {
+func TestToolCallsReportSearchAndCloseCancelsThem(t *testing.T) {
 	runner := &fakeRunner{handle: handshakeThen(nil)}
 	l, _ := NewLauncher(Config{Sessions: runner, HandshakeTimeout: time.Second})
 	spec := specFor()
@@ -490,7 +491,7 @@ func TestToolCallsRunInTheHostHandlerAndCloseCancelsThem(t *testing.T) {
 			close(cancelled)
 			return ports.ToolResult{Success: false, Text: "cancelled"}
 		case "searched":
-			return ports.ToolResult{Success: call.Searched}
+			return ports.ToolResult{Success: call.Searched, Text: strconv.FormatBool(call.SearchedNow)}
 		}
 		return ports.ToolResult{Success: true, Text: "saved " + string(call.Arguments)}
 	}
@@ -508,8 +509,10 @@ func TestToolCallsRunInTheHostHandlerAndCloseCancelsThem(t *testing.T) {
 	f.emit(j("{'method':'item/started','params':{'threadId':'th-1','turnId':'tu-1','item':{'type':'webSearch','id':'w1'}}}"))
 	f.emit(j("{'id':4,'method':'item/tool/call','params':{'threadId':'th-1','turnId':'tu-1','callId':'c4','tool':'searched','arguments':{}}}"))
 	f.emit(j("{'id':5,'method':'item/tool/call','params':{'threadId':'th-2','turnId':'tu-2','callId':'c5','tool':'searched','arguments':{}}}"))
-	jsonEqual(t, answerFor(t, f, "4").Result, toolJSON(true, ""))
-	jsonEqual(t, answerFor(t, f, "5").Result, toolJSON(false, ""))
+	f.emit(j("{'id':6,'method':'item/tool/call','params':{'threadId':'th-1','turnId':'tu-3','callId':'c6','tool':'searched','arguments':{}}}"))
+	jsonEqual(t, answerFor(t, f, "4").Result, toolJSON(true, "true"))
+	jsonEqual(t, answerFor(t, f, "5").Result, toolJSON(false, "false"))
+	jsonEqual(t, answerFor(t, f, "6").Result, toolJSON(true, "false"))
 	<-started
 	within(t, 5*time.Second, "Close with a running tool call", func() {
 		_ = srv.Close()

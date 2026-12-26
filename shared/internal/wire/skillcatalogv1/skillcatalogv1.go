@@ -105,6 +105,8 @@ const (
 	ReadPath = wire.MachinePathPrefix + "skills:read"
 	// SectionsPath lists the sections a new session of the owner starts with (Messenger→Core).
 	SectionsPath = wire.MachinePathPrefix + "skills:sections"
+	// OwnNamesPath returns enabled names for the owner's new session.
+	OwnNamesPath = wire.MachinePathPrefix + "skills:own-names"
 	// ReadRecordPath counts a read Messenger handed to a turn (Messenger→Core).
 	ReadRecordPath = wire.MachinePathPrefix + "skills:read-record"
 	// TurnEndPath reports a turn that ended normally, whose reads count as a success of the owner (Messenger→Core).
@@ -198,10 +200,12 @@ type ReadRequest struct {
 // computer has neither, its text is read from the computer's disk.
 type ReadResponse struct {
 	wire.Header
-	Entry     Entry     `json:"entry"`
-	Unchanged bool      `json:"unchanged,omitempty"`
-	Body      string    `json:"body,omitempty"`
-	Commands  []Command `json:"commands,omitempty"`
+	Entry            Entry     `json:"entry"`
+	RevisionID       string    `json:"revisionId,omitempty"`
+	TrustedToolNames []string  `json:"trustedToolNames,omitempty"`
+	Unchanged        bool      `json:"unchanged,omitempty"`
+	Body             string    `json:"body,omitempty"`
+	Commands         []Command `json:"commands,omitempty"`
 }
 
 // ReadRecordRequest counts one read a turn was handed, once under its call key (IMPL-085 review F11).
@@ -245,22 +249,31 @@ type SectionsResponse struct {
 
 // ComputerSkill is what a computer reports of one skill: the key it chose, the name, the description and the fingerprint; never a tag, a text or a path (IMPL-085 review F05).
 type ComputerSkill struct {
+	Origin      string `json:"origin,omitempty"`
 	Key         string `json:"key"`
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	Digest      string `json:"digest"`
 }
 
+// ComputerFolder names an authorized directory without disclosing its path.
+type ComputerFolder struct {
+	Name     string `json:"name"`
+	Writable bool   `json:"writable"`
+}
+
 // ComputerReport is one part of a computer's report: a part of a full scan (ScanID; Reset on the first, Done on the last) or a change
 // on top of the version Base the computer last got.
 type ComputerReport struct {
 	wire.Header
-	ScanID  string          `json:"scanId,omitempty"`
-	Reset   bool            `json:"reset,omitempty"`
-	Done    bool            `json:"done,omitempty"`
-	Base    int64           `json:"base"`
-	Upserts []ComputerSkill `json:"upserts"`
-	Removes []string        `json:"removes"`
+	Switches bool             `json:"switches,omitempty"`
+	Folders  []ComputerFolder `json:"folders,omitempty"`
+	ScanID   string           `json:"scanId,omitempty"`
+	Reset    bool             `json:"reset,omitempty"`
+	Done     bool             `json:"done,omitempty"`
+	Base     int64            `json:"base"`
+	Upserts  []ComputerSkill  `json:"upserts"`
+	Removes  []string         `json:"removes"`
 }
 
 // ComputerSyncRequest is the report Orchestrator relays to Core with the owner and the computer it checked.
@@ -274,7 +287,16 @@ type ComputerSyncRequest struct {
 // ComputerSyncResponse answers a part of a report: applied with the version the catalog holds, or need_full.
 type ComputerSyncResponse struct {
 	wire.Header
-	Status  string `json:"status"`
-	Version int64  `json:"version"`
-	Skills  int    `json:"skills"`
+	// Off lists disabled local keys. A nil list does not establish that the computer may use skills.
+	Off     []string `json:"off,omitzero"`
+	Status  string   `json:"status"`
+	Version int64    `json:"version"`
+	Skills  int      `json:"skills"`
+}
+
+// OwnNamesResponse contains enabled names and the refs to stop using in an existing session.
+type OwnNamesResponse struct {
+	Disabled []string `json:"disabled,omitempty"`
+	wire.Header
+	Names []string `json:"names"`
 }

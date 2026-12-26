@@ -48,6 +48,21 @@ type RichCheckServerFactory interface {
 	StartRichCheck(context.Context) (ToolSession, error)
 }
 
+// FactsSession is the loopback MCP server of one turn under [producttools.FactsPolicy]. It keeps the pages the turn opened and the quotes
+// it proved.
+type FactsSession interface {
+	ToolSession
+	// Report gives the sources the turn has proved so far. The host adds what it alone knows: the kind of web access and the search.
+	Report() producttools.FactsReport
+}
+
+// FactsServerFactory starts the loopback MCP server of a turn under [producttools.FactsPolicy]: the check of the look of a message,
+// read_page and cite, and no read of the product. The read callback opens one public page and gives its title, the address it ended at
+// and its text; its error is the reason the model is told.
+type FactsServerFactory interface {
+	StartFacts(ctx context.Context, read func(ctx context.Context, url string) (title, finalURL, text string, err error)) (FactsSession, error)
+}
+
 // NativeToolGuard verifies current runtime readiness separately from config flags.
 type NativeToolGuard interface{ NativeProductToolsReady(context.Context) error }
 

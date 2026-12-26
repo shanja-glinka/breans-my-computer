@@ -29,7 +29,7 @@ func TestAssistantSessionArgsLoadNoOwnerSettingsAndDisableHooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(path)
-	if err != nil || string(raw) != `{"autoMemoryEnabled":false,"disableAllHooks":true}` {
+	if err != nil || string(raw) != `{"autoMemoryEnabled":false,"disableAllHooks":true,"permissions":{"deny":["Read"]}}` {
 		t.Fatalf("profile %q %v", raw, err)
 	}
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {

@@ -13,6 +13,7 @@ type pair struct {
 	Abstain     bool         `json:"abstain"`
 	PublicReply *publicReply `json:"publicReply"`
 	Position    position     `json:"position"`
+	Offer       any          `json:"offer"`
 }
 
 // publicReply is the short contribution shown in the thread.

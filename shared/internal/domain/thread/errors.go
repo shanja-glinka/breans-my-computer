@@ -31,6 +31,9 @@ var (
 	// exist in the same thread.
 	ErrParentNotFound = errors.New("parent message not found in thread")
 
+	// ErrAudienceUnconfirmed reports that creating a public thread needs explicit confirmation.
+	ErrAudienceUnconfirmed = errors.New("update the app to publish for everyone")
+
 	// ErrNotAuthor reports that only the author of the thread (or, for the
 	// agent composition, an administrator) may perform the operation.
 	ErrNotAuthor = errors.New("only the thread author may do this")

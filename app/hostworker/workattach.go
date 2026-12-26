@@ -101,6 +101,8 @@ type turnSession struct {
 	closed  bool
 	// toolsOnly marks the session of a turn without a folder: its CLI cannot open the copies, only the tools of its role can.
 	toolsOnly bool
+	// dir is the absolute path of the session area; a participant with a folder is told whole paths, because its shell does not start there.
+	dir string
 }
 
 // release removes the copies of the turn and lets go of the pinned directory, once.
@@ -294,7 +296,7 @@ func (t *WorkTurnFiles) Stage(ctx context.Context, env ports.Envelope, ws *orch.
 		}
 	}
 	if session != nil {
-		kept := &turnSession{session: session, toolsOnly: ws.Mode == workbridgev1.WorkspaceNone}
+		kept := &turnSession{session: session, toolsOnly: ws.Mode == workbridgev1.WorkspaceNone, dir: ws.Session}
 		t.mu.Lock()
 		t.sessions[env.AttemptID] = kept
 		t.mu.Unlock()
@@ -467,12 +469,15 @@ func (t *WorkTurnFiles) ReadBytes(ctx context.Context, env ports.Envelope, call 
 func (t *WorkTurnFiles) readWorkBinary(ctx context.Context, env ports.Envelope, f workAttachment, resp ports.WorkParticipantResponse) ports.WorkParticipantResponse {
 	session := t.sessionOf(env.AttemptID)
 	toolsOnly := session != nil && session.toolsOnly
-	if toolsOnly {
-		if image, ok := t.readImage(f); ok {
-			return workImageResponse(resp, f, image)
-		}
+	image, isImage := t.readImage(f)
+	if toolsOnly && isImage {
+		return workImageResponse(resp, f, image, "")
 	}
 	path, err := t.copyForRequest(ctx, env, f)
+	if isImage {
+		// The picture itself is in the answer: a reviewer looks at it at once and does not hunt for the copy.
+		return workImageResponse(resp, f, image, path)
+	}
 	if err == nil {
 		f.Path = path
 		note := "a binary file: it was copied into the session folder of this turn at the path above; open it there with your own tools"
@@ -488,9 +493,6 @@ func (t *WorkTurnFiles) readWorkBinary(ctx context.Context, env ports.Envelope, 
 	}
 	facts := fmt.Sprintf("file %q, type %s, %d bytes", f.Name, f.ContentType, f.Bytes)
 	if errors.Is(err, errNoTurnSession) {
-		if image, ok := t.readImage(f); ok {
-			return workImageResponse(resp, f, image)
-		}
 		return refuseWorkAttachment(resp, "binary_not_readable", facts+": a binary file; only its name, type and size can be given here, because this turn has no folder to copy it into. The file is available to participants that work in a folder. An image of the incoming message is shown to the model with the message.")
 	}
 	t.log.InfoContext(ctx, "work file not copied at the request of the turn", slog.String("attempt", env.AttemptID), slog.String("file", f.ID), slog.Any("error", err))
@@ -502,12 +504,18 @@ func refuseWorkAttachment(resp ports.WorkParticipantResponse, code, message stri
 	return resp
 }
 
-func workImageResponse(resp ports.WorkParticipantResponse, f workAttachment, image *ports.WorkParticipantImage) ports.WorkParticipantResponse {
+func workImageResponse(resp ports.WorkParticipantResponse, f workAttachment, image *ports.WorkParticipantImage, path string) ports.WorkParticipantResponse {
 	resp.Image = image
+	note := "an image: it is attached to this answer as an image block, look at it there"
+	if path != "" {
+		f.Path = path
+		note += "; a copy for your own tools lies at the path"
+	}
 	resp.Data, _ = json.Marshal(struct {
 		Attachment workAttachment `json:"attachment"`
+		Path       string         `json:"path,omitempty"`
 		Note       string         `json:"note"`
-	}{f, "an image: it is attached to this answer as an image block, look at it there"})
+	}{f, path, note})
 	return resp
 }
 
@@ -553,13 +561,18 @@ func (t *WorkTurnFiles) readImage(f workAttachment) (*ports.WorkParticipantImage
 var errNoTurnSession = errors.New("the turn has no session folder")
 
 // copyForRequest copies the file f into the pinned session of the turn at the request of a participant, within the budget of the turn,
-// and returns its path relative to the session. A turn without a folder has no session and gets errNoTurnSession.
+// and returns its whole path, or the path relative to the area for a turn that has only the tools of its role. A turn without a session
+// gets errNoTurnSession.
 func (t *WorkTurnFiles) copyForRequest(ctx context.Context, env ports.Envelope, f workAttachment) (string, error) {
 	s := t.sessionOf(env.AttemptID)
 	if s == nil {
 		return "", errNoTurnSession
 	}
-	return s.copyForRequest(ctx, f.storeID(), f.Name)
+	path, err := s.copyForRequest(ctx, f.storeID(), f.Name)
+	if err != nil || s.toolsOnly || s.dir == "" {
+		return path, err
+	}
+	return filepath.Join(s.dir, path), nil
 }
 
 // looksLikeText reports whether a file is text: a type of text, or bytes that are valid UTF-8 without NUL.

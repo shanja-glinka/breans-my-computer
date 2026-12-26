@@ -19,6 +19,24 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/toolv1"
 )
 
+func skillTestDirs(paths ...string) []LocalSkillRoot {
+	dirs := make([]LocalSkillRoot, len(paths))
+	for i, path := range paths {
+		dirs[i] = LocalSkillRoot{Path: path, Origin: "codex"}
+	}
+	return dirs
+}
+
+func skillTestRoots(paths ...string) func() ([]LocalSkillRoot, bool) {
+	return func() ([]LocalSkillRoot, bool) { return skillTestDirs(paths...), true }
+}
+
+func localSkillsWithPermission(paths ...string) *LocalSkills {
+	local := NewLocalSkills(LocalSkillsConfig{Roots: skillTestRoots(paths...), Sink: &fakeSkillSink{off: []string{}}})
+	local.confirmSwitches([]string{})
+	return local
+}
+
 // writeSkill writes a SKILL.md under dir.
 func writeSkill(t *testing.T, dir, text string) {
 	t.Helper()
@@ -32,6 +50,7 @@ func writeSkill(t *testing.T, dir, text string) {
 
 // fakeSkillSink is a catalog that applies the protocol the way Core does: deltas on its version, full scans replace the list.
 type fakeSkillSink struct {
+	off     []string
 	version int64
 	skills  map[string]string
 	staged  map[string]string
@@ -68,10 +87,10 @@ func (f *fakeSkillSink) SyncSkills(_ context.Context, r skillcatalogv1.ComputerR
 	if r.Done {
 		f.skills, f.scan = f.staged, ""
 	}
-	if r.Done || r.ScanID == "" {
+	if r.Done || r.ScanID == "" && (len(r.Upserts) > 0 || len(r.Removes) > 0) {
 		f.version++
 	}
-	return skillcatalogv1.ComputerSyncResponse{Status: skillcatalogv1.SyncApplied, Version: f.version, Skills: len(f.skills)}, nil
+	return skillcatalogv1.ComputerSyncResponse{Status: skillcatalogv1.SyncApplied, Version: f.version, Skills: len(f.skills), Off: f.off}, nil
 }
 
 func TestLocalSkillsDiscoverReadAndContainment(t *testing.T) {
@@ -92,7 +111,7 @@ func TestLocalSkillsDiscoverReadAndContainment(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(root, "outside-link")); err != nil {
 		t.Fatal(err)
 	}
-	skills := NewLocalSkills(LocalSkillsConfig{Roots: func() ([]string, bool) { return []string{root, shared, filepath.Join(home, "missing")}, true }})
+	skills := localSkillsWithPermission(root, shared, filepath.Join(home, "missing"))
 	found, _ := skills.scan(context.Background())
 	names := map[string]localSkill{}
 	for _, s := range found {
@@ -141,7 +160,7 @@ func TestLocalSkillsSyncFullDeltaAndNeedFull(t *testing.T) {
 	writeSkill(t, filepath.Join(root, "b"), "---\nname: b\n---\n")
 	sink := &fakeSkillSink{}
 	state := filepath.Join(t.TempDir(), "sync.json")
-	cfg := LocalSkillsConfig{Roots: func() ([]string, bool) { return []string{root}, true }, Sink: sink, StatePath: state}
+	cfg := LocalSkillsConfig{Roots: skillTestRoots(root), Sink: sink, StatePath: state}
 	ctx := context.Background()
 	if err := NewLocalSkills(cfg).Sync(ctx); err != nil || len(sink.skills) != 2 || !sink.parts[0].Reset || !sink.parts[len(sink.parts)-1].Done {
 		t.Fatalf("the first report is the whole list: %+v %v", sink.parts, err)
@@ -171,7 +190,7 @@ func TestLocalSkillsIncompleteScanKeepsWhatItDidNotReach(t *testing.T) {
 	writeSkill(t, filepath.Join(root, "a"), "---\nname: a\n---\n")
 	writeSkill(t, filepath.Join(root, "b"), "---\nname: b\n---\n")
 	clock := time.Now()
-	s := NewLocalSkills(LocalSkillsConfig{Roots: func() ([]string, bool) { return []string{root}, true }, Now: func() time.Time { return clock }})
+	s := NewLocalSkills(LocalSkillsConfig{Roots: skillTestRoots(root), Now: func() time.Time { return clock }})
 	if got, _ := s.scan(context.Background()); len(got) != 2 {
 		t.Fatalf("first scan: %d", len(got))
 	}
@@ -197,7 +216,7 @@ func TestLocalSkillsIncompleteDiscoveryRemovesNothing(t *testing.T) {
 	writeSkill(t, filepath.Join(second, "b"), "---\nname: b\n---\n")
 	sink := &fakeSkillSink{}
 	roots, complete := []string{first, second}, true
-	cfg := LocalSkillsConfig{Roots: func() ([]string, bool) { return roots, complete }, Sink: sink, StatePath: filepath.Join(t.TempDir(), "sync.json")}
+	cfg := LocalSkillsConfig{Roots: func() ([]LocalSkillRoot, bool) { return skillTestDirs(roots...), complete }, Sink: sink, StatePath: filepath.Join(t.TempDir(), "sync.json")}
 	ctx := context.Background()
 	if err := NewLocalSkills(cfg).Sync(ctx); err != nil || len(sink.skills) != 2 {
 		t.Fatalf("first report: %v %v", sink.skills, err)
@@ -235,7 +254,7 @@ func TestLocalSkillsIncompleteScanWithoutStateNeverReplaces(t *testing.T) {
 	sink := &fakeSkillSink{}
 	statePath := filepath.Join(t.TempDir(), "sync.json")
 	roots, complete := []string{first, second}, true
-	cfg := LocalSkillsConfig{Roots: func() ([]string, bool) { return roots, complete }, Sink: sink, StatePath: statePath}
+	cfg := LocalSkillsConfig{Roots: func() ([]LocalSkillRoot, bool) { return skillTestDirs(roots...), complete }, Sink: sink, StatePath: statePath}
 	ctx := context.Background()
 	if err := NewLocalSkills(cfg).Sync(ctx); err != nil || len(sink.skills) != 2 {
 		t.Fatalf("first report: %v %v", sink.skills, err)
@@ -275,7 +294,7 @@ func TestLocalSkillsUnreadableFolderAndRestartRemoveNothing(t *testing.T) {
 	writeSkill(t, filepath.Join(root, "a"), "---\nname: a\n---\n")
 	writeSkill(t, filepath.Join(root, "locked", "b"), "---\nname: b\n---\n")
 	sink := &fakeSkillSink{}
-	cfg := LocalSkillsConfig{Roots: func() ([]string, bool) { return []string{root}, true }, Sink: sink, StatePath: filepath.Join(t.TempDir(), "sync.json")}
+	cfg := LocalSkillsConfig{Roots: skillTestRoots(root), Sink: sink, StatePath: filepath.Join(t.TempDir(), "sync.json")}
 	ctx := context.Background()
 	if err := NewLocalSkills(cfg).Sync(ctx); err != nil || len(sink.skills) != 2 {
 		t.Fatalf("first report: %v %v", sink.skills, err)
@@ -328,7 +347,7 @@ func TestLocalSkillsReadNoticesAChangeTheScanMissed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := NewLocalSkills(LocalSkillsConfig{Roots: func() ([]string, bool) { return []string{root}, true }})
+	s := localSkillsWithPermission(root)
 	found, _ := s.scan(context.Background())
 	var key, before string
 	for k, sk := range found {
@@ -453,7 +472,7 @@ func TestComputerSkillReadChecksTheRevisionFirst(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "make.py"), []byte("print(1)"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	local := NewLocalSkills(LocalSkillsConfig{Roots: func() ([]string, bool) { return []string{root}, true }})
+	local := localSkillsWithPermission(root)
 	found, _ := local.scan(context.Background())
 	var key string
 	for k := range found {
@@ -508,7 +527,7 @@ func TestLocalSkillsReadAndScanDoNotRace(t *testing.T) {
 		writeSkill(t, dir, "---\nname: a\ndescription: one\n---\n")
 		files = append(files, filepath.Join(dir, LocalSkillFile))
 	}
-	s := NewLocalSkills(LocalSkillsConfig{Roots: func() ([]string, bool) { return []string{root}, true }})
+	s := localSkillsWithPermission(root)
 	found, _ := s.scan(context.Background())
 	for _, file := range files {
 		st, err := os.Stat(file)
@@ -562,14 +581,14 @@ func TestRealSkillRootsUnresolvableIsIncomplete(t *testing.T) {
 	home := t.TempDir()
 	locked := filepath.Join(home, "locked")
 	writeSkill(t, filepath.Join(locked, "skills", "a"), "---\nname: a\n---\n")
-	if _, complete := realSkillRoots([]string{filepath.Join(home, "missing")}); !complete {
+	if _, _, complete := realSkillRoots(skillTestDirs(filepath.Join(home, "missing"))); !complete {
 		t.Fatal("a missing folder is an absence")
 	}
 	if err := os.Chmod(locked, 0o000); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
-	if roots, complete := realSkillRoots([]string{filepath.Join(locked, "skills")}); complete || len(roots) != 0 {
+	if roots, _, complete := realSkillRoots(skillTestDirs(filepath.Join(locked, "skills"))); complete || len(roots) != 0 {
 		t.Fatalf("an unresolvable folder is a gap: %v %v", roots, complete)
 	}
 }

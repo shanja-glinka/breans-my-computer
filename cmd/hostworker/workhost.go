@@ -106,7 +106,10 @@ func (s workParticipantSocket) OpenParticipantSchema(ctx context.Context, bindin
 			Code: receipt.Code, Message: receipt.Message, Field: receipt.Field, TargetID: receipt.TargetID, Recovery: slices.Clone(receipt.Recovery),
 		}
 	}
-	return ports.WorkParticipantOpened{Notices: notices, SchemaKind: opened.SchemaKind, RoleImageOutput: opened.RoleImageOutput, ProjectWorkspace: opened.ProjectWorkspace}, nil
+	return ports.WorkParticipantOpened{
+		Notices: notices, SchemaKind: opened.SchemaKind, RoleImageOutput: opened.RoleImageOutput, ProjectWorkspace: opened.ProjectWorkspace,
+		Lead: opened.Lead, Engineer: opened.Engineer, Trial: opened.Trial,
+	}, nil
 }
 
 func (s workParticipantSocket) ParticipantCall(ctx context.Context, binding ports.WorkParticipantBinding, call ports.WorkParticipantCall) (ports.WorkParticipantResponse, error) {

@@ -24,14 +24,14 @@ var wrapperConfigDir = regexp.MustCompile(`(?:CLAUDE_CONFIG_DIR|CODEX_HOME)=["']
 // ~/.agents/skills, the folders the environment selects and the accounts of the provider logins registry, which is only read. Only
 // the skills folder inside each config folder is walked later; nothing else in it is opened. complete is false when a listing or a
 // wrapper could not be read: what was not found then is not taken for gone, so the sync removes nothing (IMPL-085 review F09).
-func localSkillRoots(home string, logins *hostworker.LoginRegistry) func() ([]string, bool) {
-	env := []string{os.Getenv("CLAUDE_CONFIG_DIR"), os.Getenv("CODEX_HOME")}
-	return func() ([]string, bool) {
-		var roots []string
+func localSkillRoots(home string, logins *hostworker.LoginRegistry) func() ([]hostworker.LocalSkillRoot, bool) {
+	claude, codex := os.Getenv("CLAUDE_CONFIG_DIR"), os.Getenv("CODEX_HOME")
+	return func() ([]hostworker.LocalSkillRoot, bool) {
+		var roots []hostworker.LocalSkillRoot
 		complete := true
-		add := func(dir string) {
+		add := func(dir, origin string) {
 			if filepath.IsAbs(dir) {
-				roots = append(roots, filepath.Join(filepath.Clean(dir), "skills"))
+				roots = append(roots, hostworker.LocalSkillRoot{Path: filepath.Join(filepath.Clean(dir), "skills"), Origin: origin})
 			}
 		}
 		if filepath.IsAbs(home) {
@@ -44,24 +44,27 @@ func localSkillRoots(home string, logins *hostworker.LoginRegistry) func() ([]st
 				lower := strings.ToLower(name)
 				if (strings.HasPrefix(name, ".claude") || strings.HasPrefix(name, ".codex")) && !strings.Contains(lower, "backup") &&
 					!strings.HasSuffix(lower, ".json") && (e.IsDir() || e.Type()&os.ModeSymlink != 0) {
-					add(filepath.Join(home, name))
+					origin := "claude"
+					if strings.HasPrefix(name, ".codex") {
+						origin = "codex"
+					}
+					add(filepath.Join(home, name), origin)
 				}
 			}
-			roots = append(roots, filepath.Join(home, ".agents", "skills"))
+			add(filepath.Join(home, ".agents"), "shared")
 		}
-		for _, dir := range env {
-			add(dir)
-		}
+		add(claude, "claude")
+		add(codex, "codex")
 		if logins != nil {
 			for _, l := range logins.Snapshot().Logins {
 				switch l.Kind {
 				case providerlogins.KindFolder:
-					add(l.Binding.InvokedPath)
+					add(l.Binding.InvokedPath, l.Executor)
 				case providerlogins.KindCommand:
 					dirs, ok := wrapperConfigDirs(l.Binding.InvokedPath, home)
 					complete = complete && ok
 					for _, dir := range dirs {
-						add(dir)
+						add(dir, l.Executor)
 					}
 				}
 			}

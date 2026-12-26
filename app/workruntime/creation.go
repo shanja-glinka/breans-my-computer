@@ -86,6 +86,13 @@ func (uc *ProcessCreation) Execute(ctx context.Context, c ports.WorkCreation, ow
 	if err != nil && !errors.Is(err, workstate.ErrUnknownWork) {
 		return CreationResult{}, fmt.Errorf("load work %q: %w", c.WorkID, err)
 	}
+	folder := c.ProjectFolder
+	if folder.TrialOf != "" || folder.TrialDraft != "" || folder.TrialSource != "" || folder.TrialAttempt != 0 || st.Trial.Active() {
+		if !folder.Valid() || folder.TrialOf == "" || folder.TrialOf == c.WorkID || c.ContinueFromWorkID != "" ||
+			c.OwnerID != "" && c.OwnerID != ownerID || exists && (st.Work.OwnerID != ownerID || !sameTrial(st.Trial, trialOf(folder))) {
+			return uc.fail(ctx, c, workbridgev1.CreationFailAssembly)
+		}
+	}
 	// The note the owner asked to continue is read before anything is built: a note that cannot be read fails the creation and builds nothing.
 	// A work that holds its continuation already needs no read.
 	var note *continuationNote
@@ -97,6 +104,12 @@ func (uc *ProcessCreation) Execute(ctx context.Context, c ports.WorkCreation, ow
 			return uc.fail(ctx, c, code)
 		}
 	}
+	if exists && st.Continuation == nil && c.ContinueFromWorkID == "" && folderWish(c).SameAsWorkID != "" && st.Work.OwnerID == ownerID {
+		note, err = uc.create.projects.previousNote(ctx, c.WorkID, ownerID, c.ProjectFolder.SameAsWorkID)
+		if err != nil {
+			return CreationResult{}, err
+		}
+	}
 	if known && memo.Attempt == c.Attempt {
 		return uc.resume(ctx, c, ownerID, memo, st, exists, note)
 	}
@@ -106,7 +119,7 @@ func (uc *ProcessCreation) Execute(ctx context.Context, c ports.WorkCreation, ow
 	}
 	var plan CreationPlan
 	if !exists {
-		if plan, err = uc.create.Prepare(ctx, c.WorkID, ownerID, c.AssemblyRevisionID, hostCapabilities(c), folderWish(c)); err != nil {
+		if plan, err = uc.create.Prepare(ctx, c.WorkID, ownerID, c.AssemblyRevisionID, hostCapabilities(c), folderWish(c), c.WantStack); err != nil {
 			return uc.refusal(ctx, c, err)
 		}
 	}
@@ -131,7 +144,7 @@ func (uc *ProcessCreation) Execute(ctx context.Context, c ports.WorkCreation, ow
 func (uc *ProcessCreation) resume(ctx context.Context, c ports.WorkCreation, ownerID string, memo ports.CreationMemo, st work.State, exists bool, note *continuationNote) (CreationResult, error) {
 	switch {
 	case !exists:
-		plan, err := uc.create.Prepare(ctx, c.WorkID, ownerID, c.AssemblyRevisionID, hostCapabilities(c), folderWish(c))
+		plan, err := uc.create.Prepare(ctx, c.WorkID, ownerID, c.AssemblyRevisionID, hostCapabilities(c), folderWish(c), c.WantStack)
 		if err != nil {
 			return uc.refusal(ctx, c, err)
 		}
@@ -151,6 +164,12 @@ func (uc *ProcessCreation) resume(ctx context.Context, c ports.WorkCreation, own
 
 // build writes the local work of the plan; a refusal is reported to Core.
 func (uc *ProcessCreation) build(ctx context.Context, c ports.WorkCreation, plan CreationPlan, note *continuationNote) (CreationResult, error) {
+	if source := folderWish(c).SameAsWorkID; c.ContinueFromWorkID == "" && source != "" && plan.Workspace != "" {
+		// Core can confirm the audience of a new Work only after it has a registration.
+		if err := uc.rememberProject(ctx, c, source); err != nil {
+			return CreationResult{}, err
+		}
+	}
 	plan.NoService = c.NoCooperation // the switch of the creation, frozen by Core, is the same on every redelivery
 	if err := uc.create.Build(ctx, plan); err != nil {
 		return uc.refusal(ctx, c, err)
@@ -206,9 +225,10 @@ func (uc *ProcessCreation) fail(ctx context.Context, c ports.WorkCreation, code 
 // the work is marked abandoned and the registration is refused for good (creation_closed), so the delivery stops and
 // the work is kept, never deleted. A work with no open attempt registers as before.
 type CreationRegistrar struct {
-	inner workstate.Registrar
-	memoR ports.CreationMemoReader
-	memoW ports.CreationMemoWriter
+	projects *ProcessCreation
+	inner    workstate.Registrar
+	memoR    ports.CreationMemoReader
+	memoW    ports.CreationMemoWriter
 }
 
 var _ workstate.Registrar = (*CreationRegistrar)(nil)
@@ -233,6 +253,11 @@ func (r *CreationRegistrar) Register(ctx context.Context, w work.Work) error {
 	err = r.inner.Register(ctx, w)
 	switch {
 	case err == nil:
+		if r.projects != nil {
+			if err := r.projects.attachProject(ctx, w, memo.Attempt); err != nil {
+				return err
+			}
+		}
 		return r.memoW.RegisteredCreation(ctx, w.ID, memo.Attempt)
 	case creationClosed(err):
 		if aerr := r.memoW.AbandonCreation(ctx, w.ID, memo.Attempt); aerr != nil {

@@ -99,6 +99,29 @@ type MoreReviewArgs struct {
 	ItemID string `json:"itemId"`
 }
 
+const (
+	// ProjectConditionDrop removes a condition at the owner's request.
+	ProjectConditionDrop = "drop"
+	// ProjectConditionRestore restores a condition the owner had removed.
+	ProjectConditionRestore = "restore"
+)
+
+// ProjectConditionArgs are the arguments of OpProjectCondition.
+type ProjectConditionArgs struct {
+	Key    string `json:"key"`
+	Action string `json:"action"`
+}
+
+// Valid reports whether the command names a condition key and a supported action.
+func (a ProjectConditionArgs) Valid() bool {
+	if (a.Action != ProjectConditionDrop && a.Action != ProjectConditionRestore) || len(a.Key) != 16 {
+		return false
+	}
+	return !strings.ContainsFunc(a.Key, func(c rune) bool {
+		return (c < '0' || c > '9') && (c < 'a' || c > 'f')
+	})
+}
+
 // ReleaseBoxArgs are the arguments of OpReleaseBox (IMPL-071, D-143): none, the empty object. The copy is the work's own, and the owner is the actor.
 type ReleaseBoxArgs struct{}
 

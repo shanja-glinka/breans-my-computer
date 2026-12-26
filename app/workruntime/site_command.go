@@ -41,10 +41,11 @@ type SiteOutcome struct {
 // operation rebind registers the work for this host and writes no domain transition. A due duty has the system origin
 // and is addressed to the Work's duty slot.
 type SiteCommands struct {
-	store   workstate.Store
-	mover   *rebindMove
-	command *Command
-	proj    workstate.Projector
+	audience ExchangeAudience
+	store    workstate.Store
+	mover    *rebindMove
+	command  *Command
+	proj     workstate.Projector
 	// team registers a work again with another assembly revision (OpApplyTeam); nil on a computer that cannot.
 	team *RegisterAssembly
 	// resources takes the copy of a project away and makes it again (OpReleaseBox and the others of the resource); nil on a computer that cannot.
@@ -80,6 +81,12 @@ func (uc *SiteCommands) WithAssistantIntake(i *AssistantIntake) *SiteCommands {
 // WithClock gives the commands of the site the clock of the host (see Command.WithClock). It returns uc.
 func (uc *SiteCommands) WithClock(c ports.Clock) *SiteCommands {
 	uc.command.WithClock(c)
+	return uc
+}
+
+// WithAttemptFacts gives the word of the owner about an interrupted attempt the proof of the end of its run (see Command.WithAttemptFacts). It returns uc.
+func (uc *SiteCommands) WithAttemptFacts(facts *AttemptFacts) *SiteCommands {
+	uc.command.WithAttemptFacts(facts)
 	return uc
 }
 
@@ -148,6 +155,9 @@ func (uc *SiteCommands) apply(ctx context.Context, c workstate.SiteCommand) (sit
 	if c.Op == workbridgev1.OpNativeDelegate {
 		return uc.applyNativeDelegate(ctx, c, ack)
 	}
+	if c.Op == workbridgev1.OpComputerAnswer {
+		return uc.applyComputerAnswer(ctx, c, ack)
+	}
 	if workbridgev1.IsResourceOp(c.Op) {
 		return uc.resourceCommand(ctx, c, st, ack)
 	}
@@ -169,10 +179,19 @@ func (uc *SiteCommands) apply(ctx context.Context, c workstate.SiteCommand) (sit
 	if err != nil {
 		return siteAnswer{ack: refusedAck(ack, "invalid", err)}, nil
 	}
+	switch in.(type) {
+	case workbridgev1.ProjectConditionArgs, work.AcceptResultInput:
+		return uc.projectCommand(ctx, c, ack, actor, ref, in)
+	}
 	if message, ok := in.(work.AcceptMessageInput); ok && actor == st.Work.OwnerID {
 		// Only the registered Messenger ingress may reserve this prefix. An explicit
 		// question, quote, or addressee keeps the delivery chosen by the author.
 		id, fromChat := strings.CutPrefix(c.CommandID, workconvv1.CommandIDPrefixMessage)
+		if fromChat && id != "" {
+			if err := linkReplyResult(ctx, uc.store, c.WorkID, &message); err != nil {
+				return siteAnswer{}, err
+			}
+		}
 		message.CoordinateOwnerFollowup = fromChat && id != "" && strings.TrimSpace(message.Text) != "" &&
 			message.AddressedTo == "" && message.ReplyToQuestionID == "" && message.Reply == nil
 		in = message

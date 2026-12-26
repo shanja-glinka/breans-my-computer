@@ -302,7 +302,7 @@ func TestCreationNarrowsAChosenWriteModeToTheAssemblyNeeds(t *testing.T) {
 	if err := c.folders.SetFolder(context.Background(), testWorkID, path, workbridgev1.WorkspaceWrite); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := c.proc.create.Prepare(context.Background(), testWorkID, "owner", "asm-1", ports.HostCapabilities{}, workbridgev1.ProjectFolder{})
+	plan, err := c.proc.create.Prepare(context.Background(), testWorkID, "owner", "asm-1", ports.HostCapabilities{}, workbridgev1.ProjectFolder{}, false)
 	if err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
@@ -328,7 +328,7 @@ func TestCreationBuildRechecksTheChosenFolder(t *testing.T) {
 	if err := c.folders.SetFolder(ctx, testWorkID, path, workbridgev1.WorkspaceWrite); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := c.proc.create.Prepare(ctx, testWorkID, "owner", "asm-1", ports.HostCapabilities{}, workbridgev1.ProjectFolder{})
+	plan, err := c.proc.create.Prepare(ctx, testWorkID, "owner", "asm-1", ports.HostCapabilities{}, workbridgev1.ProjectFolder{}, false)
 	if err != nil {
 		t.Fatalf("prepare: %v", err)
 	}

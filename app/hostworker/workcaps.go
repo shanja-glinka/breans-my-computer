@@ -17,6 +17,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/projectdeps"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/domain/gitview"
 )
 
 // Failure codes of a Work turn that cannot start. All are final refusals before any process: the receipt is no_send.
@@ -267,12 +268,16 @@ func (w *Worker) workTurn(ctx context.Context, env ports.Envelope, turn *ports.T
 		}
 		return ws, nil, ""
 	}
+	cooperatorRead := a.AgentID == "system:cooperator" && a.WorkspaceMode == workbridgev1.WorkspaceRead
+	if cooperatorRead && (env.Payload.WorkAttempt == nil || !env.Payload.WorkAttempt.Personal) {
+		return nil, nil, codeWorkspaceUnavailable
+	}
 	if host.Source == nil {
 		return nil, nil, codeWorkspaceUnavailable
 	}
 	var ref WorkspaceRef
 	var err error
-	if project {
+	if project && !cooperatorRead {
 		source, ok := host.Source.(projectWorkspaceSource)
 		if !ok {
 			return nil, nil, codeWorkspaceUnavailable
@@ -320,20 +325,25 @@ func (w *Worker) workTurn(ctx context.Context, env ports.Envelope, turn *ports.T
 		// The adapter calls it right before the CLI starts and while it runs (item 10, N5).
 		Verify: pin.Verify,
 	}
+	if cooperatorRead {
+		for _, glob := range orch.WorkspaceSecretGlobs() {
+			ws.DenyGlobs = append(ws.DenyGlobs, glob, "**/"+glob)
+		}
+	}
 	if ws.Validate() != nil {
 		pin.Close()
 		return nil, nil, codeWorkspaceUnavailable
 	}
 	// A box is a git worktree: git of its shell needs the repository, which lies outside the folder. The computer gives the
-	// tools a view of it to read (boxgit.go); when the view cannot be made, or does not fit the profile, the turn runs as
+	// tools a view of it to read (package gitview); when the view cannot be made, or does not fit the profile, the turn runs as
 	// before and the roles read git through their tools. The turn never fails because of the view (IMPL-071, N17).
-	if view, closed := buildBoxGitView(resolved, filepath.Join(filepath.Dir(turn.Home), "gitview")); closed == "" {
+	if view, closed := gitview.Build(resolved, filepath.Join(filepath.Dir(turn.Home), "gitview")); closed == "" {
 		ws.GitReads, ws.GitEnv = view.Reads, view.Env
 		if ws.Validate() != nil {
 			ws.GitReads, ws.GitEnv = nil, nil
 			w.log.WarnContext(ctx, "the repository of the box stays closed", slog.String("attempt", env.AttemptID), slog.String("reason", "profile"))
 		}
-	} else if closed != boxGitNotWorktree {
+	} else if closed != gitview.NotWorktree {
 		w.log.WarnContext(ctx, "the repository of the box stays closed", slog.String("attempt", env.AttemptID), slog.String("reason", closed))
 	}
 	for _, dir := range ws.SessionDirs() {
@@ -349,14 +359,28 @@ func (w *Worker) workTurn(ctx context.Context, env ports.Envelope, turn *ports.T
 // appendUnprepared tells the participant why the dependencies of the project are not in its folder (D-223 item 1), so a check that
 // cannot run is not taken for a defect of the change. A cause this program does not know is named as a failed installation.
 func appendUnprepared(prompt, cause string) string {
-	if cause == "" {
+	switch cause {
+	case "":
 		return prompt
+	case projectdeps.CauseNoGuard, projectdeps.CauseNoBubblewrap:
+		why := "the system of this computer did not let us keep the code of the project away from the files of the owner"
+		if cause == projectdeps.CauseNoBubblewrap {
+			why = "the computer of the owner has no bubblewrap, which keeps the code of the project away from the files of the owner"
+		}
+		return prompt + "\n\n## Running the project\nNothing of the project runs here, neither an installation nor a check nor a page: " + why +
+			". Do not try to run it. Check by reading and name this cause in your result."
 	}
 	why, ok := map[string]string{
 		projectdeps.CauseNoNPM: "the computer of the owner has no Node.js with npm", projectdeps.CauseNoPNPM: "the computer of the owner has no pnpm",
 		projectdeps.CauseNoYarn: "the computer of the owner has no yarn", projectdeps.CauseNoGo: "the computer of the owner has no Go",
 		projectdeps.CauseNoNetwork: "the package registry did not answer", projectdeps.CauseNoSpace: "the disk of the owner has no room",
 		projectdeps.CauseLockMismatch: "the lock file does not match the manifest", projectdeps.CauseTimeout: "the installation did not finish in time",
+		projectdeps.CauseNoUV: "the computer of the owner has no uv", projectdeps.CauseNoPython: "the computer of the owner has no Python",
+		projectdeps.CauseNoPoetry: "the computer of the owner has no Poetry", projectdeps.CauseNoPHP: "the computer of the owner has no PHP",
+		projectdeps.CauseNoComposer: "the computer of the owner has no Composer", projectdeps.CauseNoBun: "the computer of the owner has no Bun",
+		projectdeps.CauseNoCargo: "the computer of the owner has no Rust with cargo", projectdeps.CauseNoJava: "the computer of the owner has no Java",
+		projectdeps.CauseNoGradle: "the computer of the owner has no Gradle", projectdeps.CauseNoMaven: "the computer of the owner has no Maven",
+		projectdeps.CauseNoDotnet: "the computer of the owner has no .NET SDK", projectdeps.CauseNoRuby: "the computer of the owner has no Ruby with Bundler",
 	}[cause]
 	if !ok {
 		why = "the installation failed"

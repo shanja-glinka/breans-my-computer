@@ -232,6 +232,15 @@ func (s *Store) LocalAssistantAttempt(ctx context.Context, workID, id string) (b
 	return local, err
 }
 
+// AssistantRunEnded reports whether the execution is a turn of the local lane, and then whether its process is known to have ended.
+func (s *Store) AssistantRunEnded(ctx context.Context, id string) (local, ended bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT process_closed FROM assistant_attempts WHERE execution_id = ?`, id).Scan(&ended)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, false, nil
+	}
+	return err == nil, ended, err
+}
+
 // PendingAssistantStarts returns up to limit executions whose Start the Host has not accepted, oldest first. A Start that
 // ReadAssistantStart does not report as pending (fenced, or of another stop epoch) is left out, and so is a journal row that
 // cannot be read: such a row stays pending in the journal, unlisted.

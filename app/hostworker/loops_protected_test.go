@@ -205,8 +205,17 @@ func (s guardedServer) StartThread(ctx context.Context, spec ports.ThreadSpec) (
 }
 
 func (s guardedServer) StartTurn(ctx context.Context, thread string, in ports.TurnInput) (string, error) {
+	s.mu.Lock()
+	missing, answers := thread == s.missing, s.missingAnswers
+	s.mu.Unlock()
+	if missing && !answers {
+		return "", ports.ErrThreadNotFound
+	}
 	if err := fakeGuardedWrite(ctx, loopv1.WriteTurnStart); err != nil {
 		return "", err
+	}
+	if missing {
+		return "", ports.ErrThreadNotFound
 	}
 	return s.fakeAgentServer.StartTurn(ctx, thread, in)
 }

@@ -121,13 +121,22 @@ func TestNativePendingKeepsCapacityAndCompletesOnceAcrossReopen(t *testing.T) {
 	if sent.Status != workskillv1.StatusApplied || sent.Effect != workskillv1.EffectCommitted {
 		t.Fatalf("send %+v", sent)
 	}
-	pending := r.prepare(t, "delegate-1", workbridgev1.Action{Action: workbridgev1.ActionDelegate, Parts: []workbridgev1.DelegatedPart{{AssigneeID: "bob", Goal: "delegated primary task"}}})
+	delegate := workbridgev1.Action{Action: workbridgev1.ActionDelegate, Parts: []workbridgev1.DelegatedPart{{AssigneeID: "bob", Goal: "delegated primary task"}}}
+	refused := r.prepare(t, "delegate-without-understanding", delegate)
+	if refused.Status != workskillv1.StatusRefused || refused.Effect != workskillv1.EffectNone || refused.Code != "understanding_required" || refused.Field != "understanding" || len(refused.Recovery) == 0 {
+		t.Fatalf("missing understanding: %+v", refused)
+	}
+	if replay := r.prepare(t, "delegate-without-understanding", delegate); replay.ReceiptID != refused.ReceiptID || replay.Code != refused.Code {
+		t.Fatalf("refusal replay: %+v", replay)
+	}
+	delegate.Understanding = &workbridgev1.ActionUnderstanding{Summary: "I will send the updated schedule.", DoneWhen: []string{"The schedule shows the new start time."}}
+	pending := r.prepare(t, "delegate-1", delegate)
 	if pending.Status != workskillv1.StatusPending || pending.Effect != workskillv1.EffectNone {
 		t.Fatalf("prepare %+v", pending)
 	}
 	s := r.start(t, "lead", "must-not-start", "must-not-execute")
-	if len(s.Attempts) != 1 || len(s.Items) != 2 {
-		t.Fatalf("prepared operation released capacity or created child: attempts=%d items=%d", len(s.Attempts), len(s.Items))
+	if len(s.Attempts) != 1 || len(s.Items) != 2 || len(s.PeerMessages) != 1 {
+		t.Fatalf("prepare changed state: attempts=%d items=%d messages=%d", len(s.Attempts), len(s.Items), len(s.PeerMessages))
 	}
 	if err := r.skills.Close(context.Background(), r.binding); err != nil {
 		t.Fatal(err)
@@ -143,8 +152,13 @@ func TestNativePendingKeepsCapacityAndCompletesOnceAcrossReopen(t *testing.T) {
 		t.Fatal("completion not recorded")
 	}
 	s = r.load(t)
-	if len(s.Items) != 3 || len(s.PeerMessages) != 1 {
+	if len(s.Items) != 3 || len(s.PeerMessages) != 2 {
 		t.Fatalf("completion items/messages %d/%d", len(s.Items), len(s.PeerMessages))
+	}
+	note := s.PeerMessages[1]
+	if !strings.HasPrefix(note.ID, work.UnderstandingIDPrefix) || note.To != "owner" || note.ItemID != s.Attempts[0].ItemID ||
+		!strings.Contains(note.Text, delegate.Understanding.Summary) || !strings.Contains(note.Text, delegate.Understanding.DoneWhen[0]) {
+		t.Fatalf("understanding note: %+v", note)
 	}
 	if child := s.Items[2]; child.AuthorID != "lead" || child.AssigneeID != "bob" || !strings.Contains(child.ID, "#0") {
 		t.Fatalf("delegated child %+v", child)
@@ -153,8 +167,8 @@ func TestNativePendingKeepsCapacityAndCompletesOnceAcrossReopen(t *testing.T) {
 		t.Fatal("terminal replay reapplied")
 	}
 	s = r.load(t)
-	if len(s.Items) != 3 {
-		t.Fatal("duplicate child after replay")
+	if len(s.Items) != 3 || len(s.PeerMessages) != 2 {
+		t.Fatal("duplicate child or note after replay")
 	}
 }
 

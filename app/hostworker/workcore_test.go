@@ -162,7 +162,8 @@ func TestAHostAnnouncesTheFolderExchangeWhileTheCoreIsLive(t *testing.T) {
 	done := runWorker(ctx, w)
 	waitReady(t, w)
 	ui, dialog := workbridgev1.CapabilityWorkFolderUIV1, workbridgev1.CapabilityWorkFolderDialogV1
-	if got := l.workCoreFeatures(t); slices.Contains(got, ui) || slices.Contains(got, dialog) {
+	brief := workbridgev1.CapabilityWorkProjectBriefV1
+	if got := l.workCoreFeatures(t); slices.Contains(got, ui) || slices.Contains(got, dialog) || slices.Contains(got, brief) {
 		t.Fatalf("core not running: announced %v", got)
 	}
 	state.live.Store(true)
@@ -170,13 +171,13 @@ func TestAHostAnnouncesTheFolderExchangeWhileTheCoreIsLive(t *testing.T) {
 	if got := l.workCoreFeatures(t); slices.Contains(got, dialog) != (runtime.GOOS == "darwin") {
 		t.Fatalf("dialog marker in %v on %s", got, runtime.GOOS)
 	}
-	if got := orch.AnnouncedCapabilities(l.workCoreFeatures(t)); !slices.Contains(got, ui) {
-		t.Fatalf("the Orchestrator keeps %v, want the folder marker", got)
+	if got := orch.AnnouncedCapabilities(l.workCoreFeatures(t)); !slices.Contains(got, ui) || !slices.Contains(got, brief) || orch.ValidCapabilityName(brief) {
+		t.Fatalf("the folder and project markers must be announced and cannot be granted: %v", got)
 	}
 	state.live.Store(false)
 	waitUntilTrue(t, "the folder markers taken back", func() bool {
 		got := l.workCoreFeatures(t)
-		return !slices.Contains(got, ui) && !slices.Contains(got, dialog)
+		return !slices.Contains(got, ui) && !slices.Contains(got, dialog) && !slices.Contains(got, brief)
 	})
 	cancel()
 	if err := <-done; err != nil {
@@ -184,9 +185,8 @@ func TestAHostAnnouncesTheFolderExchangeWhileTheCoreIsLive(t *testing.T) {
 	}
 }
 
-// TestAHostAnnouncesTheRoleToolsWhileTheCoreIsLive (IMPL-070 B5a, D-129): work_role_tools_v1 goes with the live work core and is
-// taken back with it, so a computer whose core does not run, or that has no core, gets no tools of the roles.
-func TestAHostAnnouncesTheRoleToolsWhileTheCoreIsLive(t *testing.T) {
+// TestWorkCoreAnnouncesRoleToolsAndConsentWhileLive checks both markers through the host inventory.
+func TestWorkCoreAnnouncesRoleToolsAndConsentWhileLive(t *testing.T) {
 	t.Parallel()
 	state := &coreState{}
 	state.enabled.Store(true)
@@ -195,17 +195,23 @@ func TestAHostAnnouncesTheRoleToolsWhileTheCoreIsLive(t *testing.T) {
 	defer cancel()
 	done := runWorker(ctx, w)
 	waitReady(t, w)
-	tools := workbridgev1.CapabilityWorkRoleToolsV1
-	if got := l.workCoreFeatures(t); slices.Contains(got, tools) {
+	tools, consent := workbridgev1.CapabilityWorkRoleToolsV1, workbridgev1.CapabilityWorkRoleToolConsentV1
+	if got := l.workCoreFeatures(t); slices.Contains(got, tools) || slices.Contains(got, consent) {
 		t.Fatalf("core not running: announced %v", got)
 	}
 	state.live.Store(true)
-	waitUntilTrue(t, "the role tools marker", func() bool { return slices.Contains(l.workCoreFeatures(t), tools) })
-	if got := orch.AnnouncedCapabilities(l.workCoreFeatures(t)); !slices.Contains(got, tools) {
-		t.Fatalf("the Orchestrator keeps %v, want the role tools marker", got)
+	waitUntilTrue(t, "the role tools and consent markers", func() bool {
+		got := l.workCoreFeatures(t)
+		return slices.Contains(got, tools) && slices.Contains(got, consent)
+	})
+	if got := orch.AnnouncedCapabilities(l.workCoreFeatures(t)); !slices.Contains(got, tools) || !slices.Contains(got, consent) {
+		t.Fatalf("the Orchestrator keeps %v, want the role tools and consent markers", got)
 	}
 	state.live.Store(false)
-	waitUntilTrue(t, "the role tools marker taken back", func() bool { return !slices.Contains(l.workCoreFeatures(t), tools) })
+	waitUntilTrue(t, "the role tools and consent markers taken back", func() bool {
+		got := l.workCoreFeatures(t)
+		return !slices.Contains(got, tools) && !slices.Contains(got, consent)
+	})
 	cancel()
 	if err := <-done; err != nil {
 		t.Fatalf("run: %v", err)

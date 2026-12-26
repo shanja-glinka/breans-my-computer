@@ -72,6 +72,8 @@ type ReplyContext struct {
 	More       bool `json:",omitempty"`
 	FileCounts bool `json:",omitempty"`
 	HeaderOnly bool `json:",omitempty"`
+	// ResultRootID is the verified root assignment of the exact result the person replied to.
+	ResultRootID string `json:",omitempty"`
 }
 
 // quotedID is the id of the replied message of a context, empty without one.
@@ -80,6 +82,34 @@ func quotedID(r *ReplyContext) string {
 		return ""
 	}
 	return r.Entries[0].ID
+}
+
+func (s State) publishedResultRoot(textID string) string {
+	if textID == "" {
+		return ""
+	}
+	ai := s.attemptIndexByID(textID)
+	if ai < 0 {
+		return ""
+	}
+	att := s.Attempts[ai]
+	if att.Outcome != OutcomeSubmitted || att.Result == nil || att.Result.SubmittedBy != s.Work.RepresentativeID ||
+		att.Result.ServiceAction != "" || strings.TrimSpace(att.Result.Text) == "" {
+		return ""
+	}
+	ii := s.itemIndex(att.ItemID)
+	if ii < 0 {
+		return ""
+	}
+	if isHumanRoot(s.Items[ii]) {
+		return att.ItemID
+	}
+	if it := s.Items[ii]; it.kind() == ItemKindInbox && att.Result.ToPerson {
+		if ri := s.itemIndex(it.ReportOf); ri >= 0 && isHumanRoot(s.Items[ri]) {
+			return it.ReportOf
+		}
+	}
+	return ""
 }
 
 // checkReply requires the context to be within its contract: one to MaxReplyEntries entries, a tombstone only last, a live entry with its
@@ -170,6 +200,9 @@ func (r ReplyContext) header() string {
 func (r ReplyContext) render(state map[string]MessageFile) string {
 	var b strings.Builder
 	b.WriteString(r.header())
+	if r.ResultRootID != "" {
+		b.WriteString("The result was published for request " + frameToken(r.ResultRootID) + ".\n")
+	}
 	b.WriteByte('\n')
 	if r.HeaderOnly {
 		b.WriteString("The quoted text is not included for lack of room.\n")

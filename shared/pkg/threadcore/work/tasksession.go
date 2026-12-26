@@ -335,8 +335,7 @@ type sessionStart struct {
 //
 // The cooperator decides about the memory of a task (D-148 items 1, 3): a task it marked with renew_session opens a new session. A session that
 // would pass its budget with the delta goes on no further: it opens a new session from the whole Work data and its handoff only under the policy
-// renew the cooperator chose in advance, and is otherwise held until the cooperator decides. The task of the cooperator itself follows the same
-// policy (D-148 item 3): without it, the task waits, and the signal is a fact for the owner, not for the cooperator (signalTo).
+// renew the cooperator chose in advance, and is otherwise held until the cooperator decides. Engineering Work renews its cooperator's own tasks automatically.
 func (s State) sessionFor(ii int, participantID, attemptID string, snap Snapshot) sessionStart {
 	if !s.Work.TaskSession || !snap.Schema {
 		return sessionStart{}
@@ -370,13 +369,19 @@ func (s State) sessionFor(ii int, participantID, attemptID string, snap Snapshot
 	delta := layerDelta(prev.Snapshot.Context, snap.Context)
 	// The next input is the delta and the task Core sends after it, the goal of the item (review of P2, 16 November).
 	if s.sessionUsage(prev.Snapshot.SessionKey, len(delta)+s.taskBytes(itemID)).overBudget() {
-		if s.Work.SessionPolicy == SessionOnLimitRenew {
+		if s.Work.SessionPolicy == SessionOnLimitRenew || s.ownCooperatorTask(s.Items[ii]) {
 			fresh.renewed = SessionRenewedLimit
 			return fresh
 		}
 		return sessionStart{hold: true}
 	}
 	return sessionStart{key: prev.Snapshot.SessionKey, resumeAfter: prev.ExecutionRequestID, delta: delta}
+}
+
+// ownCooperatorTask identifies the tasks whose memory is renewed without a coordination turn.
+func (s State) ownCooperatorTask(it Item) bool {
+	coop := s.cooperator()
+	return s.Work.Engineer && coop != "" && it.AssigneeID == coop && it.kind() == ItemKindTask
 }
 
 // SessionGround returns the revision the sessions of tasks of the work go on under: SessionRevision, or ConfigRevision while it is empty

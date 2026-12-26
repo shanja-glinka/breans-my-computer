@@ -59,6 +59,9 @@ func (s State) MoreReview(cmd MoreReviewInput) (State, []Event, []Outgoing, erro
 		}
 	}
 	next := s.clone()
-	evs := requestFix(&next, xi, ri, reviewer, ReviewVerdictInput{CommandRef: cmd.CommandRef, Origin: cmd.Origin, FixItemID: cmd.FixItemID, Remarks: remarks})
+	x := next.Items[xi]
+	plan := fixPlan{root: ri, holder: x.AssigneeID, role: x.Role}
+	request := fixRequest{ref: cmd.CommandRef, origin: cmd.Origin, id: cmd.FixItemID, reason: remarks, author: reviewer}
+	evs := requestFix(&next, xi, plan, request)
 	return next, evs, nil, nil
 }

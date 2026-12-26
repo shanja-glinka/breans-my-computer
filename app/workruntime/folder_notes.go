@@ -3,6 +3,7 @@ package workruntime
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/ports/workstate"
+	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
 
 // noteStateRunning is the word of a note header for a work that has not finished.
@@ -114,6 +116,9 @@ func (uc *FolderRequests) noteStatusOf(ctx context.Context, ans workstate.Folder
 // the current branch. A note that cannot be read is note_unavailable. A scenario built without notes refuses a note: it never starts from the HEAD in silence.
 // The second result is the refusal word, empty when the box may be made.
 func (uc *FolderRequests) boxStart(ctx context.Context, folder string, c boxContinue) (start, refusal string) {
+	if c.start != "" {
+		return c.start, ""
+	}
 	if c.from == "" {
 		return "HEAD", ""
 	}
@@ -125,7 +130,7 @@ func (uc *FolderRequests) boxStart(ctx context.Context, folder string, c boxCont
 		return "", workbridgev1.FolderReasonNoteUnavailable
 	}
 	if cand.BranchState == workstate.NoteBranchOK && cand.Tip != "" {
-		return cand.Tip, ""
+		return uc.boxStartAt(ctx, folder, c.from, cand.Tip)
 	}
 	if c.startFromCurrent {
 		return "HEAD", ""
@@ -136,5 +141,55 @@ func (uc *FolderRequests) boxStart(ctx context.Context, folder string, c boxCont
 // boxContinue is the note a choose of a box continues: its work and the owner's word to start from the current branch when the branch of the note is missing.
 type boxContinue struct {
 	from             string
+	start            string
 	startFromCurrent bool
+}
+
+// boxStartAt pins the exact revision before reserving a copy. An applied result may have been squashed into the project.
+func (uc *FolderRequests) boxStartAt(ctx context.Context, folder, from, tip string) (commit, reason string) {
+	git, ok := uc.starter.(workstate.RepoGit)
+	if !ok {
+		return "", workbridgev1.FolderReasonBoxFailed
+	}
+	_, head, err := git.Head(ctx, folder)
+	if err != nil || !work.ValidNoteCommit(head) {
+		return "", workbridgev1.FolderReasonBoxFailed
+	}
+	branch := PlanBox(folder, from).Branch
+	if uc.works != nil {
+		st, err := uc.works.Load(ctx, from)
+		if err != nil && !errors.Is(err, workstate.ErrUnknownWork) {
+			return "", workbridgev1.FolderReasonBoxFailed
+		}
+		if err == nil && st.Trial.Active() {
+			return head, ""
+		}
+		if err == nil && st.Resource != nil {
+			if st.Resource.Result.State == work.ResultApplied {
+				return head, ""
+			}
+			if workbridgev1.ValidBoxBranch(st.Resource.Facts.Branch) {
+				branch = st.Resource.Facts.Branch
+			}
+		}
+	}
+	if tip == "" {
+		ref := "refs/heads/" + branch
+		if c, exists, e := git.ResolveRef(ctx, folder, ref); e == nil && exists && work.ValidNoteCommit(c) {
+			tip = c
+		}
+	}
+	if work.ValidNoteCommit(tip) {
+		ancestor, err := git.IsAncestor(ctx, folder, tip, head)
+		if err == nil {
+			if ancestor {
+				return head, ""
+			}
+			return tip, ""
+		}
+	}
+	if uc.log != nil {
+		uc.log.WarnContext(ctx, "previous project revision unconfirmed, starting at the current commit", slog.String("work", from))
+	}
+	return head, ""
 }

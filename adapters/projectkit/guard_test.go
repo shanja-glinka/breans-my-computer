@@ -29,7 +29,7 @@ func TestLookProcess(t *testing.T) {
 	}
 	if id == "" {
 		(&projectjobs.Supervisor{
-			Store: store, Logger: slog.New(slog.DiscardHandler), AwaitExit: roletoolexec.WaitExited,
+			Store: store, Logger: slog.New(slog.DiscardHandler), AwaitExit: roletoolexec.WaitExited, Sweep: Sweep,
 			Command: func(id int) *exec.Cmd {
 				cmd := exec.Command(os.Args[0], "-test.run=^TestLookProcess$")
 				cmd.Env = append(os.Environ(), "PROJECTKIT_JOB="+strconv.Itoa(id))
@@ -40,7 +40,7 @@ func TestLookProcess(t *testing.T) {
 	}
 	syscall.CloseOnExec(3)
 	n, _ := strconv.Atoi(id)
-	kit := New([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + top}, roletoolexec.WaitExited, func(ctx context.Context, _ PageRequest) (projectjobs.PageSeen, error) {
+	kit := newKit([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + top}, top, func(ctx context.Context, _ PageRequest) (projectjobs.PageSeen, error) {
 		_ = os.WriteFile(filepath.Join(top, "looking"), []byte(strconv.Itoa(os.Getpid())), 0o600)
 		<-ctx.Done()
 		return projectjobs.PageSeen{}, ctx.Err()
@@ -58,6 +58,7 @@ func serverProject(t *testing.T) (top, folder string) {
 			t.Skipf("no %s on this computer", name)
 		}
 	}
+	needsGuard(t, newKit([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir()}, t.TempDir(), nil))
 	top, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +67,7 @@ func serverProject(t *testing.T) (top, folder string) {
 	(&project{t: t}).write(folder, map[string]string{
 		"package.json": `{"name":"shop","scripts":{"dev":"node server.js","flood":"node flood.js"}}`,
 		"server.js": `process.on("SIGTERM",()=>{});const s=require("http").createServer((q,r)=>{r.setHeader("content-type","text/html");r.end("shop")});
-s.listen(process.env.PORT,"127.0.0.1",()=>require("fs").writeFileSync("../server",String(process.pid)))`,
+s.listen(process.env.PORT,"127.0.0.1",()=>require("fs").writeFileSync("server",String(process.pid)))`,
 		"flood.js": `require("fs").ftruncateSync(1, 300*1024*1024);setInterval(()=>{},1000)`,
 	})
 	return top, folder
@@ -87,18 +88,18 @@ func TestTheServerDiesWithAKilledJobAndAKilledCore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := (&projectjobs.Service{Store: store}).Submit(projectjobs.Request{Kind: projectjobs.KindLook, Work: "w1", Folder: folder, Script: "dev", Page: &projectjobs.Page{}}); err != nil {
+			if _, err := (&projectjobs.Service{Store: store}).Submit(t.Context(), projectjobs.Request{Kind: projectjobs.KindLook, Work: "w1", Folder: folder, Script: "dev", Page: &projectjobs.Page{}}); err != nil {
 				t.Fatal(err)
 			}
-			number := func(name string) (pid int) {
-				eventually(t, name+" is there", func() bool {
-					raw, _ := os.ReadFile(filepath.Join(top, name))
+			number := func(at string) (pid int) {
+				eventually(t, at+" is there", func() bool {
+					raw, _ := os.ReadFile(at)
 					pid, _ = strconv.Atoi(string(raw))
 					return pid > 0
 				})
 				return pid
 			}
-			job, server := number("looking"), number("server")
+			job, server := number(filepath.Join(top, "looking")), number(filepath.Join(folder, "server"))
 			victim := job
 			if killed == "core" {
 				victim = core.Process.Pid
@@ -107,6 +108,11 @@ func TestTheServerDiesWithAKilledJobAndAKilledCore(t *testing.T) {
 				t.Fatal(err)
 			}
 			eventually(t, "the server is gone", func() bool { return syscall.Kill(server, 0) != nil })
+			// The next core takes the folder of the run away by the mark the store keeps.
+			left, err := store.Get(1)
+			if err != nil || left.State.Mark == "" || !Sweep(left.State.Mark) || len(runFolders(left.State.Mark)) != 0 {
+				t.Fatalf("%+v %v", left.State, err)
+			}
 		})
 	}
 }
@@ -123,7 +129,7 @@ func eventually(t *testing.T, what string, ok func() bool) {
 // A server that floods its log is stopped as a run is.
 func TestALookStopsAServerThatFloodsItsLog(t *testing.T) {
 	top, folder := serverProject(t)
-	kit := New([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + top}, roletoolexec.WaitExited, func(context.Context, PageRequest) (projectjobs.PageSeen, error) {
+	kit := newKit([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + top}, top, func(context.Context, PageRequest) (projectjobs.PageSeen, error) {
 		t.Error("a page was opened")
 		return projectjobs.PageSeen{}, nil
 	})

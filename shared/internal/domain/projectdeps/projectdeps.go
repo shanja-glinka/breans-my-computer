@@ -20,8 +20,14 @@ import (
 // File is the name of the record in the administrative directory of a worktree.
 const File = "breans-deps.json"
 
-// FolderName is the only name a folder of dependencies has.
+// FolderName is the name of the folder of dependencies of a Node project.
 const FolderName = "node_modules"
+
+// VenvName is the name of the folder of dependencies of a Python project.
+const VenvName = ".venv"
+
+// VendorName is the name of the folder of dependencies of a PHP project.
+const VendorName = "vendor"
 
 const maxRecordBytes = 1 << 20
 
@@ -35,12 +41,27 @@ const (
 	StateFailed     = "failed"
 )
 
-// The causes of a failed preparation: a closed list, shown to the person as project_unprepared:<cause>.
+// The causes of a failed preparation: a closed list, shown to the person as project_unprepared:<cause>. CauseNoGuard and
+// CauseNoBubblewrap speak of the whole project, the others of one set of dependencies.
 const (
 	CauseNoNPM        = "no_npm"
 	CauseNoPNPM       = "no_pnpm"
 	CauseNoYarn       = "no_yarn"
 	CauseNoGo         = "no_go"
+	CauseNoUV         = "no_uv"
+	CauseNoPython     = "no_python"
+	CauseNoPoetry     = "no_poetry"
+	CauseNoPHP        = "no_php"
+	CauseNoComposer   = "no_composer"
+	CauseNoBun        = "no_bun"
+	CauseNoCargo      = "no_cargo"
+	CauseNoJava       = "no_java"
+	CauseNoGradle     = "no_gradle"
+	CauseNoMaven      = "no_maven"
+	CauseNoDotnet     = "no_dotnet"
+	CauseNoRuby       = "no_ruby"
+	CauseNoGuard      = "no_guard"
+	CauseNoBubblewrap = "no_bubblewrap"
 	CauseNoNetwork    = "no_network"
 	CauseNoSpace      = "no_space"
 	CauseLockMismatch = "lock_mismatch"
@@ -55,7 +76,7 @@ var ErrNotCopy = errors.New("projectdeps: the folder is not a copy made by git w
 type Set struct {
 	// Dir is the folder of the lock file from the top of the copy, "." for the top.
 	Dir string `json:"dir"`
-	// Manager is npm, pnpm, yarn or go.
+	// Manager is npm, pnpm, yarn, bun, go, uv, poetry, pip, composer, cargo, gradle, maven, dotnet or bundler.
 	Manager string `json:"manager"`
 	// Fingerprint names the content of the lock file the set was installed from.
 	Fingerprint string `json:"fingerprint"`
@@ -63,7 +84,8 @@ type Set struct {
 	Cause       string `json:"cause,omitempty"`
 	// ScriptsFailed reports packages that are installed while an installation script of one of them failed.
 	ScriptsFailed bool `json:"scripts_failed,omitempty"`
-	// Folders are the folders the computer made, from the top of the copy; none for go.
+	// Folders are the folders the computer made, from the top of the copy, each with one of the names FolderName, VenvName and
+	// VendorName; none for a manager that keeps the packages in the cache of the project (go, cargo and the like).
 	Folders []string  `json:"folders,omitempty"`
 	At      time.Time `json:"at"`
 }
@@ -199,7 +221,8 @@ func Remove(folder string) error {
 
 // ValidFolder reports a clean relative path to a folder of dependencies inside a copy.
 func ValidFolder(f string) bool {
-	return f != "" && path.Clean(f) == f && filepath.IsLocal(filepath.FromSlash(f)) && path.Base(f) == FolderName
+	return f != "" && path.Clean(f) == f && filepath.IsLocal(filepath.FromSlash(f)) &&
+		slices.Contains([]string{FolderName, VenvName, VendorName}, path.Base(f))
 }
 
 // realDir reports a directory whose path from the top of the copy holds no link.

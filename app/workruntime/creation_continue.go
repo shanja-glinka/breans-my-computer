@@ -79,3 +79,43 @@ func (uc *ProcessCreation) attachContinuation(ctx context.Context, c ports.WorkC
 	}
 	return nil
 }
+
+// projectSourceMemo pins the source to the same creation attempt as the registration.
+type projectSourceMemo interface {
+	SetProjectSource(context.Context, string, int64, string) error
+	ProjectSource(context.Context, string, int64) (string, error)
+}
+
+// WithProjectNotes lets the registration attach a note after Core can confirm both audiences.
+func (r *CreationRegistrar) WithProjectNotes(proc *ProcessCreation) *CreationRegistrar {
+	r.projects = proc
+	return r
+}
+
+func (uc *ProcessCreation) rememberProject(ctx context.Context, c ports.WorkCreation, source string) error {
+	if memo, ok := uc.memoW.(projectSourceMemo); ok {
+		return memo.SetProjectSource(ctx, c.WorkID, c.Attempt, source)
+	}
+	return nil
+}
+
+// attachProject recovers the source after a restart without composing a second version of an attached note.
+func (uc *ProcessCreation) attachProject(ctx context.Context, w work.Work, attempt int64) error {
+	memo, ok := uc.memoR.(projectSourceMemo)
+	if !ok {
+		return nil
+	}
+	source, err := memo.ProjectSource(ctx, w.ID, attempt)
+	if err != nil || source == "" {
+		return err
+	}
+	st, err := uc.states.Load(ctx, w.ID)
+	if err != nil || st.Continuation != nil || st.Work.OwnerID != w.OwnerID {
+		return err
+	}
+	note, err := uc.create.projects.previousNote(ctx, w.ID, w.OwnerID, source)
+	if err != nil {
+		return err
+	}
+	return uc.attachContinuation(ctx, ports.WorkCreation{WorkID: w.ID}, note)
+}

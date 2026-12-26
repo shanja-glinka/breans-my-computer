@@ -79,6 +79,7 @@ func (uc *Workspace) projectFolder(ctx context.Context, binding workskillv1.Bind
 			if err := uc.projects.ComposeProjectBox(ctx, root.RealPath, key, func(ctx context.Context) error {
 				return uc.confirmProjectAttempt(ctx, binding, mode, st, attempt.ItemID)
 			}); err != nil {
+				uc.openMerge(ctx, binding, st, attempt.ItemID, err)
 				return WorkspaceResult{}, projectDiskError(err)
 			}
 		}
@@ -118,7 +119,7 @@ func (uc *Workspace) projectFolder(ctx context.Context, binding workskillv1.Bind
 	if prepared == nil {
 		version := projectWorkspaceVersion{Box: key, Mode: mode, Generation: st.Resource.Generation}
 		if mode == workbridgev1.WorkspaceWrite && len(files) > 0 {
-			version.Base, err = uc.projects.CleanProjectChildHead(ctx, root.RealPath, key)
+			version.Base, err = uc.laneBase(ctx, binding, mode, st, attempt, root.RealPath, key)
 			if err != nil {
 				return WorkspaceResult{}, projectDiskError(err)
 			}
@@ -437,6 +438,8 @@ func projectDiskError(err error) error {
 		return projectFolderError("project_box_dirty")
 	case errors.Is(err, workstate.ErrProjectBoxConflict):
 		return projectFolderError("project_box_conflict")
+	case errors.Is(err, workstate.ErrProjectMergeLeft):
+		return projectFolderError("project_merge_markers_left")
 	case errors.Is(err, workstate.ErrProjectSnapshotScope):
 		return projectFolderError("project_snapshot_outside_approved_paths")
 	default:

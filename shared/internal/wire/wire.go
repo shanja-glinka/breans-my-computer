@@ -44,12 +44,16 @@ const (
 	CodeResourceUnavailable Code = "resource_unavailable"
 	// Own-resource refusals (IMPL-050): the requester's chosen own key is
 	// missing or over its limit, or their chosen own computer is offline.
-	CodeOwnKeyMissing          Code = "own_key_missing"
-	CodeOwnKeyLimit            Code = "own_key_limit"
+	CodeOwnKeyMissing Code = "own_key_missing"
+	CodeOwnKeyLimit   Code = "own_key_limit"
+	// CodeOwnComputerOffline identifies an eligible Messenger computer that is offline.
+	CodeOwnComputerOffline     Code = "own_computer_offline"
 	CodeOwnComputerUnavailable Code = "own_computer_unavailable"
 	CodeOwnComputerRejected    Code = "own_computer_rejected"
 	// CodeOwnComputerConsent is a run refused because the owner has not confirmed «use my sign-in» (D-165).
-	CodeOwnComputerConsent  Code = "own_computer_consent"
+	CodeOwnComputerConsent Code = "own_computer_consent"
+	// CodeGroupOwnerOnly refuses a group member's turn on the owner's computer.
+	CodeGroupOwnerOnly      Code = "group_owner_only"
 	CodeMediaAttached       Code = "media_attached"
 	CodeBindingConflict     Code = "binding_conflict"
 	CodeStaleFence          Code = "stale_fence"

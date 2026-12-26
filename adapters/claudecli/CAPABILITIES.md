@@ -13,7 +13,7 @@ Versions: registry `clisupport` (D-152, D-172, D-190): runnable is any stable ve
 | output schema | verified (synthetic) | `--json-schema '<schema>'`; the CLI offers one `StructuredOutput` tool and reports `structured_output` in the result |
 | system channel | verified (synthetic) | `--system-prompt-file <file>` (named in the `--bare` help text); the request carries it in `system` |
 | files / attachments | verified (synthetic) | with attachments stdin is one `--input-format stream-json` user message: text with status lines, base64 `image` blocks and `document` blocks |
-| tools / MCP | verified (synthetic) | `--tools ""` leaves only `StructuredOutput`; `--strict-mcp-config` with no `--mcp-config` loads no MCP server ; with no Bash/Read tool the model cannot read host files or process environments. The host worker also drops `HOST_ORCH_KEY` from its own environment and gives the CLI an explicit one |
+| tools / MCP | verified (synthetic) | `--tools ""` leaves only `StructuredOutput`; `--strict-mcp-config` with no `--mcp-config` loads no MCP server ; with no Bash/Read tool the model cannot ask for host files or process environments. That alone does not keep files out: before the model is asked, the CLI attaches the file or folder which the text names after an `@` (`@/etc/hosts`, `@../notes`, `@"a b.txt"`), whatever `--tools` and `--permission-mode` say (measured on 2.1.355). A turn that may not read files therefore always carries `permissions.deny: ["Read"]` (`no_files.go`; `go test -tags cliproof -run TestCLIClaudeAttachesNoFileTheTextNames`). The host worker also drops `HOST_ORCH_KEY` from its own environment and gives the CLI an explicit one |
 | usage | verified (synthetic) | `result.usage` of this invocation → `scope: turn_delta`; `total_cost_usd` is not read (session-cumulative, UA-09); only the final `result.usage` of the whole turn is read, the per-message usage of `assistant` lines is not (no repository evidence of it), so `peakRequestInputTokens` (IMPL-071) is not filled |
 | auth | mode | `cli_login`: principal `CLAUDE_CONFIG_DIR`; `api_key`: `--bare` + `ANTHROPIC_API_KEY` |
 | crash / errors | verified (synthetic) | `result.is_error` or no `result` line → failed turn |
@@ -167,10 +167,20 @@ The most recent check used 2.1.353. Runnable versions follow the range of the re
 (a changed digest or version withdraws the capabilities). `--bare` offers `Bash`, `Read`, `Edit` only, so the probe cannot call `Write`;
 a real turn (without `--bare`) offers it, and it falls under the same `Edit(...)` rules. Linux and WSL (bwrap, socat) are not verified here.
 
+## Computer task helpers
+
+A helper with its own writable folder on the owner's personal computer gets `page_look` beside `computer_help`.
+The host supplies the folder and grants a fresh browser profile for each look. A helper can inspect its own file or a public HTTPS page.
+Only `save` creates a PNG in the output folder. A requested inline screenshot uses the tool image allowance below.
+
+The CLI reports tool calls locally. The host sends only the foreign-read mark with the helper's report and files.
+Public pages, searches, external tools, reads outside the folder and unrecognized or incomplete evidence require approval for a subsequent team start.
+A local page check alone leaves the owner's next request eligible for immediate execution.
+
 ## Output limit and session files of a turn with image tools (IMPL-073 block E)
 
 **Output.** The CLI process is read through a byte-bounded stdout and stderr (`processhost`, "process exceeded output byte limit"). Stdout and stderr keep
-their limit, `ports.Turn.ProcessOutputLimit()`: the task bound, never below 4 MiB. A turn whose tool server can return images (`Turn.AdmitsToolImages`: a personal
+their limit, `ports.Turn.ProcessOutputLimit()`: the task bound, never below 4 MiB. A turn whose tool server can return images (`Turn.AdmitsToolImages`: a helper with `page_look`, a personal
 role tool with the PNG result; a Work attempt the host marked `WorkToolImages` from what it can return: a role tool of the attempt that declares the PNG result, is held for the owner and not refused by
 the owner (D-137), as the work core tells when the binding is opened, while the live core returns typed images, or a file of the Work read as an image while the files of the Work are
 on this computer) also has `Turn.ImageAllowance()`: 2 (`ToolImageEchoFactor`) times 8 MiB (`ToolImageBudgetBytes`, the per-attempt budget of the servers, kept

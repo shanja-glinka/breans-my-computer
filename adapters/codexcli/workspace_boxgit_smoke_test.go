@@ -49,7 +49,7 @@ func TestSmokeCodexGitInABox(t *testing.T) {
 		t.Fatal(err)
 	}
 	gitPath, _ := exec.LookPath("git")
-	// The view the computer makes for a box (app/hostworker/boxgit.go), made here by hand: a configuration of its own, a copy
+	// The view the computer makes for a box (package gitview), made here by hand: a configuration of its own, a copy
 	// of HEAD, and links to the objects and the refs of the repository.
 	view := filepath.Join(root, "gitview")
 	if err := os.MkdirAll(view, 0o700); err != nil {

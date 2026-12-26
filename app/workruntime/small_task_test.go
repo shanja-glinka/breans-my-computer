@@ -47,12 +47,11 @@ func TestASmallTaskTakesFiveTurnsWithAnIndependentCheck(t *testing.T) {
 				switch who {
 				case "lead":
 					act = workbridgev1.Action{Action: "submit", Text: "The button works, checked on the page", Evidence: []string{"approved by the checker"}}
-					if item.Kind == work.ItemKindInbox {
+					if len(item.DependsOn) > 0 {
 						part := itemsWhere(r.st.states[testWorkID], func(it work.Item) bool { return it.ParentID == "root" && it.State == work.ItemSubmitted })
-						if len(part) != 1 {
-							t.Fatalf("parts waiting for the lead: %+v", part)
+						if len(part) == 1 {
+							act = workbridgev1.Action{Action: "accept_part", ItemID: part[0].ID}
 						}
-						act = workbridgev1.Action{Action: "accept_part", ItemID: part[0].ID}
 					}
 					if len(turns) == 0 {
 						act = workbridgev1.Action{Action: "delegate", Parts: []workbridgev1.DelegatedPart{{Goal: "Fix the button", AssigneeID: "dev"}}}
@@ -83,6 +82,9 @@ func TestASmallTaskTakesFiveTurnsWithAnIndependentCheck(t *testing.T) {
 				}
 			}
 			for _, it := range r.st.states[testWorkID].Items {
+				if it.ParentID == "root" && it.State != work.ItemDone {
+					t.Fatalf("the independently checked part ended %s, want it accepted by the lead", it.State)
+				}
 				if it.ID == "root" && it.State != work.ItemSubmitted {
 					t.Fatalf("the request ended %s, want the answer to be handed to the owner", it.State)
 				}

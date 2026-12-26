@@ -259,13 +259,33 @@ func TestCircleDoesNotGoBackToTheLoginItLeft(t *testing.T) {
 	}
 }
 
-// A lost sign-in with no other login closes the circle: the error names it with its own code, never a bare failure.
-func TestLostSignInWithoutAnotherLoginClosesTheCircle(t *testing.T) {
+// TestRejectedLoginReachesTheCLIOnTheNextTurn checks that a stored refusal is retried and a successful sign-in restores health.
+func TestRejectedLoginReachesTheCLIOnTheNextTurn(t *testing.T) {
 	t.Parallel()
 	f := newRouteFixture(t, &ports.ProviderFailure{Kind: ports.ErrorKindAuthLost, Err: errors.New("sign-in refused")}, false)
-	f.turn(t, "a1")
-	if got := f.lastReceipt(); got.Kind != orch.ReceiptError || !strings.Contains(string(got.Body), "provider_logins_exhausted") {
-		t.Fatalf("closed circle ended with %s %s, want the error provider_logins_exhausted", got.Kind, got.Body)
+	wantCode := orch.LoginsExhaustedCode(providerlogins.CauseNeedsLogin)
+	login := f.reg.Logins("codex")[0]
+	for _, id := range []string{"a1", "a2"} {
+		f.turn(t, id)
+		if got := f.lastReceipt(); got.Kind != orch.ReceiptError || !strings.Contains(string(got.Body), wantCode) {
+			t.Fatalf("attempt %s ended with %s %s, want %s", id, got.Kind, got.Body, wantCode)
+		}
+	}
+	if len(f.runs) != 2 || f.reg.Snapshot().Health[login.ID].State != providerlogins.StateNeedsLogin {
+		t.Fatalf("rejected sign-in: runs %v, health %+v", f.runs, f.reg.Snapshot().Health[login.ID])
+	}
+
+	f.mu.Lock()
+	f.actedDefault.err = nil
+	f.mu.Unlock()
+	if runs := f.turn(t, "a3"); len(runs) != 3 || runs[2] != "default" {
+		t.Fatalf("turn after sign-in ran on %v", runs)
+	}
+	if got := f.lastReceipt(); got.Kind != orch.ReceiptResult {
+		t.Fatalf("turn after sign-in ended with %s %s", got.Kind, got.Body)
+	}
+	if got := f.reg.Snapshot().Health[login.ID]; got.State != providerlogins.StateReady {
+		t.Fatalf("successful sign-in left health %+v", got)
 	}
 }
 

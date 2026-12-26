@@ -161,6 +161,51 @@ func TestLiveTurnOnTheDefaultLoginKeepsItsPathsAndIsCountedOnce(t *testing.T) {
 	}
 }
 
+// A conversation of Claude has no circle of logins, but what the provider says of the computer's own login is recorded all the same
+// (IMPL-129): a rejected sign-in is no longer an unchecked one, the next turn is still tried, and its answer makes the login ready. The
+// logins of the other provider take no part.
+func TestALiveClaudeTurnRecordsItsOutcomeOnTheComputersLogin(t *testing.T) {
+	reg, err := OpenLoginRegistry(LoginRegistryConfig{Root: t.TempDir(), Executors: []string{"claude", "codex"}, Log: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	def := reg.Logins("claude")[0]
+	launcher := &binLauncher{distinct: true}
+	f := newLoopFixtureWith(t, "", 0, nil, func(cfg *AssistantLoopsConfig) {
+		cfg.Backends = map[string]AssistantBackend{"claude": {Launcher: launcher, Server: func(context.Context, string) (ports.AgentServerSpec, func() error, error) {
+			return ports.AgentServerSpec{Bin: "/bin/claude"}, nil, nil
+		}}}
+	})
+	f.loops.WithLogins(reg.Routes(), func(context.Context, string, providerlogins.Login) (ports.AgentServerSpec, func() error, error) {
+		return ports.AgentServerSpec{}, nil, errors.New("no server of a login")
+	})
+	send := func(id string, seq int64) {
+		t.Helper()
+		args := loopArgs("s1", id, seq, "d1")
+		args.Manifest = toolsManifest("prompt d1", "claude")
+		f.send(t, args)
+		eventually(t, id+" delivered", func() bool { return f.status(id) == loopv1.StatusDelivered })
+	}
+	send("c1", 1)
+	if n := reg.Active(def.ID); n != 1 {
+		t.Fatalf("running turns on the login = %d, want 1", n)
+	}
+	failTurn(launcher.last(), threadOf(launcher.last()), ports.ErrorKindAuthLost)
+	eventually(t, "c1 undelivered", func() bool { return f.status("c1") == loopv1.StatusUndelivered })
+	eventually(t, "the count ends", func() bool { return reg.Active(def.ID) == 0 })
+	if st := reg.Snapshot().Health[def.ID].State; st != providerlogins.StateNeedsLogin {
+		t.Fatalf("health after a rejected sign-in = %q", st)
+	}
+	send("c2", 2)
+	srv := launcher.last()
+	srv.finish(threadOf(srv), "")
+	eventually(t, "c2 done", func() bool { return f.status("c2") == loopv1.StatusDone })
+	eventually(t, "the login is ready", func() bool { return reg.Snapshot().Health[def.ID].State == providerlogins.StateReady })
+	if h := reg.Snapshot().Health[reg.Logins("codex")[0].ID]; h.State != "" {
+		t.Fatalf("the login of the other provider changed: %+v", h)
+	}
+}
+
 // A limit that ends a live turn limits its login, and the next input of the conversation opens a new thread on the next login, on that
 // login's own server; the login the report marks and the count follow it (IMPL-084 D-192 §8, r6 item 7).
 func TestLiveRateLimitMovesTheNextConversationToTheNextLogin(t *testing.T) {
@@ -262,40 +307,97 @@ func TestLiveConversationLeavesALoginSwitchedOffWithTheRecap(t *testing.T) {
 	}
 }
 
-// IMPL-087 live r6/r7: no login can run the next turn — the one the conversation ran on is switched off and the other needs a sign-in. The
-// conversation does not go on on the switched-off login: the input ends undelivered with the typed cause, and nothing is started. Once the
-// owner switches a login on, the next input runs on it.
-func TestLiveConversationWithNoLoginToRunOnEndsWithTheCause(t *testing.T) {
+// IMPL-087 live r6/r7, D-232 item 2: no login can run the next turn — the one the conversation ran on is switched off, and the provider refused the
+// sign-in of the other. The conversation does not go on on the switched-off login. The other is tried, since the person signs in again outside
+// Breans: while it is still refused, the input ends undelivered with the typed cause; after the new sign-in the next message is answered, in a new
+// program, which reads the sign-in as it is now.
+func TestLiveConversationTriesALoginThatWaitsForASignIn(t *testing.T) {
 	f := newLiveLoginFixture(t)
+	f.launcher.distinct = true
 	f.send(t, loopArgs("s1", "c1", 1, "d1"))
 	eventually(t, "c1 delivered", func() bool { return f.status("c1") == loopv1.StatusDelivered })
-	f.launcher.last().finish("thread-1", "")
+	f.launcher.last().finish(threadOf(f.launcher.last()), "")
 	eventually(t, "c1 done", func() bool { return f.status("c1") == loopv1.StatusDone })
 	f.setLogin(t, f.def.ID, false, nil)
 	f.setLogin(t, liveLoginB, true, &providerlogins.Health{State: providerlogins.StateNeedsLogin})
 	f.send(t, loopArgs("s1", "c2", 2, "d1"))
+	eventually(t, "c2 is tried on codex-work", func() bool { return f.status("c2") == loopv1.StatusDelivered })
+	failTurn(f.launcher.last(), threadOf(f.launcher.last()), ports.ErrorKindAuthLost)
 	eventually(t, "c2 ends", func() bool { return f.status("c2") == loopv1.StatusUndelivered })
 	eventually(t, "c2 is reported", func() bool { return f.reports.last("c2").Status == loopv1.StatusUndelivered })
 	if got := f.reports.last("c2").Reason; got != "provider_logins_exhausted:needs_login" {
 		t.Fatalf("c2 ended with %q, want provider_logins_exhausted:needs_login", got)
 	}
-	if bins := f.launcher.binaries(); len(bins) != 1 {
-		t.Fatalf("servers %v, want none started for a turn no login can run", bins)
-	}
-	if _, at := f.startedWith("c2"); at >= 0 {
-		t.Fatal("the turn of c2 started on a switched-off login")
-	}
-	// IMPL-087 live r7: once a login can run turns again, the next input is given at once and its turn starts on that login in a new thread
-	// with the recap.
-	f.setLogin(t, liveLoginB, true, &providerlogins.Health{State: providerlogins.StateReady})
 	f.send(t, loopArgs("s1", "c3", 3, "d1"))
 	eventually(t, "c3 delivered", func() bool { return f.status("c3") == loopv1.StatusDelivered })
-	if bins := f.launcher.binaries(); len(bins) != 2 || bins[1] != "/bin/codex-work" {
-		t.Fatalf("servers %v, want the turn of c3 on codex-work", bins)
+	if bins := f.launcher.binaries(); !slices.Equal(bins, []string{"/bin/codex", "/bin/codex-work", "/bin/codex-work"}) {
+		t.Fatalf("servers %v, want a new one of codex-work for each try", bins)
 	}
-	if recap, at := f.startedWith("c3"); !recap || at != 1 {
-		t.Fatalf("c3 started on server %d with the recap %v, want a new thread with the recap on codex-work", at, recap)
+	f.launcher.last().finish(threadOf(f.launcher.last()), "")
+	eventually(t, "codex-work is ready again", func() bool { return f.reg.Snapshot().Health[liveLoginB].State == providerlogins.StateReady })
+}
+
+// A program whose sign-in the provider refused is replaced for the next turn, but never under a conversation that runs a turn on it or is about to.
+func TestASignedOutProgramIsReplacedOnlyWhenNobodyNeedsIt(t *testing.T) {
+	f := newLoopFixture(t, "", 0, nil)
+	open := func(key string) (*loopSession, *loopServer) {
+		s := &loopSession{key: key, principal: "p", st: loopState{Key: key, Principal: "p"}}
+		srv, err := f.loops.serverForLogin(t.Context(), s, "codex", false, &loopSetup{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s, srv
 	}
+	other, first := open("other")
+	mine, shared := open("mine")
+	if shared != first {
+		t.Fatal("two conversations of one sign-in run two programs")
+	}
+	// The turn of mine is refused for its sign-in while the turn of other still runs.
+	mine.server, mine.holdsSlot = first, true
+	mine.st.ActiveTurn, mine.st.Inputs = "turn", map[string]*loopInput{}
+	f.loops.logins = nil
+	f.loops.finishTurn(mine, ports.AgentEvent{Kind: ports.AgentTurnCompleted, TurnID: "turn", Status: "failed", ErrorKind: ports.ErrorKindAuthLost})
+	mine, fresh := open("mine")
+	if fresh == first || first.srv.(guardedServer).isClosed() {
+		t.Fatal("the next turn waits for the program with the refused sign-in, or the program ended under another conversation")
+	}
+	if _, again := open("third"); again != fresh {
+		t.Fatal("a third conversation does not share the new program")
+	}
+	f.loops.mu.Lock()
+	steered := other.slotOn
+	f.loops.mu.Unlock()
+	if srv, err := f.loops.serverForLogin(t.Context(), other, "codex", false, &loopSetup{}); err != nil || srv != steered || srv != first {
+		t.Fatal("a message to the running turn went to another program")
+	}
+	other.holdsSlot = true
+	f.loops.dropSlot(other)
+	if !first.srv.(guardedServer).isClosed() || fresh.srv.(guardedServer).isClosed() || mine.server != fresh {
+		t.Fatal("the last turn on the old program did not end it")
+	}
+}
+
+// A login without a payment waits for its owner: the live turn ends with the cause and starts nothing.
+func TestLiveConversationStartsNothingOnALoginWithoutAPayment(t *testing.T) {
+	f := newLiveLoginFixture(t)
+	f.setLogin(t, f.def.ID, false, nil)
+	f.setLogin(t, liveLoginB, true, &providerlogins.Health{State: providerlogins.StateNeedsBilling})
+	f.send(t, loopArgs("s1", "c1", 1, "d1"))
+	eventually(t, "c1 is reported", func() bool { return f.reports.last("c1").Status == loopv1.StatusUndelivered })
+	if got, bins := f.reports.last("c1").Reason, f.launcher.binaries(); got != "provider_logins_exhausted:needs_billing" || len(bins) != 0 {
+		t.Fatalf("c1 ended with %q on servers %v, want provider_logins_exhausted:needs_billing and none started", got, bins)
+	}
+}
+
+// threadOf is the thread srv runs a turn in.
+func threadOf(srv *fakeAgentServer) string {
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	for thread := range srv.active {
+		return thread
+	}
+	return ""
 }
 
 // IMPL-087 live r6, D-192 item 13: the first login in the owner's order is ready again after its limit. The next turn of the live conversation

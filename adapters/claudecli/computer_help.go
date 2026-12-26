@@ -42,6 +42,9 @@ func hostOwnedAllowedTools(t ports.Turn) []string {
 	}
 	if t.RichCheckAddress != "" {
 		allowed = append(allowed, "mcp__"+richCheckServerName+"__"+producttools.OpRichCheck)
+		if t.Tools == producttools.FactsPolicy {
+			allowed = append(allowed, "mcp__"+richCheckServerName+"__"+producttools.OpReadPage, "mcp__"+richCheckServerName+"__"+producttools.OpCite)
+		}
 	}
 	allowed = append(allowed, assistantAllowedTools(t)...)
 	allowed = append(allowed, telegramAllowedTools(t)...)

@@ -257,7 +257,7 @@ func (s State) coopRootObstacle(ii int) bool {
 	it := s.Items[ii]
 	coop := s.cooperator()
 	root := s.Items[s.assignmentRoot(ii)]
-	if coop == "" || it.kind() != ItemKindTask || !isHumanRoot(root) || it.AssigneeID == coop || !openItem(it) {
+	if coop == "" || it.kind() != ItemKindTask || !isAnswerRoot(root) || it.AssigneeID == coop || !openItem(it) {
 		return false
 	}
 	return s.executorUnavailable(it) || s.failingExecutor(ii, coop)

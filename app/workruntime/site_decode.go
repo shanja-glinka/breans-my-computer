@@ -239,6 +239,15 @@ func siteInput(op, ref string, raw json.RawMessage) (any, error) {
 			return nil, err
 		}
 		return work.StopWorkInput{}, nil
+	case workbridgev1.OpProjectCondition:
+		var a workbridgev1.ProjectConditionArgs
+		if err := decodeSiteArgs(raw, &a); err != nil {
+			return nil, err
+		}
+		if !a.Valid() {
+			return nil, invalidSite("invalid project condition key or action")
+		}
+		return a, nil
 	case workbridgev1.OpMoreReview:
 		var a workbridgev1.MoreReviewArgs
 		if err := decodeSiteArgs(raw, &a); err != nil {

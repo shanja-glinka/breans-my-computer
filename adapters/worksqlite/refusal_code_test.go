@@ -13,7 +13,7 @@ import (
 
 // newestVersion is the schema version of the newest step of this build, the version every migration test expects after
 // opening an older database.
-const newestVersion = 76
+const newestVersion = 85
 
 // TestRefusalCodeSurvivesARestart: the code of the refusal of an invalid action is a field of the attempt that the store
 // writes, reads back after a restart and rewrites when it changes.

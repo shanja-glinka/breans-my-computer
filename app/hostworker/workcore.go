@@ -75,13 +75,13 @@ func (w *Worker) withWorkCore(features []string) []string {
 	out := make([]string, 0, len(features)+4)
 	for _, f := range features {
 		if f != workbridgev1.CapabilityWorkCore && f != workbridgev1.CapabilityWorkCoreEnabled && f != workbridgev1.CapabilityWorkCoop &&
-			f != workbridgev1.CapabilityWorkFolderUIV1 && f != workbridgev1.CapabilityWorkFolderDialogV1 && f != workbridgev1.CapabilityWorkRoleToolsV1 &&
-			f != workbridgev1.CapabilityWorkRoleImageOutputV1 && f != workbridgev1.CapabilityWorkImageGenerationV1 &&
+			f != workbridgev1.CapabilityWorkFolderStackV1 && f != workbridgev1.CapabilityWorkProjectBriefV1 && f != workbridgev1.CapabilityWorkFolderUIV1 && f != workbridgev1.CapabilityWorkFolderDialogV1 && f != workbridgev1.CapabilityWorkRoleToolsV1 &&
+			f != workbridgev1.CapabilityWorkRoleToolConsentV1 && f != workbridgev1.CapabilityWorkRoleImageOutputV1 && f != workbridgev1.CapabilityWorkImageGenerationV1 &&
 			f != workbridgev1.CapabilityWorkStagesV2 && f != workbridgev1.CapabilityWorkBoxV1 && f != workfilesv1.CapabilityWorkFilesV1 &&
 			f != workbridgev1.CapabilityWorkShellV1 && f != workbridgev1.CapabilityWorkReplyV1 && f != workbridgev1.CapabilityWorkNoteV1 && f != workbridgev1.CapabilityWorkResourcesV1 &&
-			f != workbridgev1.CapabilityWorkDecisionsV1 && f != workbridgev1.CapabilityWorkHandoffV1 && f != workbridgev1.CapabilityWorkTaskSessionV1 &&
+			f != workbridgev1.CapabilityWorkDecisionsV1 && f != workbridgev1.CapabilityWorkHandoffV1 && f != workbridgev1.CapabilityWorkEngineerV1 && f != workbridgev1.CapabilityWorkTaskSessionV1 &&
 			f != workbridgev1.CapabilityWorkSessionSettingsV1 && f != workbridgev1.CapabilityWorkStopV1 && f != workbridgev1.CapabilityWorkRetryV1 &&
-			f != workbridgev1.CapabilityWorkProjectFolderV1 && f != workbridgev1.CapabilityWorkResultV1 &&
+			f != workbridgev1.CapabilityWorkProjectFolderV1 && f != workbridgev1.CapabilityWorkProjectMemoryV1 && f != workbridgev1.CapabilityWorkResultV1 && f != workbridgev1.CapabilityWorkComputerAnswerV1 &&
 			f != workbridgev1.CapabilityWorkDueDutyV1 && f != workbridgev1.CapabilityWorkNativeDutyFenceV1 && f != workbridgev1.CapabilityWorkNativeCoordinationV1 &&
 			f != workbridgev1.CapabilityWorkSourceSheetV1 && f != workbridgev1.CapabilityWorkResumeOnlyV1 &&
 			f != orch.CapabilityWorkEnableV1 && f != orch.CapabilityWorkEnablingV1 {
@@ -93,13 +93,11 @@ func (w *Worker) withWorkCore(features []string) []string {
 		out = append(out, workbridgev1.CapabilityWorkCore)
 		// The folder exchange (IMPL-070, D-127) is served by the live work core, which this program installs together with
 		// itself, so it is announced exactly while the core is. The system dialog only where the core can open one.
-		out = append(out, workbridgev1.CapabilityWorkFolderUIV1)
+		out = append(out, workbridgev1.CapabilityWorkFolderUIV1, workbridgev1.CapabilityWorkFolderStackV1, workbridgev1.CapabilityWorkProjectBriefV1)
 		if runtime.GOOS == "darwin" {
 			out = append(out, workbridgev1.CapabilityWorkFolderDialogV1)
 		}
-		// The tools of the roles (IMPL-070 B5a, D-129): the live work core stores them, asks the owner on this computer and
-		// runs an allowed one, so the marker goes exactly while the core is live, as the folder exchange does.
-		out = append(out, workbridgev1.CapabilityWorkRoleToolsV1)
+		out = append(out, workbridgev1.CapabilityWorkRoleToolsV1, workbridgev1.CapabilityWorkRoleToolConsentV1)
 		if st.ImageOutput && slices.Contains(features, workParticipantMCPFeature) {
 			out = append(out, workbridgev1.CapabilityWorkRoleImageOutputV1)
 		}
@@ -123,7 +121,7 @@ func (w *Worker) withWorkCore(features []string) []string {
 		// goes exactly while the core is live, as the journal does.
 		// The experiment B0 (IMPL-072 P9, HOST_WORK_EXPERIMENT_BASELINE=no-handoff) withholds both this marker and the session of a task.
 		if !w.cfg.WithholdHandoff {
-			out = append(out, workbridgev1.CapabilityWorkHandoffV1)
+			out = append(out, workbridgev1.CapabilityWorkHandoffV1, workbridgev1.CapabilityWorkEngineerV1)
 		}
 		// The session of a task (IMPL-072 A1, D-148): the host keeps the session root and its passport and finds the native session it goes on in,
 		// so the marker goes only while the core is live and the host can read the journals.
@@ -141,8 +139,10 @@ func (w *Worker) withWorkCore(features []string) []string {
 		out = append(out, workbridgev1.CapabilityWorkStopV1)
 		// The retry of a failed task (IMPL-119): the core of this release knows retry_item, and only a core of this release is live here.
 		out = append(out, workbridgev1.CapabilityWorkRetryV1)
+		// The answer of the computer's agent to the lead (D-241): the core of this release takes it, and its lead is offered the need task.
+		out = append(out, workbridgev1.CapabilityWorkComputerAnswerV1)
 		// The folder of a new project (IMPL-122, D-224): the core of this release prepares it before it builds the work.
-		out = append(out, workbridgev1.CapabilityWorkProjectFolderV1)
+		out = append(out, workbridgev1.CapabilityWorkProjectFolderV1, workbridgev1.CapabilityWorkProjectMemoryV1)
 		// The result of a work (IMPL-122, D-224): the core of this release judges, transfers, returns, shows and opens it.
 		out = append(out, workbridgev1.CapabilityWorkResultV1)
 		if st.DueDuty {

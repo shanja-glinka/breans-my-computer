@@ -11,6 +11,11 @@ import (
 // WithResults gives the commands of the site the result of a work (D-224 item 6). It returns uc.
 func (uc *SiteCommands) WithResults(r *WorkResults) *SiteCommands {
 	uc.results = r
+	var trees TrialTrees
+	if r != nil {
+		trees = r.shots
+	}
+	uc.command.WithTrialTrees(trees)
 	return uc
 }
 

@@ -15,7 +15,7 @@ import (
 func TestComputerHelpServerExposesOnlyTheThreeModelFields(t *testing.T) {
 	ctx := t.Context()
 	calls := 0
-	server, err := (Factory{}).StartComputerHelp(ctx, func(context.Context, personalv1.HelpCall) (personalv1.HelpRaiseResponse, error) {
+	server, err := (Factory{}).StartComputerHelp(ctx, false, nil, func(context.Context, personalv1.HelpCall) (personalv1.HelpRaiseResponse, error) {
 		calls++
 		return personalv1.HelpRaiseResponse{Outcome: "created"}, nil
 	})

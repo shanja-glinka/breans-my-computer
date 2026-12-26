@@ -67,12 +67,30 @@ type pageText struct {
 	broken bool
 }
 
-func (t *pageText) run(content []byte, res pdfDict, ctm pdfMatrix, depth int) error {
+// pdfContent keeps the decoded stream. After a complete reading, operands that had no following
+// operator can be counted without parsing them again. Every draw still executes all operators.
+type pdfContent struct {
+	data       []byte
+	tailStart  int
+	tailTokens int
+}
+
+func (d *pdfDoc) countTokens(n int) bool {
+	d.work += n
+	if d.work > maxPDFWork {
+		d.fail(fmt.Errorf("%w: reading the text of the file takes too long", ErrTooLarge))
+		return false
+	}
+	return true
+}
+
+func (t *pageText) run(content *pdfContent, res pdfDict, ctm pdfMatrix, depth int) error {
 	d := t.d
 	gs := textState{ctm: ctm, th: 1}
 	var saved []textState
 	tm, tlm := identityMatrix, identityMatrix
-	l := &pdfLexer{b: content}
+	l := &pdfLexer{b: content.data}
+	lastOpEnd, operands := 0, 0
 	ops := make([]any, 0, 16)
 	nums := func(n int) ([]float64, bool) {
 		if len(ops) < n {
@@ -99,20 +117,25 @@ func (t *pageText) run(content []byte, res pdfDict, ctm pdfMatrix, depth int) er
 		tm = tlm
 	}
 	for d.err == nil {
+		if content.tailTokens > 0 && l.pos == content.tailStart {
+			d.countTokens(content.tailTokens)
+			break
+		}
 		v, err := l.next(0)
 		if err != nil {
-			if !errors.Is(err, io.EOF) {
+			if errors.Is(err, io.EOF) {
+				content.tailStart, content.tailTokens = lastOpEnd, operands
+			} else {
 				t.broken = true // a broken stream: what it showed stays, and the page says its text is not whole
 			}
 			break
 		}
-		d.work++
-		if d.work > maxPDFWork {
-			d.fail(fmt.Errorf("%w: reading the text of the file takes too long", ErrTooLarge))
+		if !d.countTokens(1) {
 			break
 		}
 		op, isOp := v.(pdfKeyword)
 		if !isOp {
+			operands++
 			if len(ops) >= 64 {
 				ops = append(ops[:0], ops[len(ops)-8:]...)
 			}
@@ -203,6 +226,7 @@ func (t *pageText) run(content []byte, res pdfDict, ctm pdfMatrix, depth int) er
 		case "Do":
 			t.draw(res, nameOf(lastOf()), gs.ctm, depth)
 		}
+		lastOpEnd, operands = l.pos, 0
 		ops = ops[:0]
 	}
 	return d.err
@@ -244,15 +268,14 @@ func (t *pageText) draw(res pdfDict, name pdfName, ctm pdfMatrix, depth int) {
 			return
 		}
 		t.draws++
-		data, ok := d.forms[s]
+		form, ok := d.forms[s]
 		if !ok {
-			var err error
-			if data, err = d.decode(s); err != nil {
-				data = nil // a form that does not decode is remembered as such: nil
+			if data, err := d.decode(s); err == nil && data != nil {
+				form = &pdfContent{data: data}
 			}
-			d.forms[s] = data
+			d.forms[s] = form // a form that does not decode is remembered as such: nil
 		}
-		if data == nil {
+		if form == nil {
 			t.broken = true
 			return
 		}
@@ -267,7 +290,7 @@ func (t *pageText) draw(res pdfDict, name pdfName, ctm pdfMatrix, depth int) {
 			}
 		}
 		t.drawing[s] = true
-		_ = t.run(data, fres, m.mul(ctm), depth+1)
+		_ = t.run(form, fres, m.mul(ctm), depth+1)
 		delete(t.drawing, s)
 	}
 }

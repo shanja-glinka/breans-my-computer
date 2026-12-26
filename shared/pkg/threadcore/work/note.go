@@ -1,6 +1,7 @@
 package work
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -35,7 +36,10 @@ const (
 	// noteQuestionBytes bounds the line of an open question of a note.
 	noteQuestionBytes = 300
 	// noteMaxQuestions bounds the open questions a note lists.
-	noteMaxQuestions = 20
+	noteMaxQuestions    = 20
+	noteLessonsBytes    = 4 << 10
+	noteLessonLines     = 10
+	noteLessonLineBytes = 300
 	// noteCutMark marks a note that was cut to MaxNoteBytes.
 	noteCutMark = "\n[the note was cut to its size limit]\n"
 )
@@ -52,6 +56,8 @@ type NoteInput struct {
 	State       State
 	UpdatedAtMs int64
 	Ref, Commit string
+	// FirstResultSeq is the first owner-visible result's sequence if the host read it from the journal.
+	FirstResultSeq int64
 }
 
 // NoteHeader is the machine header of a note, as ParseNote reads it back.
@@ -66,7 +72,7 @@ type NoteHeader struct {
 // the local core keeps no other name of the work.
 func NoteWorkTitle(s State) string {
 	for _, m := range s.Messages {
-		if _, agent := s.participant(m.AuthorID); agent {
+		if _, agent := s.participant(m.AuthorID); agent || m.AuthorID == ComputerAuthorID {
 			continue
 		}
 		if line := oneLine(firstLine(m.Text), MaxNoteTitleBytes); line != "" {
@@ -103,10 +109,9 @@ func NoteWorkFinished(s State) bool {
 	return tasks > 0
 }
 
-// ComposeNote writes the note of the work: the header, then the goal of the owner, the team, the tasks (newest first, at most
-// MaxNoteTasks), the questions still open to the owner and the last report of the representative. It reads only the state, so the
-// same state gives the same bytes. The text never exceeds MaxNoteBytes; what is cut is marked. Nothing of the journal, of the turns,
-// of the instructions of the roles, of a path outside the folder, of an attachment or of a secret enters it.
+// ComposeNote writes the header, the owner's goal, decisions, checks, returns, accepted results, the team and its tasks,
+// open questions and the latest report. The same input gives the same bytes. The text is bounded by MaxNoteBytes and cuts
+// are marked. The note contains selected facts and excerpts, with no turn records, role instructions or attachment contents.
 func ComposeNote(in NoteInput) string {
 	s := in.State
 	var tasks []int
@@ -138,6 +143,7 @@ func ComposeNote(in NoteInput) string {
 	b.WriteString(noteGoal(s))
 	b.WriteString("\n" + NoteDecisionsHeading + "\n")
 	b.WriteString(noteDecisions(s))
+	b.WriteString(noteLessons(s, in.FirstResultSeq))
 	if h := noteCoopHandoff(s); h != "" {
 		// The last handoff of the cooperator (IMPL-072 A4 step 8): where the coordination stood, for a work that continues this note.
 		b.WriteString("\n## Last handoff of the cooperator (its own words, quoted)\n" + h)
@@ -223,6 +229,143 @@ func noteDecisions(s State) string {
 	return b.String()
 }
 
+// noteLessons writes bounded facts about checks, changes and accepted results, without exporting run output.
+func noteLessons(s State, firstResultSeq int64) string {
+	sections := []struct {
+		title string
+		lines []string
+	}{
+		{"Checked by the computer", noteChecked(s)},
+		{"Returned and why", noteReturned(s, firstResultSeq)},
+		{"Accepted: leave as it is unless asked", noteAccepted(s)},
+	}
+	var b strings.Builder
+	const sectionBudget = noteLessonsBytes / 3
+	for _, section := range sections {
+		if len(section.lines) == 0 {
+			continue
+		}
+		head := "\n## " + section.title + "\n"
+		b.WriteString(head)
+		start := b.Len() - len(head)
+		for _, line := range section.lines[:min(len(section.lines), noteLessonLines)] {
+			room := sectionBudget - (b.Len() - start) - len("- \n")
+			if room < 32 {
+				break
+			}
+			b.WriteString("- " + oneLine(line, min(noteLessonLineBytes, room)-len("…")) + "\n")
+		}
+	}
+	return b.String()
+}
+
+func noteChecked(s State) []string {
+	const ran = "Check run by the computer: "
+	var lines []string
+	seen := map[string]bool{}
+	for i := range slices.Backward(s.Items) {
+		if r := s.standingResult(i); r != nil {
+			for _, evidence := range r.Evidence {
+				value, ok := strings.CutPrefix(evidence, ran)
+				name, status, found := strings.Cut(value, " ")
+				if !ok || !found || !namedProjectCheck(RunFact{Kind: "check", Name: name}) || seen[name] {
+					continue
+				}
+				seen[name] = true
+				switch {
+				case strings.HasPrefix(status, "passed (exit 0)"):
+					lines = append(lines, name+": passed")
+				default:
+					lines = append(lines, name+": did not pass")
+				}
+				if len(lines) == noteLessonLines {
+					return lines
+				}
+			}
+		}
+	}
+	for _, mark := range slices.Backward(s.BatchMarks) {
+		if mark.Outcome != BatchPassed && mark.Outcome != BatchFailed && mark.Outcome != BatchTimedOut {
+			continue
+		}
+		key := "Batch " + mark.BatchID
+		if !seen[key] {
+			seen[key] = true
+			lines = append(lines, key+": "+mark.Outcome)
+		}
+		if len(lines) == noteLessonLines {
+			break
+		}
+	}
+	return lines
+}
+
+func noteReturned(s State, firstResultSeq int64) []string {
+	type remark struct {
+		seq  int64
+		text string
+	}
+	var remarks []remark
+	for i, it := range s.Items {
+		if it.FixOf != "" {
+			text := strings.TrimSpace(strings.TrimPrefix(it.Goal, "Review remarks to address:"))
+			remarks = append(remarks, remark{it.AcceptedSeq, correctionStatus(it.State == ItemDone) + text})
+		}
+		if it.Return != nil && it.Return.Reason != "" {
+			r := s.standingResult(i)
+			corrected := it.State == ItemDone && r != nil && it.Return.ResultAttempt != "" && r.AttemptID != it.Return.ResultAttempt
+			remarks = append(remarks, remark{it.Return.Seq, correctionStatus(corrected) + it.Return.Reason})
+		}
+	}
+	var firstReply int64
+	for _, msg := range s.Messages {
+		if s.isOwnerConditionMessage(msg) && msg.Reply != nil && msg.Reply.ResultRootID != "" {
+			if firstReply == 0 || msg.Seq < firstReply {
+				firstReply = msg.Seq
+			}
+		}
+	}
+	for _, msg := range s.Messages {
+		afterResult := firstResultSeq > 0 && msg.Seq > firstResultSeq
+		followsReply := firstReply > 0 && msg.Seq >= firstReply
+		if (afterResult || followsReply) && s.isOwnerConditionMessage(msg) {
+			remarks = append(remarks, remark{msg.Seq, "Owner: " + msg.Text})
+		}
+	}
+	slices.SortStableFunc(remarks, func(a, b remark) int { return cmp.Compare(b.seq, a.seq) })
+	lines := make([]string, 0, min(len(remarks), noteLessonLines))
+	for _, remark := range remarks[:min(len(remarks), noteLessonLines)] {
+		lines = append(lines, remark.text)
+	}
+	return lines
+}
+
+func correctionStatus(corrected bool) string {
+	if corrected {
+		return "Corrected: "
+	}
+	return "Correction not accepted: "
+}
+
+func noteAccepted(s State) []string {
+	var lines []string
+	if s.Resource != nil && s.Resource.Result.State != ResultNone {
+		lines = append(lines, "Project result: "+s.Resource.Result.State)
+	}
+	for i, it := range slices.Backward(s.Items) {
+		if it.State != ItemDone || !isHumanRoot(it) {
+			continue
+		}
+		if r := s.standingResult(i); r != nil && r.ServiceAction == "" && strings.TrimSpace(r.Text) != "" {
+			lines = append(lines, r.Text)
+		}
+		if len(lines) == noteLessonLines {
+			break
+		}
+	}
+	return lines
+}
+
 // ParseNoteDecisions returns the texts of the section of decisions of the body of a note, in order, and nothing for a note that has no such
 // section or whose section is not what a note writes: a line that is not an entry, more than MaxDecisions entries, an entry that is not a valid
 // text, or texts that together pass MaxDecisionsBytes make the whole section unread, so a forged note never inherits half of a journal. The note is
@@ -256,7 +399,7 @@ func ParseNoteDecisions(body string) []string {
 func noteGoal(s State) string {
 	var goal strings.Builder
 	for _, m := range s.Messages {
-		if _, agent := s.participant(m.AuthorID); agent {
+		if _, agent := s.participant(m.AuthorID); agent || m.AuthorID == ComputerAuthorID {
 			continue
 		}
 		if goal.Len() >= NoteGoalBytes {

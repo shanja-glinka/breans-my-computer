@@ -311,6 +311,15 @@ func WorkspaceDenyGlobs() []string {
 	return slices.Concat([]string{"**/.git/hooks", "**/.git/hooks/**", "**/.husky/**", "*/**/.git/config", "**/.git/modules/*/hooks/**", "*/**/.git/modules/*/config"}, WorkspaceNoteGlobs())
 }
 
+// WorkspaceSecretGlobs lists the secret filenames hidden from project readers and untrusted launches.
+func WorkspaceSecretGlobs() []string {
+	return []string{
+		".env", ".env.local", ".env.*.local", ".env.development", ".env.test", ".env.staging", ".env.production",
+		".netrc", ".npmrc", ".pypirc", "auth.json", "credentials*.json", "id_rsa*", "id_ed25519*",
+		"*.pem", "*.key", "*.p12", "*.pfx", "*.kdbx", "*.keystore", "*.jks",
+	}
+}
+
 // WorkspaceNoteDirNames are the names of the directories that hold the notes of works (IMPL-071 Z7): the one in the folder of a project that is no
 // repository, and the one inside the git directory of a repository.
 func WorkspaceNoteDirNames() []string { return []string{".breans", ".git/breans"} }
@@ -319,7 +328,7 @@ func WorkspaceNoteDirNames() []string { return []string{".breans", ".git/breans"
 // the directories of the notes of works, at the top of the folder and at any depth, by the name of the component of the path, so the rule holds
 // for an ordinary checkout and for a folder with no git, including a directory that does not exist yet. The note of an earlier work is
 // delivered to the team by the work core through the data layer; no turn reads or writes the directory itself. (The view of the repository of a
-// box, see hostworker/boxgit.go, opens a short list of named files of the git directory, and the directory of the notes is not among them.)
+// box, see package gitview, opens a short list of named files of the git directory, and the directory of the notes is not among them.)
 func WorkspaceNoteGlobs() []string {
 	var globs []string
 	for _, name := range WorkspaceNoteDirNames() {
@@ -336,8 +345,8 @@ func WorkspaceNoWriteGlobs() []string {
 	return []string{"**/.claude", "**/.claude/**", "**/.codex", "**/.codex/**", "**/.vscode", "**/.vscode/**", "**/.envrc", "**/.git/config.worktree"}
 }
 
-// Bounds of the scan for nested repositories. The scan looks at every entry of the folder, node_modules included (unless this
-// computer installed it), because a repository whose core.hooksPath names a writable directory can sit anywhere. A bound that is reached means the scan did not see
+// Bounds of the scan for nested repositories. The scan looks at every entry of the folder, installed packages included (unless this
+// computer installed them), because a repository whose core.hooksPath names a writable directory can sit anywhere. A bound that is reached means the scan did not see
 // the whole folder: in write mode that is a refusal, never a guess (review item 22).
 const (
 	// scanMaxDepth bounds the directory nesting; deeper paths are far beyond what the tools can name.
@@ -406,7 +415,7 @@ func protectedInside(folder string, writable bool, lim scanLimits) ([]string, er
 			return nil
 		}
 		rel, _ := filepath.Rel(folder, path)
-		if d.Name() == projectdeps.FolderName && slices.Contains(installed, filepath.ToSlash(rel)) {
+		if slices.Contains(installed, filepath.ToSlash(rel)) {
 			return fs.SkipDir
 		}
 		if rel != "." && strings.Count(rel, string(filepath.Separator))+1 > lim.depth {

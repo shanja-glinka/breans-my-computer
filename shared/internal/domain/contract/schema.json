@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
-  "required": ["abstain", "position"],
+  "required": ["abstain", "position", "offer"],
   "properties": {
     "abstain": { "type": "boolean" },
     "publicReply": {
@@ -12,6 +12,37 @@
         "text": { "type": "string", "minLength": 1, "maxLength": 1500 },
         "decisiveCondition": { "type": ["string", "null"] },
         "sources": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "decisionDraft": {
+      "type": ["object", "null"],
+      "description": "A proposal requested by a person, or null. Use up to 1500 characters and up to 8 message numbers.",
+      "required": ["text", "basis"],
+      "additionalProperties": false,
+      "properties": {
+        "text": { "type": "string" },
+        "basis": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "offer": {
+      "type": ["object", "null"],
+      "description": "A skill or role requested by a person, with one to six human message numbers, or null.",
+      "required": ["kind", "name", "purpose", "basis"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string", "enum": ["skill", "role"] },
+        "name": { "type": "string" },
+        "purpose": { "type": "string" },
+        "basis": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "comeBack": {
+      "type": ["object", "null"],
+      "required": ["on", "check"],
+      "additionalProperties": false,
+      "properties": {
+        "on": { "type": ["string", "null"] },
+        "check": { "type": "string" }
       }
     },
     "position": {

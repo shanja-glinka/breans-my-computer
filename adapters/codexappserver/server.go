@@ -44,6 +44,7 @@ type server struct {
 	sess   ports.Session
 	workIO workProcessIO
 	images generatedImages
+	native *nativeState
 
 	toolCalls  func(ctx context.Context, call ports.ToolCall) ports.ToolResult
 	toolCtx    context.Context
@@ -73,6 +74,8 @@ type server struct {
 	events chan ports.AgentEvent
 	// searched are the threads that searched the web; only the reader of stdout touches it.
 	searched map[string]bool
+	// searchedTurn holds the last web search turn of each thread and belongs to the same reader.
+	searchedTurn map[string]string
 
 	// done closes once the process exited and the reader consumed its last line; readerDone and pumpDone close when those
 	// goroutines return; abort closes in Close and stops the pump.
@@ -107,6 +110,9 @@ type rpcFailure struct {
 func (e *rpcFailure) Error() string {
 	return fmt.Sprintf("codex app-server %s: code %d", e.method, e.code)
 }
+
+// rpcInvalidRequest is the JSON-RPC code of a request the server refused before it did anything.
+const rpcInvalidRequest = -32600
 
 // mentions reports whether the server's message contains one of the phrases, compared in lower case.
 func (e *rpcFailure) mentions(phrases ...string) bool {
@@ -160,11 +166,13 @@ type userInput struct {
 
 // turnStartParams are the params of turn/start.
 type turnStartParams struct {
-	ThreadID            string      `json:"threadId"`
-	ClientUserMessageID string      `json:"clientUserMessageId,omitempty"`
-	Input               []userInput `json:"input"`
-	Model               string      `json:"model,omitempty"`
-	Effort              string      `json:"effort,omitempty"`
+	ThreadID            string         `json:"threadId"`
+	ClientUserMessageID string         `json:"clientUserMessageId,omitempty"`
+	Input               []userInput    `json:"input"`
+	Model               string         `json:"model,omitempty"`
+	Effort              string         `json:"effort,omitempty"`
+	ApprovalPolicy      string         `json:"approvalPolicy,omitempty"`
+	SandboxPolicy       *sandboxPolicy `json:"sandboxPolicy,omitempty"`
 }
 
 // turnSteerParams are the params of turn/steer, which takes the input and the expected turn only.
@@ -199,6 +207,11 @@ type turnsListResult struct {
 // newServer starts the goroutines of a server over sess; the caller performs the handshake. toolCalls answers the dynamic tool
 // calls of the server and may be nil.
 func newServer(sess ports.Session, toolCalls func(ctx context.Context, call ports.ToolCall) ports.ToolResult, writeTimeout time.Duration, home string, owned ...workProcessIO) *server {
+	return newServerWithNative(sess, toolCalls, writeTimeout, home, nil, owned...)
+}
+
+// newServerWithNative installs the approval state before the reader starts.
+func newServerWithNative(sess ports.Session, toolCalls func(context.Context, ports.ToolCall) ports.ToolResult, writeTimeout time.Duration, home string, native *nativeState, owned ...workProcessIO) *server {
 	if writeTimeout <= 0 {
 		writeTimeout = defaultWriteTimeout
 	}
@@ -208,12 +221,14 @@ func newServer(sess ports.Session, toolCalls func(ctx context.Context, call port
 		wsem:         make(chan struct{}, 1),
 		stalled:      make(chan struct{}),
 		sess:         sess,
+		native:       native,
 		images:       generatedImages{home: home, threads: make(map[string]bool)},
 		toolCalls:    toolCalls,
 		toolCtx:      toolCtx,
 		toolCancel:   toolCancel,
 		pending:      make(map[int64]chan callResult),
 		searched:     make(map[string]bool),
+		searchedTurn: make(map[string]string),
 		events:       make(chan ports.AgentEvent, eventBuffer),
 		done:         make(chan struct{}),
 		readerDone:   make(chan struct{}),
@@ -235,6 +250,9 @@ func newServer(sess ports.Session, toolCalls func(ctx context.Context, call port
 
 // StartThread opens a new thread and returns its id. The dynamic tools of the spec are declared on the thread.
 func (s *server) StartThread(ctx context.Context, spec ports.ThreadSpec) (string, error) {
+	if err := s.validateNativeSpec(spec); err != nil {
+		return "", err
+	}
 	if spec.GenerateImages && len(spec.DynamicTools) != 0 {
 		return "", errors.New("native Codex image thread cannot expose product tools")
 	}
@@ -244,6 +262,9 @@ func (s *server) StartThread(ctx context.Context, spec ports.ThreadSpec) (string
 		} `json:"thread"`
 	}
 	params := threadStartParams{threadSpecParams: specParams(spec), Ephemeral: spec.Ephemeral, DynamicTools: dynamicSpecs(spec.DynamicTools)}
+	if spec.Hands {
+		params.DynamicTools = nativeSpecs(spec.DynamicTools)
+	}
 	if spec.GenerateImages {
 		if err := s.checkImageAccount(ctx); err != nil {
 			return "", err
@@ -261,6 +282,11 @@ func (s *server) StartThread(ctx context.Context, spec ports.ThreadSpec) (string
 	if spec.GenerateImages {
 		s.images.admit(res.Thread.ID)
 	}
+	if spec.Hands {
+		if err := s.registerNativeThread(ctx, res.Thread.ID, spec.Cwd); err != nil {
+			return "", err
+		}
+	}
 	return res.Thread.ID, nil
 }
 
@@ -268,6 +294,9 @@ func (s *server) StartThread(ctx context.Context, spec ports.ThreadSpec) (string
 // it. The dynamic tools of the spec are not sent, because thread/resume has no field for them.
 func (s *server) ResumeThread(ctx context.Context, threadID string, spec ports.ThreadSpec) error {
 	if err := requireIDs(threadID); err != nil {
+		return err
+	}
+	if err := s.validateNativeSpec(spec); err != nil {
 		return err
 	}
 	if spec.GenerateImages {
@@ -283,6 +312,9 @@ func (s *server) ResumeThread(ctx context.Context, threadID string, spec ports.T
 	var rf *rpcFailure
 	if errors.As(err, &rf) && rf.mentions("not found", "no rollout") {
 		return fmt.Errorf("%w: %w", ports.ErrThreadNotFound, err)
+	}
+	if err == nil && spec.Hands {
+		return s.registerNativeThread(ctx, threadID, spec.Cwd)
 	}
 	return err
 }
@@ -300,7 +332,7 @@ func (s *server) DeleteThread(ctx context.Context, threadID string) error {
 }
 
 // StartTurn starts a turn with one user input and returns the turn id. The input carries its client id, which the server
-// stores with the message (userMessage.clientId).
+// stores with the message (userMessage.clientId). [ports.ErrThreadNotFound] is the server's refusal of an unknown thread: no turn began.
 func (s *server) StartTurn(ctx context.Context, threadID string, in ports.TurnInput) (string, error) {
 	if err := requireIDs(threadID); err != nil {
 		return "", err
@@ -311,7 +343,20 @@ func (s *server) StartTurn(ctx context.Context, threadID string, in ports.TurnIn
 		} `json:"turn"`
 	}
 	params := turnStartParams{ThreadID: threadID, ClientUserMessageID: in.ClientMessageID, Input: inputItems(in), Model: in.Model, Effort: in.Effort}
-	if err := s.call(ctx, "turn/start", params, &res); err != nil {
+	if s.native != nil {
+		if !s.native.canStart(threadID) {
+			return "", ports.ErrThreadNotFound
+		}
+		params.ApprovalPolicy = nativeApprovalPolicy
+		params.SandboxPolicy = &sandboxPolicy{Type: "dangerFullAccess"}
+	}
+	err := s.call(ctx, "turn/start", params, &res)
+	// The exact answer of codex-cli 0.180.0 to a thread it does not have (checked 26 Dec 2026), given before any turn begins. A text that only
+	// mentions it proves nothing.
+	if rf, ok := errors.AsType[*rpcFailure](err); ok && rf.code == rpcInvalidRequest && strings.EqualFold(rf.message, "thread not found: "+threadID) {
+		return "", fmt.Errorf("%w: %w", ports.ErrThreadNotFound, err)
+	}
+	if err != nil {
 		return "", err
 	}
 	if res.Turn.ID == "" {
@@ -429,10 +474,17 @@ func (s *server) Done() <-chan struct{} {
 // dynamic tool calls (whose context is cancelled here) finish before Close returns. A session that implements
 // [ports.SessionFinalizer] is finalized after the kill, and its error is returned.
 func (s *server) Close() error {
+	if s.native != nil {
+		if err := s.stopNativeTree(); err != nil {
+			return err
+		}
+	}
 	s.closeOnce.Do(func() {
 		close(s.abort)
 		s.toolCancel()
-		s.sess.Kill()
+		if s.native == nil {
+			s.sess.Kill()
+		}
 		<-s.done
 		<-s.pumpDone
 		s.tools.Wait()
@@ -627,11 +679,14 @@ func (s *server) stall() {
 	for _, ch := range pending {
 		ch <- callResult{err: ports.ErrServerExited}
 	}
-	go s.sess.Kill()
+	go s.stopSession()
 }
 
 // specParams maps a thread spec to the params it shares with thread/start and thread/resume.
 func specParams(spec ports.ThreadSpec) threadSpecParams {
+	if spec.Hands {
+		spec.Sandbox, spec.ApprovalPolicy = "read-only", nativeApprovalPolicy
+	}
 	return threadSpecParams{
 		Cwd:              spec.Cwd,
 		BaseInstructions: spec.BaseInstructions,

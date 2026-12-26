@@ -18,7 +18,7 @@
 #   breans work on|off     run the local Work core beside the worker (off by default; takes effect at the next start)
 #   breans workcore ...    run a command of the local Work core (folder, works, state), after the program checked
 #                                 the work core against its signed release
-#   breans folders [allow PATH|forget NAME]  show, add or remove the folders the assistant may read on this computer
+#   breans folders [allow PATH|write NAME|readonly NAME|forget NAME]  show, add or remove the folders the assistant may read on this computer
 #   breans devices [allow CODE|forget CODE]  show, approve or forget the phones and browsers that may open full access to this
 #                                 computer; the code is the one the device shows
 #   breans screen install|prepare|start|status|stop  install TailRemote or serve this Mac's screen over the owner's tailnet
@@ -307,7 +307,7 @@ run_executors() {
 # keeps the last known set.
 approved_executors() {
   known=$1
-  if fresh=$(with_identity env HOST_ORCH_URL="$(cat "$computer_dir/orch-url")" HOST_STATE_ROOT="$computer_dir/state" HOST_PERSONAL_KEY_ROOT="$computer_dir/machine" HOST_PERSONAL_EXECUTOR=none HOST_PERSONAL_MAX_ACTIVE=1 HOST_FAKE="${BREANS_FAKE:-false}" "$prog_dir/hostworker" -action scope 2>/dev/null) && valid_executors "$fresh"; then
+  if fresh=$(with_identity env HOST_ORCH_URL="$(cat "$computer_dir/orch-url")" HOST_STATE_ROOT="$computer_dir/state" HOST_PERSONAL_KEY_ROOT="$computer_dir/machine" HOST_PERSONAL_EXECUTOR=none HOST_FAKE="${BREANS_FAKE:-false}" "$prog_dir/hostworker" -action scope 2>/dev/null) && valid_executors "$fresh"; then
     if [ "$fresh" != "$known" ]; then
       ( umask 077; printf '%s\n' "$fresh" > "$computer_dir/executor.tmp" && mv -f "$computer_dir/executor.tmp" "$computer_dir/executor" ) || true
       say "Провайдеры компьютера изменены на странице «Breans — My Computer»: $fresh." "The providers of the computer were changed on the page \"Breans — My Computer\": $fresh." >&2
@@ -349,8 +349,7 @@ worker_env_and_exec() {
   HOST_STATE_ROOT=$computer_dir/state
   HOST_PERSONAL_KEY_ROOT=$computer_dir/machine
   HOST_PERSONAL_EXECUTOR=$executor
-  HOST_PERSONAL_MAX_ACTIVE=1
-  export HOST_ORCH_URL HOST_FAKE HOST_STATE_ROOT HOST_PERSONAL_KEY_ROOT HOST_PERSONAL_EXECUTOR HOST_PERSONAL_MAX_ACTIVE
+  export HOST_ORCH_URL HOST_FAKE HOST_STATE_ROOT HOST_PERSONAL_KEY_ROOT HOST_PERSONAL_EXECUTOR
   # Work sessions (terminal from a personal chat with an agent) run the real program on this computer
   # as you, with your existing sign-in; BREANS_WORK_SESSIONS=false turns them off.
   HOST_WORK_SESSIONS=${BREANS_WORK_SESSIONS:-true}
@@ -432,12 +431,12 @@ workcore_command() {
 folders() {
   case "${1:-list}" in
     list) workcore_command file folders ;;
-    allow|forget)
-      { [ "$#" -eq 2 ] && [ -n "$2" ]; } || die "используйте: breans folders | breans folders allow ПУТЬ | breans folders forget ИМЯ" \
-        "use: breans folders | breans folders allow PATH | breans folders forget NAME"
+    allow|write|readonly|forget)
+      { [ "$#" -eq 2 ] && [ -n "$2" ]; } || die "используйте: breans folders | breans folders allow ПУТЬ | breans folders write ИМЯ | breans folders readonly ИМЯ | breans folders forget ИМЯ" \
+        "use: breans folders | breans folders allow PATH | breans folders write NAME | breans folders readonly NAME | breans folders forget NAME"
       workcore_command file "$1" "$2" ;;
-    *) die "используйте: breans folders | breans folders allow ПУТЬ | breans folders forget ИМЯ" \
-      "use: breans folders | breans folders allow PATH | breans folders forget NAME" ;;
+    *) die "используйте: breans folders | breans folders allow ПУТЬ | breans folders write ИМЯ | breans folders readonly ИМЯ | breans folders forget ИМЯ" \
+      "use: breans folders | breans folders allow PATH | breans folders write NAME | breans folders readonly NAME | breans folders forget NAME" ;;
   esac
 }
 
@@ -1083,8 +1082,8 @@ remove_release_files() (
 
 uninstall() (
   check_consent_option "$@"
-  say "Программа удалит дочерние каталоги выпусков из $home_dir/versions, ссылку last-good, команду $bin_dir/breans и своё определение автозапуска." \
-    "Removal covers the program releases in $home_dir/versions, the last-good link, $bin_dir/breans and its autostart definition."
+  say "Программа удалит дочерние каталоги выпусков из $home_dir/versions, ссылку last-good, команду $bin_dir/breans, своё определение автозапуска и кэш пакетов проектов." \
+    "Removal covers the program releases in $home_dir/versions, the last-good link, $bin_dir/breans, its autostart definition and the cache of the packages of the projects."
   say "Сохраняются подключение, ключи, настройки, копии CLI и дополнительных инструментов, журнал, данные WorkCore и папки проектов." \
     "Pairing, keys, settings, CLI and optional tool copies, logs, WorkCore data and project folders are kept."
   confirm_change "${1:-}" "Остановить и удалить эту программу? (y/N)" "Stop and remove this program? (y/N)" || return 0
@@ -1149,6 +1148,16 @@ uninstall() (
     fi
   done
   rm -f "$home_dir/last-good"
+  # The packages of the owner's projects the program keeps outside its home (projectkit: os.UserCacheDir()/Breans/projects).
+  case "$(uname -s)" in
+    Darwin) project_caches=$HOME/Library/Caches/Breans/projects ;;
+    *) project_caches=${XDG_CACHE_HOME:-$HOME/.cache}/Breans/projects ;;
+  esac
+  if owned_dir "$project_caches"; then
+    chmod -R u+w "$project_caches" 2>/dev/null || true
+    rm -rf "$project_caches" || say "Не удалось удалить кэш проектов: $project_caches. Удалите эту папку сами." \
+      "The cache of the projects was not removed: $project_caches. Remove this folder yourself."
+  fi
   # Only the active script and the stable launcher are left. If interrupted
   # after that script disappears, the stable launcher can finish these unlinks.
   [ ! -L "$finish_mark" ] || ambiguous_layout "$finish_mark"
@@ -1165,8 +1174,8 @@ uninstall() (
 )
 
 help_commands() {
-  say "Использование: breans status | diagnostics [--save КАТАЛОГ] | start | stop | autostart on|off | restart | reset [--yes] | uninstall [--yes] | enroll [--use-my-login] | connect | update [--cli] | passcode reset | work on|off | workcore <команда> | folders [allow ПУТЬ|forget ИМЯ] | devices [allow КОД|forget КОД] | logins list|add|confirm|remove | provider-key gemini|deepseek [--remove] | screen install|prepare|start|status|stop" \
-    "Usage: breans status | diagnostics [--save DIRECTORY] | start | stop | autostart on|off | restart | reset [--yes] | uninstall [--yes] | enroll [--use-my-login] | connect | update [--cli] | passcode reset | work on|off | workcore <command> | folders [allow PATH|forget NAME] | devices [allow CODE|forget CODE] | logins list|add|confirm|remove | provider-key gemini|deepseek [--remove] | screen install|prepare|start|status|stop"
+  say "Использование: breans status | diagnostics [--save КАТАЛОГ] | start | stop | autostart on|off | restart | reset [--yes] | uninstall [--yes] | enroll [--use-my-login] | connect | update [--cli] | passcode reset | work on|off | workcore <команда> | folders [allow ПУТЬ|write ИМЯ|readonly ИМЯ|forget ИМЯ] | devices [allow КОД|forget КОД] | logins list|add|confirm|remove | provider-key gemini|deepseek [--remove] | screen install|prepare|start|status|stop" \
+    "Usage: breans status | diagnostics [--save DIRECTORY] | start | stop | autostart on|off | restart | reset [--yes] | uninstall [--yes] | enroll [--use-my-login] | connect | update [--cli] | passcode reset | work on|off | workcore <command> | folders [allow PATH|write NAME|readonly NAME|forget NAME] | devices [allow CODE|forget CODE] | logins list|add|confirm|remove | provider-key gemini|deepseek [--remove] | screen install|prepare|start|status|stop"
 }
 
 # passcode_reset loads only this computer's existing identity and makes one signed call.

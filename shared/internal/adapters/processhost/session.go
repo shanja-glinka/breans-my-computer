@@ -24,6 +24,10 @@ type Session struct {
 	stdin  io.WriteCloser
 	lines  chan string
 	hook   func(syscall.Signal)
+	tree   *processTree
+	grace  time.Duration
+	record *Registry
+	forget sync.Once
 
 	mu       sync.Mutex
 	exceeded bool
@@ -47,7 +51,12 @@ func StartWithFiles(ctx context.Context, cfg Config, files []*os.File) (*Session
 		return nil, errors.New("invalid process limits")
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	cmd := exec.CommandContext(ctx, cfg.Command[0], cfg.Command[1:]...) //nolint:gosec // command comes only from trusted deployment configuration
+	runCtx := ctx
+	if cfg.TrackTree {
+		// Tree cleanup owns every signal for tracked sessions, including after cancellation or exit.
+		runCtx = context.WithoutCancel(ctx)
+	}
+	cmd := exec.CommandContext(runCtx, cfg.Command[0], cfg.Command[1:]...) //nolint:gosec // command comes only from trusted deployment configuration
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.ExtraFiles = files
 	marker, markErr := markRun(&cfg)
@@ -72,11 +81,13 @@ func StartWithFiles(ctx context.Context, cfg Config, files []*os.File) (*Session
 	}
 	cmd.Stdout, cmd.Stderr = output, output
 	s := &Session{cmd: cmd, cancel: cancel, stdin: stdin, lines: make(chan string, 64), hook: cfg.Signal, done: make(chan struct{})}
-	cmd.Cancel = func() error {
-		if s.hook != nil {
-			s.hook(syscall.SIGTERM)
+	if !cfg.TrackTree {
+		cmd.Cancel = func() error {
+			if s.hook != nil {
+				s.hook(syscall.SIGTERM)
+			}
+			return signalGroup(cmd, syscall.SIGTERM)
 		}
-		return signalGroup(cmd, syscall.SIGTERM)
 	}
 	cmd.WaitDelay = cfg.Grace
 	err = cmd.Start()
@@ -86,15 +97,27 @@ func StartWithFiles(ctx context.Context, cfg Config, files []*os.File) (*Session
 		cancel()
 		return nil, &StartError{cause: err}
 	}
+	if cfg.TrackTree {
+		s.tree = newSessionTree(cmd.Process.Pid, marker)
+		s.grace = cfg.Grace
+	}
 	if cfg.Registry != nil {
-		if err := cfg.Registry.record(cmd.Process.Pid, marker); err != nil {
+		if err := cfg.Registry.record(cmd.Process.Pid, marker, cfg.LauncherTurn); err != nil {
 			// Not run unrecorded (see Run): the group is ended before the session is returned.
-			_ = signalGroup(cmd, syscall.SIGKILL)
+			if s.tree != nil {
+				if err := s.EndTree(context.Background(), 0); err != nil {
+					// The leader still has its original process identity until Wait reaps it.
+					_ = cmd.Process.Kill()
+				}
+			} else {
+				_ = signalGroup(cmd, syscall.SIGKILL)
+			}
 			_ = cmd.Wait()
 			_ = stdout.Close()
 			cancel()
 			return nil, fmt.Errorf("record process group: %w", err)
 		}
+		s.record = cfg.Registry
 	}
 	go func() {
 		defer func() { _ = stdout.Close() }()
@@ -102,21 +125,26 @@ func StartWithFiles(ctx context.Context, cfg Config, files []*os.File) (*Session
 	}()
 	go func() {
 		err := cmd.Wait()
-		if s.hook != nil {
-			s.hook(syscall.SIGKILL)
+		if s.tree == nil {
+			if s.hook != nil {
+				s.hook(syscall.SIGKILL)
+			}
+			_ = signalGroup(cmd, syscall.SIGKILL)
+			if cfg.Registry != nil {
+				_ = cfg.Registry.forget(cmd.Process.Pid)
+			}
 		}
-		_ = signalGroup(cmd, syscall.SIGKILL)
 		// Wake an outstanding read to switch to bounded reads. The pipe
 		// may already have drained and closed.
 		_ = stdout.SetReadDeadline(time.Now())
-		if cfg.Registry != nil {
-			_ = cfg.Registry.forget(cmd.Process.Pid)
-		}
 		s.mu.Lock()
 		s.waitErr, s.waited = err, true
 		s.mu.Unlock()
 		close(s.done)
 	}()
+	if s.tree != nil {
+		go s.watchTree(ctx)
+	}
 	return s, nil
 }
 
@@ -238,6 +266,10 @@ func (s *Session) Wait() error {
 func (s *Session) Kill() {
 	s.cancel()
 	_ = s.stdin.Close()
+	if s.tree != nil {
+		_ = s.EndTree(context.Background(), s.grace)
+		return
+	}
 	select {
 	case <-s.done:
 	case <-time.After(5 * time.Second):
@@ -245,5 +277,38 @@ func (s *Session) Kill() {
 			s.hook(syscall.SIGKILL)
 		}
 		_ = signalGroup(s.cmd, syscall.SIGKILL)
+	}
+}
+
+// EndTree ends a tracked session and returns nil only after verifying that its process tree is empty.
+func (s *Session) EndTree(ctx context.Context, grace time.Duration) error {
+	if s.tree == nil {
+		return errors.New("process tree tracking was not enabled")
+	}
+	_ = s.stdin.Close()
+	if err := s.tree.endSession(ctx, max(grace, 0)); err != nil {
+		return err
+	}
+	s.cancel()
+	if s.record != nil {
+		s.forget.Do(func() { _ = s.record.forget(s.cmd.Process.Pid) })
+	}
+	return nil
+}
+
+func (s *Session) watchTree(ctx context.Context) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+		case <-s.done:
+		case <-ticker.C:
+			_, _ = s.tree.observeSession(ctx)
+			continue
+		}
+		// Tree cleanup must finish even when cancellation is what woke the watcher.
+		_ = s.EndTree(context.WithoutCancel(ctx), s.grace)
+		return
 	}
 }

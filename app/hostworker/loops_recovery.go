@@ -94,17 +94,26 @@ func (l *AssistantLoops) readProtectedHistory(ctx context.Context, s *loopSessio
 	}
 	read, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
+	s.mu.Lock()
+	hands := s.st.Hands
+	s.mu.Unlock()
 	server, err := l.serverForLogin(read, s, executor, true, &loopSetup{})
 	if err != nil {
 		return nil
 	}
+	defer func() {
+		l.mu.Lock()
+		unused := server.endUse()
+		l.mu.Unlock()
+		l.closeUnused(s, unused)
+	}()
 	history, ok := server.srv.(interface {
 		ReadInputHistory(context.Context, string, string) ([]orchestration.ThreadUserMessage, error)
 	})
 	if !ok {
 		return nil
 	}
-	messages, err := history.ReadInputHistory(read, thread, l.workDir(s.key))
+	messages, err := history.ReadInputHistory(read, thread, l.handsDir(s.key, hands))
 	if err != nil {
 		return nil
 	}

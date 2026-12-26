@@ -63,11 +63,19 @@ type projectWorkspaceVersion struct {
 }
 
 func (meta skillMetadata) matchesProject(st work.State, itemID string) bool {
-	key, integrate := st.ProjectBox(itemID)
+	key, integrate := attemptProjectBox(st, meta.Binding.Ref.ExecutionRequestID, itemID)
 	if meta.Project == nil {
 		return key == ""
 	}
 	return key == meta.Project.Key && integrate == meta.Project.Integrate
+}
+
+// attemptProjectBox leaves a cooperator's frozen read request on the common Work folder.
+func attemptProjectBox(st work.State, executionID, itemID string) (string, bool) {
+	if snap, ok := st.AttemptSnapshot(executionID); ok && snap.ProjectRead {
+		return "", false
+	}
+	return st.ProjectBox(itemID)
 }
 
 type pendingSkillAction struct {
@@ -97,6 +105,7 @@ type Skills struct {
 
 // acceptTree is the version of the tree of a work the work core fixed before a call (IMPL-072 A7.5).
 type acceptTree struct {
+	parts                   map[string]work.AcceptanceTree
 	delivery                *work.ProjectDeliveryProof
 	deliveryReviewBasis     *work.ProjectDeliveryBasis
 	deliveryReviewWatermark string
@@ -106,6 +115,7 @@ type acceptTree struct {
 	commit                  string
 	snapshot                bool
 	snapshotFailure         string
+	mergeCheck              *work.ProjectMergeCheck
 }
 
 // WithBatchVersions makes a staged action fix the version of the tree of its work first, so a staged acceptance of a part of a batch
@@ -234,7 +244,7 @@ func (uc *Skills) open(ctx context.Context, binding workskillv1.Binding, catalog
 			if err != nil {
 				return skillRefusal(state, session, requestID, err)
 			}
-			box, integrate := state.ProjectBox(attempt.ItemID)
+			box, integrate := attemptProjectBox(state, attempt.ExecutionRequestID, attempt.ItemID)
 			if box != "" && !projectWorkspace {
 				return skillRefusal(state, session, requestID, fmt.Errorf("%w: this project attempt requires a host with project workspaces", work.ErrForbidden))
 			}
@@ -258,6 +268,7 @@ func (uc *Skills) open(ctx context.Context, binding workskillv1.Binding, catalog
 			opened = workskillv1.OpenResult{
 				CatalogVersion: catalog, SkillNames: slices.Clone(skillNames), SchemaKind: attempt.Snapshot.SchemaKind,
 				RecentReceipts: recentReceiptNotices(state, session, binding.Ref.ExecutionRequestID), ProjectWorkspace: box != "",
+				Lead: attempt.ParticipantID == state.Work.RepresentativeID, Engineer: state.Work.Engineer,
 			}
 			session.Data, err = encodeSkillMetadata(meta)
 			if err != nil {
@@ -290,6 +301,11 @@ func (uc *Skills) open(ctx context.Context, binding workskillv1.Binding, catalog
 	if err := json.Unmarshal(response.Data, &opened); err != nil {
 		return workskillv1.OpenResult{}, err
 	}
+	if current.Trial.Active() {
+		opened.Trial = true
+		opened.RoleImageOutput = false
+		return opened, nil
+	}
 	images, err := uc.roleImageOutput(ctx, binding)
 	if err != nil {
 		return workskillv1.OpenResult{}, err
@@ -321,11 +337,11 @@ func (uc *Skills) roleImageOutput(ctx context.Context, binding workskillv1.Bindi
 		if t.Tool.ImageOutputVersion != workrole.ToolImageOutputVersionPNGBase64V1 || t.OwnerID == "" || t.OwnerID != st.Work.OwnerID {
 			continue
 		}
-		decision, err := uc.tools.ToolDecision(ctx, st.Work.OwnerID, t.Digest)
+		permission, err := permit(ctx, uc.tools, uc.checks.roleCommandConsent(), st.Work.OwnerID, t)
 		if err != nil {
 			return false, err
 		}
-		if decision == workstate.ToolAllowed {
+		if permission == toolPermitted {
 			return true, nil
 		}
 	}
@@ -427,6 +443,10 @@ func (uc *Skills) Call(ctx context.Context, binding workskillv1.Binding, call wo
 			}
 		}
 	}
+	var facts projectFacts
+	if call.Operation == workskillv1.OperationPrepare {
+		ctx = projectRead(ctx, uc.store, uc.audience, binding.Ref.WorkID, nowMs(uc.clock), &facts)
+	}
 	_, _, raw, err := store.ApplySkillCall(ctx, binding.Ref.WorkID, binding.Ref.ExecutionRequestID, call.RequestID, fingerprint,
 		func(state work.State, session workstate.SkillSession) (nextState work.State, emitted []work.Event, emittedOutgoing []work.Outgoing, nextSession workstate.SkillSession, responseJSON json.RawMessage, failure error) {
 			meta, err := decodeSkillMetadata(session.Data)
@@ -457,7 +477,7 @@ func (uc *Skills) Call(ctx context.Context, binding workskillv1.Binding, call wo
 			if call.Operation == workskillv1.OperationReceipt {
 				session.PriorCalls = exactReceipts
 			}
-			return uc.applySkillOperation(state, session, meta, response, attempt, actor, call, args, checked, tree)
+			return uc.applySkillOperation(state, session, meta, response, attempt, actor, call, args, checked, tree, facts)
 		})
 	if errors.Is(err, workstate.ErrFingerprintMismatch) {
 		return responseRefusal(workskillv1.Response{RequestID: call.RequestID, ReceiptID: "conflict-" + fingerprint[:32]}, "request_id_conflict", "this request_id already belongs to a different operation or payload", "request_id", call.RequestID, []string{"read the original receipt using original_request_id", "use a new request_id for the corrected call"}), nil
@@ -492,19 +512,17 @@ func (uc *Skills) preparationTree(ctx context.Context, binding workskillv1.Bindi
 	if err != nil {
 		return acceptTree{}
 	}
-	switch {
-	case act.Action == workbridgev1.ActionSubmit && uc.workspace != nil:
-		return uc.workspace.projectReportTree(ctx, binding.Ref)
-	case act.Action == workbridgev1.ActionAcceptPart && uc.versions != nil:
-		digest, fixed := uc.versions.AcceptanceTree(ctx, binding.Ref.WorkID, act.ItemID)
-		return acceptTree{digest: digest, fixed: fixed}
-	default:
-		return acceptTree{}
+	var tree acceptTree
+	if act.Action == workbridgev1.ActionSubmit && uc.workspace != nil {
+		tree = uc.workspace.projectReportTree(ctx, binding.Ref)
+		tree.mergeCheck = uc.workspace.mergeCheck(ctx, binding.Ref)
 	}
+	tree.parts = acceptanceTrees(ctx, uc.versions, binding.Ref.WorkID, act)
+	return tree
 }
 
 //nolint:gocritic // This helper preserves the atomic SkillTransition result tuple.
-func (uc *Skills) applySkillOperation(state work.State, session workstate.SkillSession, meta skillMetadata, response workskillv1.Response, attempt work.Attempt, actor string, call workskillv1.Call, args any, checked *checkVerdict, tree acceptTree) (nextState work.State, emitted []work.Event, emittedOutgoing []work.Outgoing, nextSession workstate.SkillSession, responseJSON json.RawMessage, failure error) {
+func (uc *Skills) applySkillOperation(state work.State, session workstate.SkillSession, meta skillMetadata, response workskillv1.Response, attempt work.Attempt, actor string, call workskillv1.Call, args any, checked *checkVerdict, tree acceptTree, facts projectFacts) (nextState work.State, emitted []work.Event, emittedOutgoing []work.Outgoing, nextSession workstate.SkillSession, responseJSON json.RawMessage, failure error) {
 	if meta.Pending != nil && call.Operation != workskillv1.OperationRead && call.Operation != workskillv1.OperationWorkList && call.Operation != workskillv1.OperationReceipt && call.Operation != workskillv1.OperationCancel {
 		return skillReply(state, session, meta, responseRefusal(response, "pending_action", "a staged action is waiting for terminal completion", "action", meta.Pending.RequestID, []string{"read its receipt or cancel it before another write"}), nil, nil)
 	}
@@ -613,15 +631,25 @@ func (uc *Skills) applySkillOperation(state work.State, session workstate.SkillS
 		if !ok {
 			return skillReply(state, session, meta, refusalResponse(response, work.ErrInvalidTransition, call.Operation, "action", ""), nil, nil)
 		}
-		if err := allowedByNativeSchema(snapshot.SchemaKind, act); err != nil {
+		if err := allowedByNativeSchema(snapshot.SchemaKind, actor == state.Work.RepresentativeID, act); err != nil {
 			return skillReply(state, session, meta, responseRefusal(response, "invalid_action", err.Error(), "action", "", []string{"use only an action supported by this attempt"}), nil, nil)
+		}
+		if act.Action == workbridgev1.ActionDelegate && act.Understanding == nil && state.UnderstandingDue(attempt.ExecutionRequestID) {
+			refusal := responseRefusal(response, "understanding_required", "Before first handing off this task, tell the owner what you understood with summary, doneWhen and decided (if any).", "understanding", attempt.ItemID,
+				[]string{"Add understanding and call work_prepare with a new request_id."})
+			return skillReply(state, session, meta, refusal, nil, nil)
+		}
+		if act.Action == workbridgev1.ActionSubmit && act.Audience == "" && state.AudienceDue(attempt.ExecutionRequestID) {
+			refusal := responseRefusal(response, "audience_required", "Choose audience=owner if the owner should read this result, or audience=team to keep it inside the Work.", "audience", attempt.ItemID,
+				[]string{"Set audience and call work_prepare with a new request_id."})
+			return skillReply(state, session, meta, refusal, nil, nil)
 		}
 		if projectResultSubmit(act) && !meta.provesProjectTree(tree) {
 			return skillReply(state, session, meta, projectTreeRefusal(response), nil, nil)
 		}
 		coverage := skillAcceptanceCoverage(session, state, actor, attempt.ExecutionRequestID)
-		coverage.TreeFixed, coverage.TreeDigest = tree.fixed, tree.digest
-		coverage.ProjectVersion = tree.projectVersion
+		coverage.TreeFixed, coverage.TreeDigest, coverage.Trees = tree.fixed, tree.digest, tree.parts
+		coverage.ProjectVersion, coverage.MergeCheck = tree.projectVersion, tree.mergeCheck
 		if state.ProjectDeliveryReview(attempt.ExecutionRequestID) {
 			// This call only validates the proposed action. The terminal report
 			// confirms the current monitor before applying any effects.
@@ -629,13 +657,14 @@ func (uc *Skills) applySkillOperation(state work.State, session workstate.SkillS
 				coverage.DeliveryReviewBasis = &basis
 			}
 		}
+		act.Evidence = agentEvidence(act.Evidence)
 		if checked != nil && act.Action == workbridgev1.ActionSubmit {
 			if checked.Refuse {
 				return skillReply(state, session, meta, responseRefusal(response, CodeChecksFailed, checked.Message, "action", "", []string{"fix what the check reports", workskillv1.OperationPrepare}), nil, nil)
 			}
 			if state.Project != nil && len(act.Evidence) > 0 && act.Evidence[0] == "verified" {
 				// The protocol marker and each numbered observation have priority over auxiliary checks.
-				act.Evidence = withCheckEvidence(checked.Evidence, act.Evidence)
+				act.Evidence = mergeEvidence(act.Evidence, checked.Evidence)
 			} else {
 				act.Evidence = withCheckEvidence(act.Evidence, checked.Evidence)
 			}
@@ -643,7 +672,7 @@ func (uc *Skills) applySkillOperation(state work.State, session workstate.SkillS
 				coverage.Delivery = checked.Delivery
 			}
 		}
-		if _, _, _, err := applyActionWithCoverage(state, ref, attempt.ExecutionRequestID, act, nowMs(uc.clock), coverage); err != nil {
+		if _, _, _, err := applyProjectAction(state, ref, attempt.ExecutionRequestID, act, nowMs(uc.clock), coverage, facts); err != nil {
 			return refusalSkillTransition(state, session, meta, response, err, call.Operation, actionField(act), actionTarget(act))
 		}
 		targets := actionTargetRevisions(state, attempt, act)
@@ -754,6 +783,22 @@ func refusalResponse(response workskillv1.Response, err error, op, field, target
 	if response.Code == "" {
 		response.Code = "invalid_request"
 	}
+	switch response.Code {
+	case work.CodeOwnerMessageRouted, work.CodeAlreadyTold:
+		response.Field = "audience"
+	case work.CodeProjectConditionsUnsorted:
+		response.Field = "understanding"
+		response.Recovery = []string{"Classify every pc-id listed in the error in fromProject or notHere and call work_prepare with a new request_id."}
+		return response
+	case work.CodeConditionNeedsOwnerWords:
+		response.Field = "understanding.keep"
+		response.Recovery = []string{"Omit keep unless the owner expressed a project preference after a previous result. Call work_prepare with a new request_id."}
+		return response
+	case work.CodeDecisionRequired:
+		response.Field = "decision"
+	case work.CodeReturnWithoutGround:
+		response.Field = "criterion"
+	}
 	response.Recovery = recoveryFor(op, response.Code)
 	return response
 }
@@ -768,9 +813,25 @@ func responseRefusal(response workskillv1.Response, code, message, field, target
 func recoveryFor(_, code string) []string {
 	switch code {
 	case work.CodeDevelopmentPacket:
-		return []string{"read the Development stage in the current assignment", "accept_part only records acceptance; use a separate delegate with the required after and afterItems on the parent board", workskillv1.OperationPrepare}
+		return []string{"read the Development stage in the current assignment", "on the parent board use delegate with the required after and afterItems and include the shown parts in accept when the Work offers it", workskillv1.OperationPrepare}
+	case work.CodeDecisionRequired:
+		return []string{"fill decision with breaks, verify, simpler and undo, one line each in the owner's language", workskillv1.OperationPrepare}
+	case work.CodeReturnRoundsUsed:
+		return []string{"accept the shown result with the gap named, stop the part with a replacement, or ask the owner through the representative", workskillv1.OperationPrepare}
+	case work.CodeReturnWithoutGround:
+		return []string{"name the number of the broken Done when condition in criterion, or quote the owner's exact words with their message id in ownerQuote", workskillv1.OperationRead, workskillv1.OperationPrepare}
+	case work.CodeReturnSpent:
+		return []string{"ask the owner whether to fix it again, accept it as it is, or stop", workskillv1.OperationPrepare}
+	case work.CodeReturnProjectBoard:
+		return []string{"change the course of the project with replan", workskillv1.OperationPrepare}
+	case work.CodeQuestionOpen:
+		return []string{"prepare answer with the owner's words, relay_question or dismiss_question for the named question, then submit in your next turn", workskillv1.OperationPrepare}
+	case work.CodePartNotYours:
+		return []string{"choose a part you posted yourself", workskillv1.OperationWorkList}
 	case work.CodeResultNotShown, work.NativeReadStaleCode:
 		return []string{workskillv1.OperationRead, "retry with the current source version", workskillv1.OperationPrepare}
+	case work.CodeOwnerMessageRouted, work.CodeAlreadyTold:
+		return []string{"Set audience=team and call work_prepare with a new request_id."}
 	case "not_found", "invalid_transition", "stale_revision":
 		return []string{workskillv1.OperationWorkList, workskillv1.OperationRead}
 	case "pending_action":
@@ -976,9 +1037,10 @@ func coverageEligible(outcome string) bool {
 }
 
 func actionTargetRevisions(state work.State, attempt work.Attempt, action workbridgev1.Action) map[string]int64 {
-	ids := []string{attempt.ItemID}
+	ids := append([]string{attempt.ItemID}, action.Accept...)
 	switch action.Action {
-	case workbridgev1.ActionAcceptPart, workbridgev1.ActionObstacle, workbridgev1.ActionObserve, workbridgev1.ActionRetask:
+	case workbridgev1.ActionAcceptPart, workbridgev1.ActionStopPart, workbridgev1.ActionReturnPart,
+		workbridgev1.ActionObstacle, workbridgev1.ActionObserve, workbridgev1.ActionRetask:
 		if action.ItemID != "" {
 			ids = append(ids, action.ItemID)
 		}
@@ -997,8 +1059,12 @@ func actionTargetRevisions(state work.State, attempt work.Attempt, action workbr
 }
 
 func actionField(action workbridgev1.Action) string {
+	if len(action.Accept) > 0 && action.ItemID == "" {
+		return "accept"
+	}
 	switch action.Action {
-	case workbridgev1.ActionAcceptPart, workbridgev1.ActionObstacle, workbridgev1.ActionObserve, workbridgev1.ActionRetask:
+	case workbridgev1.ActionAcceptPart, workbridgev1.ActionStopPart, workbridgev1.ActionReturnPart,
+		workbridgev1.ActionObstacle, workbridgev1.ActionObserve, workbridgev1.ActionRetask:
 		return "item_id"
 	case workbridgev1.ActionAssign:
 		return "assignments"
@@ -1019,6 +1085,9 @@ func actionTarget(action workbridgev1.Action) string {
 	}
 	if len(action.Assignments) > 0 {
 		return action.Assignments[0].ItemID
+	}
+	if len(action.Accept) == 1 {
+		return action.Accept[0]
 	}
 	return ""
 }
@@ -1159,7 +1228,8 @@ func mustJSON(value any) json.RawMessage {
 }
 
 func privateSkillRequest(requestID string) bool {
-	return strings.HasPrefix(requestID, nativeOpenCallPrefix) || strings.HasPrefix(requestID, nativeCloseCallPrefix) || strings.HasPrefix(requestID, nativeReceiptCallPrefix) || strings.HasPrefix(requestID, nativeToolCallPrefix) || strings.HasPrefix(requestID, nativeProjectCallPrefix)
+	return strings.HasPrefix(requestID, nativeOpenCallPrefix) || strings.HasPrefix(requestID, nativeCloseCallPrefix) || strings.HasPrefix(requestID, nativeReceiptCallPrefix) || strings.HasPrefix(requestID, nativeToolCallPrefix) || strings.HasPrefix(requestID, nativeProjectCallPrefix) ||
+		strings.HasPrefix(requestID, nativeMergeCallPrefix)
 }
 
 func actionTargetsEqual(state work.State, pending pendingSkillAction) bool {
@@ -1189,7 +1259,7 @@ func actionTargetsEqual(state work.State, pending pendingSkillAction) bool {
 	return true
 }
 
-func (uc *Skills) finalizeTransition(ref string, rep workstate.ExecutionReport, nowMs int64, prepared prepared, tree acceptTree) workstate.SkillTransition {
+func (uc *Skills) finalizeTransition(ref string, rep workstate.ExecutionReport, nowMs int64, prepared prepared, tree acceptTree, facts *projectFacts) workstate.SkillTransition {
 	return func(state work.State, session workstate.SkillSession) (nextState work.State, emitted []work.Event, emittedOutgoing []work.Outgoing, nextSession workstate.SkillSession, responseJSON json.RawMessage, failure error) {
 		meta, err := decodeSkillMetadata(session.Data)
 		if err != nil {
@@ -1243,14 +1313,14 @@ func (uc *Skills) finalizeTransition(ref string, rep workstate.ExecutionReport, 
 				}
 			}
 			// The version of the tree the work core fixed before this report (IMPL-072 A7.5).
-			coverage.TreeFixed, coverage.TreeDigest = rep.TreeFixed, rep.TreeDigest
-			coverage.ProjectVersion = tree.projectVersion
+			coverage.TreeFixed, coverage.TreeDigest, coverage.Trees = rep.TreeFixed, rep.TreeDigest, tree.parts
+			coverage.ProjectVersion, coverage.MergeCheck = tree.projectVersion, tree.mergeCheck
 			coverage.DeliveryReviewBasis = tree.deliveryReviewBasis
 			coverage.DeliveryReviewWatermark = tree.deliveryReviewWatermark
 			if proof := tree.delivery; proof != nil && tree.fixed && proof.Version == tree.commit && proof.Fresh(nowMs) {
 				coverage.Delivery = proof
 			}
-			next, evs, outs, err = applyActionWithCoverage(noted, skillCommandRef(meta.Pending.RequestID, rep.ExecutionRequestID), rep.ExecutionRequestID, meta.Pending.Action, nowMs, coverage)
+			next, evs, outs, err = applyProjectAction(noted, skillCommandRef(meta.Pending.RequestID, rep.ExecutionRequestID), rep.ExecutionRequestID, meta.Pending.Action, nowMs, coverage, *facts)
 			if err != nil && work.IsRefusal(err) {
 				response = refusalResponse(response, err, workskillv1.OperationPrepare, actionField(meta.Pending.Action), actionTarget(meta.Pending.Action))
 				next, evs, outs, err = nativeFailureCompletion(noted, ref, rep.ExecutionRequestID, response)

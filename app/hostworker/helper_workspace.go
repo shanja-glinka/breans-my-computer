@@ -70,8 +70,9 @@ func (w *Worker) UseLocalSkills(s *LocalSkills) {
 }
 
 // helperWorkspace builds the working folder of a helper that may have one. It returns nil and a note for the helper when this computer
-// cannot give it one: the helper then runs as before, without a shell, and says so in its report.
-func (w *Worker) helperWorkspace(env ports.Envelope, turn ports.Turn, exec ports.CLIExecutor) (ws *orch.WorkspaceProfile, note string) {
+// cannot give it one: the helper then runs as before, without a shell, and says so in its report. The folder of a leg is the kept one of
+// its job, and only the session area of its tools belongs to the run.
+func (w *Worker) helperWorkspace(env ports.Envelope, turn ports.Turn, exec ports.CLIExecutor, job *jobLeg) (ws *orch.WorkspaceProfile, note string) {
 	parent := env.Payload.LoopParent
 	if parent == nil || !parent.Workspace || env.Payload.ObserveOnly || env.Tools == producttools.Catalog {
 		return nil, ""
@@ -86,6 +87,9 @@ func (w *Worker) helperWorkspace(env ports.Envelope, turn ports.Turn, exec ports
 	}
 	root := filepath.Dir(turn.Home)
 	folder, session := filepath.Join(root, helperFilesDir), filepath.Join(root, helperToolsDir)
+	if job != nil {
+		folder = filepath.Join(job.root, helperFilesDir)
+	}
 	for _, dir := range []string{folder, session, filepath.Join(folder, loopv1.HelperFilesFolder)} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, unavailable
@@ -99,10 +103,26 @@ func (w *Worker) helperWorkspace(env ports.Envelope, turn ports.Turn, exec ports
 	if err != nil {
 		return nil, unavailable
 	}
-	note, copied := w.copyHelperSkills(parent.SkillKeyList(), filepath.Join(resolved, loopv1.HelperSkillsFolder))
+	skills := filepath.Join(resolved, loopv1.HelperSkillsFolder)
+	if job != nil && os.RemoveAll(skills) != nil {
+		// The copies of an earlier leg give way to the ones this leg was told to run by.
+		return nil, unavailable
+	}
+	note, copied := w.copyHelperSkills(parent.SkillKeyList(), skills)
 	// What the result may carry is decided by this record, kept outside the helper's folder (IMPL-085 review F05, F06).
 	files, fileBytes, streamBytes := helperFileLimits(parent)
-	if w.saveHelperRun(env.AttemptID, helperRun{SkillFiles: copied, Files: files, FileBytes: fileBytes, StreamBytes: streamBytes}) != nil {
+	run := helperRun{SkillFiles: copied, Files: files, FileBytes: fileBytes, StreamBytes: streamBytes}
+	if job != nil {
+		if w.changeJob(job.root, func(s *jobState) {
+			for _, sum := range copied {
+				s.Skills = addDigest(s.Skills, sum)
+			}
+			run.Job, run.SkillFiles, run.Sent = true, s.Skills, s.Sent
+		}) != nil {
+			return nil, unavailable
+		}
+	}
+	if w.saveHelperRun(env.AttemptID, run) != nil {
 		return nil, unavailable
 	}
 	ws = &orch.WorkspaceProfile{
@@ -124,12 +144,14 @@ func (w *Worker) helperWorkspace(env ports.Envelope, turn ports.Turn, exec ports
 	return ws, note
 }
 
-// removeHelperWorkspace removes the folder and the session area of a helper once its run ended.
-func removeHelperWorkspace(ws *orch.WorkspaceProfile) {
+// removeHelperWorkspace removes the folder and the session area of a helper once its run ended; the folder of a job stays for its next leg.
+func removeHelperWorkspace(ws *orch.WorkspaceProfile, job *jobLeg) {
 	if ws == nil {
 		return
 	}
-	_ = os.RemoveAll(ws.Folder)
+	if job == nil {
+		_ = os.RemoveAll(ws.Folder)
+	}
 	_ = os.RemoveAll(ws.Session)
 }
 
@@ -176,6 +198,9 @@ type helperRun struct {
 	FileBytes int `json:"fileBytes"`
 	// StreamBytes is the largest file that may be streamed to Core instead of going inside the result; zero streams nothing.
 	StreamBytes int64 `json:"streamBytes,omitempty"`
+	// Job marks a leg of a job (D-238): what its helper left stays in its folder, and a file with a digest of Sent is not sent again.
+	Job  bool     `json:"job,omitempty"`
+	Sent []string `json:"sent,omitempty"`
 	// send streams one file of this run to Core; nil when this computer cannot.
 	send helperSend
 }
@@ -467,6 +492,20 @@ func openSame(root *os.Root, name string, info fs.FileInfo) (*os.File, error) {
 	return f, nil
 }
 
+// fileDigest is the SHA-256 (hex) of the regular file name of root while it is the one listed as info.
+func fileDigest(ctx context.Context, root *os.Root, name string, info fs.FileInfo) (string, error) {
+	f, err := openSame(root, name, info)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close() //nolint:errcheck // read-only
+	sum := sha256.New()
+	if _, err := io.Copy(sum, contextReader{ctx, f}); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(sum.Sum(nil)), nil
+}
+
 // sameDigest reads name of root back and checks its SHA-256.
 func sameDigest(ctx context.Context, root *os.Root, name string, want []byte) error {
 	f, err := root.Open(name)
@@ -505,6 +544,14 @@ func (w *Worker) withHelperFiles(ctx context.Context, attemptID, folder string, 
 			if encoded, err := json.Marshal(output); err == nil {
 				result.Output = encoded
 			}
+		}
+	}
+	if report := strings.TrimSpace(result.RawText); output == nil && report != "" {
+		// A report that is not the agreed JSON is a report all the same, also when the helper left no file: without it the owner would read
+		// that the task was cut off after it had done its work.
+		output = map[string]json.RawMessage{}
+		if encoded, err := json.Marshal(map[string]string{"reply": report}); err == nil && json.Unmarshal(encoded, &output) == nil {
+			result.Output = encoded
 		}
 	}
 	result.Files = json.RawMessage("[]")

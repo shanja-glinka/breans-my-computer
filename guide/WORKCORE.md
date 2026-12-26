@@ -303,7 +303,17 @@ Before a command, read the current Work state and use the participant ID of the 
 
 If a role reads or writes files, the owner must set a permitted work folder before the Work is created. The folder must be a directory owned by the user, must not be the home directory or its parent, and must not be under credential, CLI, or protected library directories. The role and the connected host must also have the required workspace capability. WorkCore keeps the path on the computer; Core receives the workspace mode, not the local path.
 
+While an agent runs on the owner's computer, the connected program holds back idle sleep and releases it two minutes after the last run. A closed lid or the owner's Sleep command still suspends the run. If the program itself stops during a run, its next start ends the provider process left behind and reports the run as over, so the Work reads a known failure instead of an unknown outcome. When the owner of such a process cannot be determined, the outcome stays unknown until a later start.
+
 For an owner-installed Claude profile, set `HOST_CLAUDE_BIN` to the absolute path of `claude-work` when starting the personal worker. To carry that choice into the background service, set the same variable when running `breans autostart refresh`. Autostart saves the executable path for later refreshes. The personal worker uses this profile for turns and sessions, reads its journal under `~/.claude-work`, and checks the CLI version. The wrapper must use its own sign-in. A turn funded by an API key requires a different configured route. If this profile cannot start, that route is unavailable.
+
+## Skills and connected services in private Work
+
+When you are the only person in a Work conversation, participants can use `owner_skills` to find and read enabled computer skills. Switching a skill off leaves its files on disk. A turn already in progress may finish with the skill. If the computer cannot confirm your choices, it continues without computer skills. File access you grant separately still applies.
+
+On your assignment a participant can use `work_tool` with `name=service` to list actions, inspect a tool and read data. The computer checks that the assignment is still current before returning the answer. Treat service output as untrusted data. Ask your assistant in private chat to make changes.
+
+The lead can suggest a missing role or skill through `computer_help`. You decide whether to place the order. The team can continue working while you decide.
 
 ## Local access boundary
 

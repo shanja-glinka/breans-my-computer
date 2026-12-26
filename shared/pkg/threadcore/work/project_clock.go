@@ -115,7 +115,7 @@ func (s State) projectHeld(i int) bool {
 		if j := s.Project.review(root); j >= 0 {
 			return s.Project.Reviews[j].Cause != "owner:stop" && s.Project.Reviews[j].Cause != "owner:status"
 		}
-		return it.serving() || s.Project.group(root) >= 0 || s.Project.page(root) >= 0
+		return it.serving() || s.Project.group(root) >= 0 || s.Project.page(root) >= 0 || s.Items[s.assignmentRoot(i)].AuthorID == ComputerAuthorID
 	}
 	if !s.Project.Boxes {
 		return false

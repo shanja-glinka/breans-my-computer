@@ -133,6 +133,9 @@ func (s *server) spawn(ctx context.Context, t *thread, spec ports.ThreadSpec, re
 	if err != nil {
 		return nil, err
 	}
+	if spec.Hands && (s.executable.Path != s.bin || s.executable.Digest == "" || s.executable.LauncherTarget != "" || isolated) {
+		return nil, errors.Join(ports.ErrNotStarted, errors.New("claude hands requires a pinned local executable"))
+	}
 	cwd := s.workingDir(spec)
 	bearer := s.token
 	if protected {
@@ -163,12 +166,15 @@ func (s *server) spawn(ctx context.Context, t *thread, spec ports.ThreadSpec, re
 
 	procCtx, cancel := context.WithCancel(s.stop)
 	stopStart := context.AfterFunc(ctx, cancel)
-	if err := s.checkBeforeSpawn(ctx); err != nil {
+	if err := s.checkBeforeSpawn(ctx, spec.Hands); err != nil {
 		stopStart()
 		cancel()
 		return nil, err
 	}
 	env := s.env
+	if spec.Hands {
+		env = withHandsEnvironment(env)
+	}
 	if disabled, _ := spec.Config["disable_auto_compact"].(bool); disabled {
 		env = append(slices.DeleteFunc(slices.Clone(env), func(entry string) bool {
 			return strings.HasPrefix(entry, "DISABLE_AUTO_COMPACT=")
@@ -185,10 +191,13 @@ func (s *server) spawn(ctx context.Context, t *thread, spec ports.ThreadSpec, re
 		MaxLineBytes: maxLine,
 		Grace:        s.grace,
 	}
+	if spec.Hands {
+		proc.WorkspaceCLI = s.executable
+	}
 	runner, inheritsFiles := s.sessions.(interface {
 		StartWithFiles(context.Context, ports.Process, []*os.File) (ports.Session, error)
 	})
-	if promptRead != nil && !inheritsFiles {
+	if promptRead != nil && !inheritsFiles && !spec.Hands {
 		stopStart()
 		cancel()
 		return nil, errors.New("claude runner cannot inherit the system prompt pipe")
@@ -199,10 +208,17 @@ func (s *server) spawn(ctx context.Context, t *thread, spec ports.ThreadSpec, re
 	var sess ports.Session
 	start := func() error {
 		var startErr error
-		if promptRead != nil {
+		switch {
+		case spec.Hands:
+			var files []*os.File
+			if promptRead != nil {
+				files = []*os.File{promptRead}
+			}
+			sess, startErr = s.startTracked(procCtx, proc, files)
+		case promptRead != nil:
 			sess, startErr = runner.StartWithFiles(procCtx, proc, []*os.File{promptRead})
 			_ = promptRead.Close()
-		} else {
+		default:
 			sess, startErr = s.sessions.Start(procCtx, proc)
 		}
 		return startErr
@@ -285,19 +301,32 @@ func (s *server) spawn(ctx context.Context, t *thread, spec ports.ThreadSpec, re
 	return p, nil
 }
 
-func (s *server) checkBeforeSpawn(ctx context.Context) error {
+func (s *server) checkBeforeSpawn(ctx context.Context, hands bool) error {
 	if err := s.open(); err != nil {
 		return err
 	}
-	if err := ctx.Err(); err != nil || s.beforeSpawn == nil {
+	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if !hands && s.beforeSpawn == nil {
+		return nil
 	}
 	checkCtx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(s.stop, cancel)
 	defer cancel()
 	defer stop()
-	if err := s.beforeSpawn(checkCtx); err != nil {
-		return spawnRefusal{cause: err}
+	if s.beforeSpawn != nil {
+		if err := s.beforeSpawn(checkCtx); err != nil {
+			return spawnRefusal{cause: err}
+		}
+	}
+	if hands {
+		if s.beforeHandsSpawn == nil {
+			return spawnRefusal{cause: errors.New("claude hands policy check is unavailable")}
+		}
+		if err := s.beforeHandsSpawn(checkCtx); err != nil {
+			return spawnRefusal{cause: err}
+		}
 	}
 	if err := s.open(); err != nil {
 		return err
@@ -312,10 +341,23 @@ func (s *server) argv(t *thread, spec ports.ThreadSpec, resume bool, protectedPr
 	if spec.Config["web_search"] == "live" {
 		native = "WebSearch"
 	}
+	tools := native
+	if spec.Hands {
+		tools = nativeTools
+	}
 	args := []string{
 		s.bin, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-		"--replay-user-messages", "--tools", native, "--strict-mcp-config", "--mcp-config", t.configPath,
-		"--permission-mode", "dontAsk",
+		"--replay-user-messages", "--tools", tools, "--strict-mcp-config", "--mcp-config", t.configPath,
+	}
+	if spec.Hands {
+		profile, err := s.handsArgs(t)
+		if err != nil {
+			return nil, err
+		}
+		args = append(args, profile...)
+		native = ""
+	} else {
+		args = append(args, "--permission-mode", "dontAsk")
 	}
 	if len(spec.DynamicTools) > 0 || native != "" {
 		allowed := make([]string, 0, len(spec.DynamicTools)+1)
@@ -327,7 +369,9 @@ func (s *server) argv(t *thread, spec ports.ThreadSpec, resume bool, protectedPr
 		}
 		args = append(args, "--allowedTools", strings.Join(allowed, ","))
 	}
-	args = append(args, s.settings...)
+	if !spec.Hands {
+		args = append(args, s.settings...)
+	}
 	if spec.Model != "" {
 		args = append(args, "--model", spec.Model)
 	}
@@ -402,11 +446,12 @@ func (t *thread) exit(s *server, p *process) {
 	}
 	clear(t.controls)
 	if t.activeTurn != "" {
-		status, reason := "failed", errProcessExited.Error()
+		ev := ports.AgentEvent{Kind: ports.AgentTurnCompleted, ThreadID: t.id, TurnID: t.activeTurn}
+		ev.Status, ev.Error, ev.ErrorKind = "failed", errProcessExited.Error(), ports.ErrorKindProgramEnded
 		if len(t.pending) > 0 {
-			status, reason = "lost", errUnconfirmedInput
+			ev.Status, ev.Error, ev.ErrorKind = "lost", errUnconfirmedInput, ""
 		}
-		s.emit(ports.AgentEvent{Kind: ports.AgentTurnCompleted, ThreadID: t.id, TurnID: t.activeTurn, Status: status, Error: reason})
+		s.emit(ev)
 		t.clearTurn()
 	}
 	for _, pending := range t.pending {
@@ -481,6 +526,16 @@ func (t *thread) handleLine(s *server, p *process, raw string) {
 		}
 		p.observeWorkFrame("claude", kind, "", line.CommandUUID, t.activeTurn, p.ordinal)
 	}
+	subagent := t.spec.Hands && line.ParentToolUseID != ""
+	if subagent {
+		switch line.Type {
+		case "assistant":
+			t.assistant(s, line.Message, line.ParentToolUseID)
+		case "user":
+			t.toolResults(s, line.Message)
+		}
+		return
+	}
 	switch line.Type {
 	case "command_lifecycle":
 		if line.State == "started" {
@@ -491,7 +546,7 @@ func (t *thread) handleLine(s *server, p *process, raw string) {
 	case "assistant":
 		// The CLI words a refusal of the provider as an answer of the model: it is the reason of the turn, not a text for the person.
 		if !t.noteRefusal(line) {
-			t.assistant(s, line.Message)
+			t.assistant(s, line.Message, "")
 		}
 	case "user":
 		t.toolResults(s, line.Message)
@@ -525,7 +580,7 @@ func (t *thread) inputStarted(s *server, proc *process, uuid string) {
 
 // assistant remembers the first sighting of each tool-use ID for the lifetime of the thread, including across CLI restarts.
 // The caller holds mu.
-func (t *thread) assistant(s *server, raw json.RawMessage) {
+func (t *thread) assistant(s *server, raw json.RawMessage, parent string) {
 	var m struct {
 		Content []outBlock `json:"content"`
 	}
@@ -535,7 +590,7 @@ func (t *thread) assistant(s *server, raw json.RawMessage) {
 	for _, b := range m.Content {
 		switch b.Type {
 		case "text":
-			if t.activeTurn != "" && b.Text != "" {
+			if parent == "" && t.activeTurn != "" && b.Text != "" {
 				s.emit(ports.AgentEvent{Kind: ports.AgentMessageCompleted, ThreadID: t.id, TurnID: t.activeTurn, Text: b.Text})
 			}
 		case "tool_use":
@@ -545,15 +600,25 @@ func (t *thread) assistant(s *server, raw json.RawMessage) {
 			if _, seen := t.toolUses[b.ID]; seen {
 				continue
 			}
-			use := toolUse{name: b.Name}
+			use := toolUse{name: b.Name, parent: parent}
 			if t.activeTurn != "" {
 				use.turn = t.turnSerial
 			}
 			t.toolUses[b.ID] = use
-			t.searched = t.searched || use.name == "WebSearch" || use.name == "WebFetch"
+			if use.name == "WebSearch" || use.name == "WebFetch" {
+				t.searched = true
+				if use.turn != 0 {
+					t.searchedTurn = t.activeTurn
+				}
+			}
 			if use.turn != 0 {
+				if t.spec.Hands && use.name == "Agent" {
+					t.activeAgents++
+				}
 				t.signalToolChange()
-				s.emit(ports.AgentEvent{Kind: ports.AgentToolCallStarted, ThreadID: t.id, TurnID: t.activeTurn, Tool: toolName(use.name)})
+				if use.parent == "" {
+					s.emit(ports.AgentEvent{Kind: ports.AgentToolCallStarted, ThreadID: t.id, TurnID: t.activeTurn, Tool: toolName(use.name)})
+				}
 			}
 		}
 	}
@@ -581,6 +646,20 @@ func (t *thread) toolResults(s *server, raw json.RawMessage) {
 		}
 		use.result = true
 		t.toolUses[b.ToolUseID] = use
+		if t.spec.Hands && use.name == "Agent" {
+			t.activeAgents--
+			t.signalToolChange()
+		}
+		if t.spec.Hands && !b.IsError && nativeClass(use.name) != "" {
+			approval := t.nativeApprovals[b.ToolUseID]
+			if !approval.allowed || approval.tool != use.name {
+				s.treesEnding.Store(true)
+				s.emit(ports.AgentEvent{Kind: ports.AgentNativeUnasked, ThreadID: t.id, TurnID: t.activeTurn, Tool: use.name})
+			}
+		}
+		if use.parent != "" {
+			continue
+		}
 		status := "completed"
 		if b.IsError {
 			status = "failed"

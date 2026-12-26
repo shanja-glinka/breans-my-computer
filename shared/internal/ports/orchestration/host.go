@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/clisupport"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/producttools"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 
 	orch "github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration"
@@ -37,6 +38,10 @@ type Turn struct {
 	Ephemeral bool
 	// ComputerHelpAddress and ComputerHelpToken declare a separate host-owned signal server.
 	ComputerHelpAddress, ComputerHelpToken string
+	// HelperPages enables page_look on the helper's private computer server.
+	HelperPages bool
+	// HelperReads receives only the tool evidence of a computer task, before its result is sealed.
+	HelperReads HelperReads
 	// RichCheckAddress and RichCheckToken declare the host-owned loopback server of a turn whose policy is
 	// [producttools.RichCheckPolicy]: the one tool rich_check and no product read (D-183 item 5). Both are empty for every other turn.
 	RichCheckAddress, RichCheckToken string
@@ -175,6 +180,11 @@ type TurnResult struct {
 	// Files are the files a helper of a computer task left for the owner, named by the computer itself and never by the model's
 	// output (IMPL-085): the Messenger result takes them in place of any "files" of the output.
 	Files json.RawMessage `json:"files,omitempty"`
+	// Facts is what the turn read on the public web and the quotes it proved there, written by the host itself and never by the model's
+	// output (D-261); nil for a turn under any policy but [producttools.FactsPolicy].
+	Facts *producttools.FactsReport `json:"facts,omitempty"`
+	// WebChecked records a public search or page read observed by the executor during this turn.
+	WebChecked bool `json:"webChecked,omitempty"`
 	// GeneratedImage is a bounded JPEG returned by the admitted native provider image request.
 	GeneratedImage []byte `json:"generatedImage,omitempty"`
 }

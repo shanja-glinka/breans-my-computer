@@ -45,6 +45,28 @@ func TestOnlyThePreconditionRefusalsOfSteerMeanTheTurnEnded(t *testing.T) {
 	}
 }
 
+// TestOnlyTheUnknownThreadMeansThatNoTurnBegan: the server's refusal of turn/start for a thread it does not have is ErrThreadNotFound, and any
+// other failure stays unknown, since the turn may have begun (IMPL-129).
+func TestOnlyTheUnknownThreadMeansThatNoTurnBegan(t *testing.T) {
+	_, srv := launchFake(t, func(f *fakeSession, req wireLine) {
+		if req.Method != "turn/start" {
+			return
+		}
+		if paramOf(req, "threadId") == "gone" {
+			f.fail(req.ID, -32600, "thread not found: gone")
+			return
+		}
+		f.fail(req.ID, -32603, "turn failed after it began: thread not found: th-1")
+	})
+	in := ports.TurnInput{ClientMessageID: "c1", Text: "text"}
+	if _, err := srv.StartTurn(t.Context(), "gone", in); !errors.Is(err, ports.ErrThreadNotFound) {
+		t.Fatalf("unknown thread: %v", err)
+	}
+	if _, err := srv.StartTurn(t.Context(), "th-1", in); err == nil || errors.Is(err, ports.ErrThreadNotFound) {
+		t.Fatalf("an internal failure must stay unknown: %v", err)
+	}
+}
+
 // TestAHistoryWithoutAResultIsAnError: a turns listing answered with a null result is never read as an empty history (IMPL-083 F03).
 func TestAHistoryWithoutAResultIsAnError(t *testing.T) {
 	_, srv := launchFake(t, func(f *fakeSession, req wireLine) {

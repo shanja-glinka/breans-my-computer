@@ -340,3 +340,38 @@ func TestCheckFolderRefusesASystemDirectory(t *testing.T) {
 		t.Fatalf("without system roots: %q, %v", got, err)
 	}
 }
+
+func TestCloudDriveExceptionOnlyAppliesToDeskChildren(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	library := filepath.Join(home, "Library")
+	icloud := filepath.Join(library, "Mobile Documents", "com~apple~CloudDocs")
+	provider := filepath.Join(library, "CloudStorage", "OneDrive")
+	works := []string{filepath.Join(icloud, "Prices"), filepath.Join(provider, "Contracts")}
+	pol := FolderPolicy{Home: home, UID: os.Getuid(), Protected: []string{library}}
+	for _, path := range works {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := CheckDeskFolder(path, pol); err != nil || got != path {
+			t.Fatalf("desk rejected %q: %q %v", path, got, err)
+		}
+		if _, err := CheckFolder(path, pol, nil); err == nil {
+			t.Fatalf("work accepted %q", path)
+		}
+	}
+	for _, path := range []string{library, filepath.Dir(icloud), icloud, filepath.Dir(provider), provider} {
+		if _, err := CheckDeskFolder(path, pol); err == nil {
+			t.Fatalf("desk accepted a root: %q", path)
+		}
+	}
+	alias := filepath.Join(provider, "Outside")
+	if err := os.Symlink(library, alias); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CheckDeskFolder(alias, pol); err == nil {
+		t.Fatal("desk accepted a symlink outside the provider")
+	}
+}

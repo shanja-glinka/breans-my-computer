@@ -2,12 +2,94 @@ package worksqlite_test
 
 import (
 	"context"
+	"database/sql"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/workrole"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/worksqlite"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/ports/workstate"
 )
+
+func TestRoleToolProvenanceSurvivesMigrationAndRegistration(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir := dataDir(t)
+	store := openStore(t, dir)
+	registerSample(t, store)
+	tool := testTool("/bin/echo {text}")
+	byRole := map[string][]workrole.Tool{"editor": {tool}, "reviewer": {tool}}
+	if err := store.ReplaceRoleTools(ctx, workID, byRole); err != nil {
+		t.Fatal(err)
+	}
+	closeStore(t, store)
+	path := filepath.Join(dir, "work.db")
+	db, err := sql.Open("sqlite3", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dropEngineerColumns(t, db)
+	_, downgradeErr := db.ExecContext(ctx, `ALTER TABLE role_tools DROP COLUMN foreign_command; PRAGMA user_version = 77`)
+	if err := db.Close(); err != nil || downgradeErr != nil {
+		t.Fatalf("prepare the version 77 fixture: close = %v, downgrade = %v", err, downgradeErr)
+	}
+	store = openStore(t, dir)
+	defer closeStore(t, store)
+	if backup := schemaVersionOf(t, path+".v77.bak"); backup != 77 {
+		t.Fatalf("pre-migration backup version = %d, want 77", backup)
+	}
+	read := func(role string) *bool {
+		t.Helper()
+		rows, err := store.RoleTools(ctx, workID, role)
+		if err != nil || len(rows) != 1 || rows[0].Digest != tool.Fingerprint() {
+			t.Fatalf("read %s: %+v, %v", role, rows, err)
+		}
+		return rows[0].Foreign
+	}
+	if got := read("reviewer"); got != nil {
+		t.Fatalf("legacy row has a known provenance: %t", *got)
+	}
+	// An earlier program may lack commands Core withheld from it: the work waits for a fresh reading until Core has said who wrote them.
+	if stale, err := store.StaleRoleTools(ctx, ""); err != nil || len(stale) != 1 || stale[0].WorkID != workID || stale[0].Revision == "" {
+		t.Fatalf("works to read again after the update: %+v, %v", stale, err)
+	}
+	if err := store.SetRoleToolsStale(ctx, workID, false); err != nil {
+		t.Fatal(err)
+	}
+	if stale, err := store.StaleRoleTools(ctx, workID); err != nil || len(stale) != 0 {
+		t.Fatalf("a settled work is still listed: %+v, %v", stale, err)
+	}
+	if err := store.MarkRoleToolTrusted(ctx, workID, "reviewer", tool.Fingerprint()); err != nil {
+		t.Fatal(err)
+	}
+	if got := read("reviewer"); got == nil || *got || read("editor") != nil {
+		t.Fatal("resolving the legacy reviewer row affected the editor or failed to remember trust")
+	}
+	if err := store.ReplaceRoleTools(ctx, workID, byRole, workstate.RoleToolKey{RoleKey: "reviewer", Name: tool.Name}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MarkRoleToolTrusted(ctx, workID, "reviewer", tool.Fingerprint()); err != nil {
+		t.Fatal(err)
+	}
+	if foreign, trusted := read("reviewer"), read("editor"); foreign == nil || !*foreign || trusted == nil || *trusted {
+		t.Fatal("a stale legacy lookup changed provenance set by a registration")
+	}
+	if err := store.ReplaceRoleTools(ctx, workID, byRole); err != nil {
+		t.Fatal(err)
+	}
+	if got := read("reviewer"); got == nil || !*got {
+		t.Fatal("registration without provenance from an older server cleared a known foreign command")
+	}
+	// An older server says nothing about the author: the row stays unknown, so consent is asked, and a known foreign command stays foreign.
+	if err := store.ReplaceRoleTools(ctx, workID, byRole, workstate.RoleToolKey{RoleKey: "reviewer", Name: tool.Name, Unclassified: true},
+		workstate.RoleToolKey{RoleKey: "editor", Name: tool.Name, Unclassified: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read("reviewer"); got == nil || !*got || read("editor") != nil {
+		t.Fatal("a command the server did not classify became trusted or lost a known foreign mark")
+	}
+}
 
 func testTool(command string) workrole.Tool {
 	return workrole.Tool{
@@ -239,13 +321,13 @@ func TestToolCallsKeepThePeerOfAGrantFromTheCall(t *testing.T) {
 	ctx := context.Background()
 	store := openStore(t, dataDir(t))
 	defer closeStore(t, store)
-	if err := store.RecordToolCallWithPeer(ctx, workID, "ex-1", "implementer", "telegram_send", "grant", "telegram_authorized", "@anna", 5); err != nil {
+	if _, err := store.BeginToolCall(ctx, worksqlite.ToolCall{WorkID: workID, ExecutionRequestID: "ex-1", RoleKey: "implementer", ToolName: "telegram_send", Digest: "grant", Outcome: "telegram_authorized", Peer: "@anna", CalledAtMs: 5}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.RecordToolCall(ctx, workID, "ex-1", "implementer", "telegram_send", "old", "telegram_authorized", 6); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.RecordToolCallWithPeer(ctx, workID, "ex-1", "implementer", "telegram_send", "long", "telegram_authorized", strings.Repeat("я", 129), 7); err == nil {
+	if _, err := store.BeginToolCall(ctx, worksqlite.ToolCall{WorkID: workID, ExecutionRequestID: "ex-1", RoleKey: "implementer", ToolName: "telegram_send", Digest: "long", Outcome: "telegram_authorized", Peer: strings.Repeat("я", 129), CalledAtMs: 7}); err == nil {
 		t.Fatal("a peer above 256 bytes must be refused by the column")
 	}
 	calls, err := store.ToolCalls(ctx, workID)

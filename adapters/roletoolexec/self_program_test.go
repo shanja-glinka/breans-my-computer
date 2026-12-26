@@ -141,8 +141,8 @@ func TestOnlyTheOperationsOfAnAgentOfWorkcoreMeetingStart(t *testing.T) {
 	}
 }
 
-// TestOnlyTheOperationsOfAnAgentOfWorkcoreProjectStart is D-223 item 2: an agent prepares, runs, looks and waits; the process of a job
-// belongs to the work core.
+// TestOnlyTheOperationsOfAnAgentOfWorkcoreProjectStart is D-223 item 2: an agent prepares, runs, checks, looks and waits; the process of a job
+// belongs to the work core, and the one behind the guard to the kit.
 func TestOnlyTheOperationsOfAnAgentOfWorkcoreProjectStart(t *testing.T) {
 	defer func(old func() (string, error)) { selfExecutable = old }(selfExecutable)
 	self := filepath.Join(t.TempDir(), SelfProgram)
@@ -150,13 +150,13 @@ func TestOnlyTheOperationsOfAnAgentOfWorkcoreProjectStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	selfExecutable = func() (string, error) { return self, nil }
-	for _, op := range []string{"prepare", "run", "look", "wait"} {
+	for _, op := range []string{"prepare", "run", "check", "look", "wait"} {
 		res, err := Run(context.Background(), t.TempDir(), []string{SelfProgram, "project", op}, 10*time.Second)
 		if err != nil || strings.TrimSpace(res.Output) != op {
 			t.Errorf("%s: %+v %v", op, res, err)
 		}
 	}
-	for _, argv := range [][]string{{SelfProgram, "project"}, {SelfProgram, "project", "exec", "1", "--from-core"}, {SelfProgram, "project", "sh"}} {
+	for _, argv := range [][]string{{SelfProgram, "project"}, {SelfProgram, "project", "exec", "1", "--from-core"}, {SelfProgram, "project", "inside", "--", "/bin/sh"}, {SelfProgram, "project", "sh"}} {
 		if _, err := Run(context.Background(), t.TempDir(), argv, 10*time.Second); !errors.Is(err, ErrSelfCommand) {
 			t.Errorf("%q: %v", argv, err)
 		}

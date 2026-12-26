@@ -20,9 +20,9 @@ type TeamStore interface {
 	FolderReader
 }
 
-// teamFacts reads the names of the participants and the name of the project folder for the turns that start (D-224). They help the team to speak
+// teamFacts reads the names of the participants, the name of the project folder and what the computer ran in it for the turns that start (D-224, D-246). They help the team to speak
 // with the owner and are never a condition of a turn: what cannot be read is left out.
-func teamFacts(ctx context.Context, store TeamStore, workID string) work.TeamFacts {
+func teamFacts(ctx context.Context, store TeamStore, read StackReader, runs ProjectRuns, workID string) work.TeamFacts {
 	if store == nil {
 		return work.TeamFacts{}
 	}
@@ -33,6 +33,10 @@ func teamFacts(ctx context.Context, store TeamStore, workID string) work.TeamFac
 	path, mode, found, err := store.Folder(ctx, workID)
 	if err != nil || !found || path == "" || mode == workbridgev1.WorkspaceNone {
 		return out
+	}
+	out.Runs = runFacts(runs, workID)
+	if stack := read.inspect(path, true); stack != nil {
+		out.Stack = &work.ProjectStack{Names: stack.Names, Runs: stack.Runs, Missing: stack.Missing}
 	}
 	if repo, _, ok := boxSource(path, workID); ok {
 		path = repo
@@ -50,6 +54,18 @@ func (uc *Schedule) WithTeam(store TeamStore) *Schedule {
 // WithTeam gives the local lane of the representative the names of the participants and of the project folder. It returns uc.
 func (uc *AssistantDispatch) WithTeam(store TeamStore) *AssistantDispatch {
 	uc.team = store
+	return uc
+}
+
+// WithStack sets the project stack reader for the turns the schedule starts. It returns the receiver.
+func (uc *Schedule) WithStack(read StackReader) *Schedule {
+	uc.stack = read
+	return uc
+}
+
+// WithStack sets the project stack reader for the turns the local assistant starts. It returns the receiver.
+func (uc *AssistantDispatch) WithStack(read StackReader) *AssistantDispatch {
+	uc.stack = read
 	return uc
 }
 

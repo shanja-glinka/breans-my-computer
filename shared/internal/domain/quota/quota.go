@@ -53,6 +53,11 @@ type Window struct {
 	ResetAt  time.Time
 }
 
+// Refuses reports whether a new hold of amount does not fit under the limit; a window without a limit refuses nothing.
+func (w Window) Refuses(amount int64) bool {
+	return w.Limit != nil && (amount > *w.Limit || w.Used > *w.Limit-amount || w.Reserved > *w.Limit-amount-w.Used)
+}
+
 // Snapshot is visible only to its owner and administrators.
 type Snapshot struct {
 	Policy    Policy

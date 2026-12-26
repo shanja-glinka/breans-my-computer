@@ -11,6 +11,11 @@ import (
 // codeMethodNotFound is the JSON-RPC code of a request the host does not serve.
 const codeMethodNotFound = -32601
 
+// sandboxPolicy selects Codex's per-turn sandbox.
+type sandboxPolicy struct {
+	Type string `json:"type"`
+}
+
 // rpcMessage is one line of the server's stdout: a response when ID is set and Method is not, a notification when Method is
 // set and ID is not, and a server request when both are set.
 type rpcMessage struct {
@@ -91,6 +96,7 @@ type threadItem struct {
 	Server    string  `json:"server"`
 	Tool      string  `json:"tool"`
 	Status    string  `json:"status"`
+	Source    string  `json:"source"`
 	SavedPath string  `json:"savedPath"`
 }
 

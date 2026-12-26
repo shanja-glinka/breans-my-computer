@@ -16,10 +16,12 @@ import (
 	"sort"
 	"sync"
 	"syscall"
+	"time"
 
 	orch "github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/telemetry"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/loopv1"
 )
 
 var _ ports.TurnProofJournal = (*Journal)(nil)
@@ -313,6 +315,24 @@ func (j *Journal) ProvableTurns(ctx context.Context) ([]ports.ProvableTurn, erro
 // the journal's lock: a final receipt that appeared meanwhile, or an attempt that may be running
 // in this process, is [ports.ErrTurnNotProvable].
 func (j *Journal) TurnGone(ctx context.Context, id string, fence int64) error {
+	return j.turnGone(ctx, id, fence, loopv1.ComputerJobRunReport{})
+}
+
+// TurnGoneAfter is [Journal.TurnGone] of a turn whose CLI is known to have worked for ran before the program stopped (D-238).
+func (j *Journal) TurnGoneAfter(ctx context.Context, id string, fence int64, ran time.Duration) error {
+	ms := ran.Milliseconds()
+	return j.turnGone(ctx, id, fence, loopv1.ComputerJobRunReport{RanMS: &ms})
+}
+
+func (j *Journal) turnGone(ctx context.Context, id string, fence int64, run loopv1.ComputerJobRunReport) error {
+	body, err := json.Marshal(struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+		loopv1.ComputerJobRunReport
+	}{"process_gone", "the turn ended without a result after a host restart", run})
+	if err != nil {
+		return err
+	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if err := j.ready(ctx); err != nil {
@@ -332,7 +352,7 @@ func (j *Journal) TurnGone(ctx context.Context, id string, fence int64) error {
 	for _, e := range r.Entries {
 		seq = max(seq, e.Receipt.Seq)
 	}
-	receipt := orch.Receipt{AttemptID: id, Fence: fence, Kind: orch.ReceiptError, Seq: seq + 1, Body: []byte(`{"code":"process_gone","message":"the turn ended without a result after a host restart"}`), Trace: r.Trace}
+	receipt := orch.Receipt{AttemptID: id, Fence: fence, Kind: orch.ReceiptError, Seq: seq + 1, Body: body, Trace: r.Trace}
 	r.Entries = append(r.Entries, entry{Receipt: receipt, Digest: digest(receipt)})
 	r.ProofSeq = 0
 	return j.save(r)

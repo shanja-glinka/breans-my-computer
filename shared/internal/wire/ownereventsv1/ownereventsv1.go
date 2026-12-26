@@ -4,7 +4,9 @@ package ownereventsv1
 
 import (
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 )
@@ -16,6 +18,8 @@ const (
 	RecordPath = wire.MachinePathPrefix + "owner-events:record"
 	// WorksPath is Core's read of the works that stand still; Messenger asks it for the owners an assistant writes to on its own.
 	WorksPath = wire.MachinePathPrefix + "owner-events:works"
+	// OutcomePath is Core's read of what one result of a Work is for the request the Work began with (D-257).
+	OutcomePath = wire.MachinePathPrefix + "owner-events:work-outcome"
 	// HostRoute is the Orchestrator route on which a personal computer reports new files in the folders its owner asked to watch.
 	HostRoute = wire.MachinePathPrefix + "hosts/{host}/owner-events:report"
 	// MaxEvents bounds one report.
@@ -110,6 +114,51 @@ type Work struct {
 	What   string    `json:"what"`
 	Number string    `json:"number"`
 	Since  time.Time `json:"since"`
+}
+
+// The bounds of [OutcomeRequest]: an id of a Work or of a text, and a command id of a message ("msg:" and the message id).
+const (
+	maxOutcomeIDBytes      = 128
+	maxOutcomeCommandBytes = 64
+)
+
+// OutcomeRequest asks what the result TextID of a Work is for the request the owner sent with the command RequestCommandID.
+type OutcomeRequest struct {
+	wire.Header
+	OwnerID          string `json:"ownerId"`
+	WorkID           string `json:"workId"`
+	TextID           string `json:"textId"`
+	RequestCommandID string `json:"requestCommandId"`
+}
+
+// Validate checks that every id is given, within its bound and of characters an id has.
+func (r OutcomeRequest) Validate() error {
+	named := func(id string, limit int) bool {
+		return id != "" && len(id) <= limit && utf8.ValidString(id) && !strings.ContainsRune(id, 0)
+	}
+	if !named(r.OwnerID, maxOutcomeIDBytes) || !named(r.WorkID, maxOutcomeIDBytes) || !named(r.TextID, maxOutcomeIDBytes) || !named(r.RequestCommandID, maxOutcomeCommandBytes) {
+		return wire.NewError(wire.CodeInvalidRequest, "an outcome is asked by the owner, the work, the text and the command of the request")
+	}
+	return nil
+}
+
+// The codes of [Outcome].
+const (
+	// OutcomeDone is the last word on the request: the team handed it over.
+	OutcomeDone = "done"
+	// OutcomePartStands is a word on a request that is not handed over while nothing goes on in the Work and nobody is asked. It tells what is seen
+	// now: the Work can go on later, so it is no state of the request.
+	OutcomePartStands = "part_stands"
+	// OutcomePartGoes is the same word while something goes on or waits for a person, a limit, a login or an executor.
+	OutcomePartGoes = "part_goes"
+	// OutcomeOther is a text about something else, or one this owner has no such request for.
+	OutcomeOther = "other"
+)
+
+// Outcome is what the result is for the request, one of the codes above and never a word of the Work.
+type Outcome struct {
+	wire.Header
+	Code string `json:"code"`
 }
 
 // Works are the works of an owner that stand still, and the computers with a work that is not finished.

@@ -705,13 +705,13 @@ func TestRegisterSendsTheWorkspaceModeOnly(t *testing.T) {
 	}
 }
 
-func TestDevelopmentFormatIsFrozenWithTheAttempt(t *testing.T) {
+func TestDevelopmentFormatAndProjectReadAreFrozenWithTheAttempt(t *testing.T) {
 	srv, fc := newFakeCore(t, func(w http.ResponseWriter, c call) {
 		reportAnswer(w, c.body["executionRequestId"].(string), workbridgev1.StatusRunning, "")
 	})
 	st := testState("7")
 	st.Attempts = []work.Attempt{
-		{ID: "at-1", ItemID: "item-1", ExecutionRequestID: "exec-1", Snapshot: work.Snapshot{ConfigRevision: "7", Schema: true, SchemaKind: work.SchemaKindCoop1, Development: true}},
+		{ID: "at-1", ItemID: "item-1", ExecutionRequestID: "exec-1", Snapshot: work.Snapshot{ConfigRevision: "7", Schema: true, SchemaKind: work.SchemaKindCoop1, Development: true, ProjectRead: true}},
 		{ID: "at-2", ItemID: "item-1", ExecutionRequestID: "exec-2", Snapshot: work.Snapshot{ConfigRevision: "7", Schema: true, SchemaKind: work.SchemaKindCoop1}},
 	}
 	b := newBridge(t, srv, fixedStates{st: st})
@@ -722,7 +722,8 @@ func TestDevelopmentFormatIsFrozenWithTheAttempt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if fc.calls[0].body["development"] != true || fc.calls[1].body["development"] != nil {
+	if fc.calls[0].body["development"] != true || fc.calls[1].body["development"] != nil ||
+		fc.calls[0].body["projectRead"] != true || fc.calls[1].body["projectRead"] != nil {
 		t.Fatal("the assignment contract was not frozen with its attempt")
 	}
 }

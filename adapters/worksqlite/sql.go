@@ -27,7 +27,7 @@ ORDER BY a.position DESC LIMIT 17`
 	selectWorkSQL = `SELECT id, owner_id, representative_id, config_revision,
 max_parallel_per_participant, max_attempts, max_review_rounds, next_seq,
 inbox_turns_per_hour, reconsider_min_ms, reconsider_max_ms, continues_per_item,
-provider_deferral_ms, cooperator_turns_per_hour, no_progress_turns, ambient_turns_per_hour, answer_window_ms, claim_wait_ms, coop, files_out, resources, decisions, handoff, task_session, exchange, session_policy,
+provider_deferral_ms, cooperator_turns_per_hour, no_progress_turns, ambient_turns_per_hour, answer_window_ms, claim_wait_ms, coop, files_out, resources, decisions, handoff, engineer, task_session, exchange, session_policy,
 session_budget_tokens, session_pressure_percent, session_participants, session_revision, stopped_seq, local_only, local_cooperator_id
 FROM works WHERE id = ?`
 	insertWorkSQL = `INSERT INTO works (id, owner_id, representative_id, config_revision,
@@ -55,6 +55,8 @@ WHERE id = ?`
 	setDecisionsSQL = `UPDATE works SET decisions = 1 WHERE id = ? AND decisions = 0`
 	// setHandoffSQL records that Core announced work_handoff_v1 for the work; like the journal it is only ever set.
 	setHandoffSQL = `UPDATE works SET handoff = 1 WHERE id = ? AND handoff = 0`
+	// setEngineerSQL records the engineering contract confirmed by Core.
+	setEngineerSQL = `UPDATE works SET engineer = 1 WHERE id = ? AND engineer = 0`
 	// setTaskSessionSQL records that Core announced work_task_session_v1 for the work; like the handoff it is only ever set.
 	setTaskSessionSQL = `UPDATE works SET task_session = 1 WHERE id = ? AND task_session = 0`
 	// setExchangeSQL records the latest answer of Core about the audience of the work: 1 allowed, 0 not (IMPL-072 A8, D-148 item 9).
@@ -99,7 +101,7 @@ i.source_message_id, i.handover_to, i.state, i.wait_reason, i.failure_reason,
 i.revision, i.accepted_seq, i.generation, i.attempts_used, i.role, i.review_of, i.fix_of, i.wait_detail,
 i.kind, i.request_message_id, i.continues, i.condition, i.reconsider_at_ms,
 i.observes_item, i.observe_since_seq, i.observe_up_to_seq, i.queue_role, i.queued_at_ms, i.after_items, i.takeover, i.review_held, i.renew_session,
-i.report_of, i.answer_of, i.retried_generation, i.retried_seq, i.cooperator_retried, g.goal
+i.report_of, i.answer_of, i.retried_generation, i.retried_seq, i.cooperator_retried, i.replaces, i.merge_of, i.merge_pin, i.part_return, g.goal
 FROM items AS i JOIN item_goals AS g ON g.work_id = i.work_id AND g.item_id = i.id
 WHERE i.work_id = ? ORDER BY i.position`
 	insertItemSQL = `INSERT INTO items (work_id, id, position, author_id, lead_id, assignee_id, addressed_to,
@@ -107,15 +109,15 @@ parent_id, source_message_id, handover_to, state, wait_reason, failure_reason,
 revision, accepted_seq, generation, attempts_used, role, review_of, fix_of, wait_detail,
 kind, request_message_id, continues, condition, reconsider_at_ms,
 observes_item, observe_since_seq, observe_up_to_seq, queue_role, queued_at_ms, after_items, takeover, review_held, renew_session, report_of, answer_of,
-retried_generation, retried_seq, cooperator_retried)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+retried_generation, retried_seq, cooperator_retried, replaces, merge_of, merge_pin, part_return)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	updateItemSQL = `UPDATE items SET position = ?, author_id = ?, lead_id = ?, assignee_id = ?, addressed_to = ?,
 parent_id = ?, source_message_id = ?, handover_to = ?, state = ?, wait_reason = ?,
 failure_reason = ?, revision = ?, accepted_seq = ?, generation = ?, attempts_used = ?,
 role = ?, review_of = ?, fix_of = ?, wait_detail = ?,
 kind = ?, request_message_id = ?, continues = ?, condition = ?, reconsider_at_ms = ?,
 observes_item = ?, observe_since_seq = ?, observe_up_to_seq = ?, queue_role = ?, queued_at_ms = ?, after_items = ?, takeover = ?, review_held = ?, renew_session = ?,
-report_of = ?, answer_of = ?, retried_generation = ?, retried_seq = ?, cooperator_retried = ?
+report_of = ?, answer_of = ?, retried_generation = ?, retried_seq = ?, cooperator_retried = ?, replaces = ?, merge_of = ?, merge_pin = ?, part_return = ?
 WHERE work_id = ? AND id = ?`
 	insertGoalSQL = `INSERT INTO item_goals (work_id, item_id, goal) VALUES (?, ?, ?)`
 	// updateGoalSQL rewrites the goal of an item that was rewritten with a new revision (work.State.Retask, IMPL-070, D-126).
@@ -125,21 +127,21 @@ WHERE work_id = ? AND id = ?`
 	deleteDependenciesSQL = `DELETE FROM item_dependencies WHERE work_id = ? AND item_id = ?`
 	insertDependencySQL   = `INSERT INTO item_dependencies (work_id, item_id, position, depends_on) VALUES (?, ?, ?, ?)`
 
-	selectAttemptsSQL = `SELECT id, item_id, generation, execution_request_id, participant_id, outcome, raw_output, started_at_ms, stale_conditions, failure_reason, refusal_code, handoff, continuation, context_tokens, output_tokens
+	selectAttemptsSQL = `SELECT id, item_id, generation, execution_request_id, participant_id, outcome, raw_output, started_at_ms, stale_conditions, failure_reason, refusal_code, handoff, continuation, context_tokens, output_tokens, idle_limit, reconciled_outcome
 FROM attempts WHERE work_id = ? ORDER BY position`
-	insertAttemptSQL = `INSERT INTO attempts (work_id, id, position, item_id, generation, execution_request_id, participant_id, outcome, raw_output, started_at_ms, stale_conditions, failure_reason, refusal_code, handoff, continuation, context_tokens, output_tokens)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	insertAttemptSQL = `INSERT INTO attempts (work_id, id, position, item_id, generation, execution_request_id, participant_id, outcome, raw_output, started_at_ms, stale_conditions, failure_reason, refusal_code, handoff, continuation, context_tokens, output_tokens, idle_limit, reconciled_outcome)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	updateAttemptSQL = `UPDATE attempts SET position = ?, item_id = ?, generation = ?, execution_request_id = ?,
-participant_id = ?, outcome = ?, raw_output = ?, started_at_ms = ?, stale_conditions = ?, failure_reason = ?, refusal_code = ?, handoff = ?, continuation = ?, context_tokens = ?, output_tokens = ?
+participant_id = ?, outcome = ?, raw_output = ?, started_at_ms = ?, stale_conditions = ?, failure_reason = ?, refusal_code = ?, handoff = ?, continuation = ?, context_tokens = ?, output_tokens = ?, idle_limit = ?, reconciled_outcome = ?
 WHERE work_id = ? AND id = ?`
 
-	selectSnapshotsSQL = `SELECT attempt_id, config_revision, role, with_schema, context, schema_kind, inbox_up_to, conditions_up_to, events_up_to, session_key, resume_after, session_delta, session_renewed, session_revision, development, pressure_from FROM attempt_snapshots WHERE work_id = ?`
-	insertSnapshotSQL  = `INSERT INTO attempt_snapshots (work_id, attempt_id, config_revision, role, with_schema, context, schema_kind, inbox_up_to, conditions_up_to, events_up_to, session_key, resume_after, session_delta, session_renewed, session_revision, development, pressure_from)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	selectSnapshotsSQL = `SELECT attempt_id, config_revision, role, with_schema, context, schema_kind, inbox_up_to, conditions_up_to, events_up_to, session_key, resume_after, session_delta, session_renewed, session_revision, development, pressure_from, project_read FROM attempt_snapshots WHERE work_id = ?`
+	insertSnapshotSQL  = `INSERT INTO attempt_snapshots (work_id, attempt_id, config_revision, role, with_schema, context, schema_kind, inbox_up_to, conditions_up_to, events_up_to, session_key, resume_after, session_delta, session_renewed, session_revision, development, pressure_from, project_read)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-	selectResultsSQL = `SELECT attempt_id, item_id, result_attempt_id, submitted_by, text, service_action, project_delivery FROM results WHERE work_id = ?`
-	insertResultSQL  = `INSERT INTO results (work_id, attempt_id, item_id, result_attempt_id, submitted_by, text, service_action, project_delivery)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+	selectResultsSQL = `SELECT attempt_id, item_id, result_attempt_id, submitted_by, text, service_action, project_delivery, to_person FROM results WHERE work_id = ?`
+	insertResultSQL  = `INSERT INTO results (work_id, attempt_id, item_id, result_attempt_id, submitted_by, text, service_action, project_delivery, to_person)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	selectEvidenceSQL = `SELECT attempt_id, value FROM result_evidence WHERE work_id = ? ORDER BY attempt_id, position`
 	insertEvidenceSQL = `INSERT INTO result_evidence (work_id, attempt_id, position, value) VALUES (?, ?, ?, ?)`
 
@@ -202,8 +204,10 @@ ON CONFLICT (work_id) DO UPDATE SET reason = excluded.reason, until_ms = exclude
 ON CONFLICT (work_id) DO UPDATE SET idle = excluded.idle, paused = excluded.paused, kinds = excluded.kinds, last_attempt = excluded.last_attempt, moved_seq = excluded.moved_seq, review_item = excluded.review_item, review_prep = excluded.review_prep, escalated = excluded.escalated, owner_paused = excluded.owner_paused`
 	deleteProgressSQL = `DELETE FROM work_progress WHERE work_id = ?`
 
-	selectDecisionsSQL    = `SELECT id, text, source_message_id, at_ms, inherited, removed, removed_at_ms FROM work_decisions WHERE work_id = ? ORDER BY position`
-	insertDecisionSQL     = `INSERT INTO work_decisions (work_id, position, id, text, source_message_id, at_ms, inherited, removed, removed_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	decisionFields        = "id, text, source_message_id, at_ms, inherited, removed, removed_at_ms, kind, condition_key, basis, quote, source_work_id, source_title, owner_id, roots, removed_by"
+	selectDecisionsSQL    = "SELECT " + decisionFields + ` FROM work_decisions WHERE work_id = ? ORDER BY position`
+	insertDecisionSQL     = `INSERT INTO work_decisions (work_id, position, ` + decisionFields + `) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	updateConditionSQL    = `UPDATE work_decisions SET at_ms=?, removed=?, removed_at_ms=?, roots=?, removed_by=? WHERE work_id=? AND position=? AND kind='done_when'`
 	removeDecisionSQL     = `UPDATE work_decisions SET removed = 1, removed_at_ms = ? WHERE work_id = ? AND position = ? AND removed = 0`
 	selectContinuationSQL = `SELECT source_work_id, source_title, note_digest, branch_ref, base_commit, attached_at_ms, text FROM work_continuations WHERE work_id = ?`
 	insertContinuationSQL = `INSERT INTO work_continuations (work_id, source_work_id, source_title, note_digest, branch_ref, base_commit, attached_at_ms, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
@@ -261,7 +265,7 @@ const (
 	// beginCreationSQL replaces the memo of an older attempt, whatever its state; the same attempt and a newer one are
 	// kept, so a closed attempt is never reopened.
 	beginCreationSQL = `INSERT INTO work_creations (work_id, attempt, revision, state, direct) VALUES (?, ?, ?, 'open', ?)
-ON CONFLICT (work_id) DO UPDATE SET attempt = excluded.attempt, revision = excluded.revision, state = 'open', direct = excluded.direct
+ON CONFLICT (work_id) DO UPDATE SET attempt = excluded.attempt, revision = excluded.revision, state = 'open', direct = excluded.direct, project_source = ''
 WHERE work_creations.attempt < excluded.attempt`
 	registerCreationSQL = `UPDATE work_creations SET state = 'registered' WHERE work_id = ? AND attempt = ? AND state IN ('open', 'abandoned')`
 	closeCreationSQL    = `UPDATE work_creations SET state = ? WHERE work_id = ? AND attempt = ? AND state = 'open'`

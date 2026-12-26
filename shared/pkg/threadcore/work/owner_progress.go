@@ -29,11 +29,14 @@ func (s State) ReportOwnerProgress(ref string, origin threadcore.Origin, executi
 	}
 	attempt := s.Attempts[ai]
 	item, ok := s.Item(attempt.ItemID)
+	if ok && item.kind() == ItemKindInbox && attempt.ParticipantID == s.Work.RepresentativeID {
+		return s, nil, fmt.Errorf("%w: to tell the owner from the inbox, use submit with audience=owner", ErrForbidden)
+	}
 	if !ok || attempt.ParticipantID != s.Work.RepresentativeID || s.Work.OwnerID == "" ||
 		(item.Kind != "" && item.Kind != ItemKindTask) || item.ParentID != "" || item.SourceMessageID == "" {
 		return s, nil, fmt.Errorf("%w: only the representative of an owner assignment can report progress", ErrForbidden)
 	}
-	if !strings.HasPrefix(messageID, OwnerProgressIDPrefix) || text == "" || len(text) > MaxOwnerProgressBytes {
+	if !strings.HasPrefix(messageID, OwnerProgressIDPrefix) || strings.HasPrefix(messageID, TeamOrderPrefix) || text == "" || len(text) > MaxOwnerProgressBytes {
 		return s, nil, fmt.Errorf("%w: invalid progress message", ErrInvalid)
 	}
 	if s.peerIndex(messageID) >= 0 || s.humanMessageUsed(messageID) {

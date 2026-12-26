@@ -15,6 +15,8 @@ const (
 	ErrorKindBilling ErrorKind = "billing"
 	// ErrorKindProviderNetwork is the kind of a turn that could not reach the provider and that the server did not retry.
 	ErrorKindProviderNetwork ErrorKind = "provider_network"
+	// ErrorKindProgramEnded is the kind of a turn whose program ended by itself under it, so no answer of the provider names the cause.
+	ErrorKindProgramEnded ErrorKind = "program_ended"
 )
 
 // ProviderFailure reports a failed turn whose cause the adapter of the provider CLI recognized from a structured event of the

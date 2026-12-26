@@ -2,9 +2,11 @@ package hostworker
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	orch "github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration"
+	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
 )
 
@@ -16,6 +18,32 @@ func localErrorReceipt(t *testing.T, code string) orch.Receipt {
 		t.Fatal(err)
 	}
 	return orch.Receipt{Kind: orch.ReceiptError, Seq: 1, Body: body}
+}
+
+// TestOnlyAnIdleWorkTurnCarriesTheProofOfItsLimit (IMPL-129): the work core goes on by itself after a limit only with the proof of the adapter that the
+// turn did nothing; a chat turn, a turn of the local lane, a turn without the proof and another failure keep their code.
+func TestOnlyAnIdleWorkTurnCarriesTheProofOfItsLimit(t *testing.T) {
+	t.Parallel()
+	const limit = "provider_limit:2026-12-09T15:40:00Z"
+	work := ports.Envelope{Authority: &orch.ProviderAuthority{Origin: orch.OriginCoreWork.Scope()}}
+	chat := ports.Envelope{Authority: &orch.ProviderAuthority{Origin: "messenger"}}
+	refused := errors.Join(&ports.ProviderLimitError{}, ports.ErrRefusedBeforeWork)
+	for name, tc := range map[string]struct {
+		a    *attempt
+		code string
+		err  error
+		want string
+	}{
+		"an idle Work turn":          {a: &attempt{env: work}, code: limit, err: refused, want: limit + ":idle"},
+		"no proof":                   {a: &attempt{env: work}, code: limit, err: &ports.ProviderLimitError{}, want: limit},
+		"a chat turn":                {a: &attempt{env: chat}, code: limit, err: refused, want: limit},
+		"a turn of the local lane":   {a: &attempt{env: work, local: &localAttempt{}}, code: limit, err: refused, want: limit},
+		"a sign-in that was refused": {a: &attempt{env: work}, code: "provider_logins_exhausted:needs_login", err: refused, want: "provider_logins_exhausted:needs_login"},
+	} {
+		if got := tc.a.limitCode(tc.code, tc.err); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
 }
 
 // A local turn that ended at the limit of its login reports the reset on its terminal, so the lane pauses the work instead of failing the

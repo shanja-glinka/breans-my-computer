@@ -40,7 +40,7 @@ func (s State) ProjectComposes(itemID string) bool {
 		return false
 	}
 	i := s.itemIndex(itemID)
-	if i < 0 || s.Items[i].ReviewOf != "" {
+	if i < 0 || s.Items[i].ReviewOf != "" || s.Items[i].MergeOf != "" {
 		return false
 	}
 	g := s.Project.group(s.Items[s.rootIndex(i)].ParentID)

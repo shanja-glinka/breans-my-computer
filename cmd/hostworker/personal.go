@@ -55,7 +55,15 @@ func hostTransport(cfg config.HostWorkerConfig) (machinehttp.Signer, ports.Attac
 	if cfg.SharedKeyRoot != "" {
 		signer, err = serviceauth.NewSharedSigner(key, identity.HostID, identity.Generation)
 	} else {
-		signer, err = serviceauth.NewPersonalSigner(key, identity.HostID, identity.Generation)
+		personal, err := serviceauth.NewPersonalSigner(key, identity.HostID, identity.Generation)
+		if err != nil {
+			return nil, nil, err
+		}
+		process, err := hostclient.NewProcessSigner(personal)
+		if err != nil {
+			return nil, nil, err
+		}
+		signer = process
 	}
 	if err != nil {
 		return nil, nil, err

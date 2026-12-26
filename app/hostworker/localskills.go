@@ -37,8 +37,15 @@ const (
 // errLocalSkillGone means the skill is no longer where the index found it.
 var errLocalSkillGone = errors.New("the skill is no longer on this computer")
 
+// LocalSkillRoot names a provider's discovery directory before any links are resolved.
+type LocalSkillRoot struct {
+	Path   string
+	Origin string
+}
+
 // localSkill is one skill the computer found: what it reports to the catalog, and where it lies, which never leaves the computer.
 type localSkill struct {
+	Origin      string
 	Key         string
 	Name        string
 	Description string
@@ -54,6 +61,9 @@ type localSkill struct {
 type localSkillIndex struct {
 	mu     sync.Mutex
 	skills map[string]localSkill
+	// off is nil until the server confirms the switches for this process.
+	off       map[string]bool
+	confirmed time.Time
 	// byFile is replaced whole by each scan and never changed in place, so a scan reads the one it took without the lock (IMPL-085
 	// review N02).
 	byFile map[string]localSkill
@@ -68,17 +78,17 @@ type localSkillIndex struct {
 // scanLocalSkills walks the skill folders roots and returns the index of the skills found in them, reusing the entries of prev whose
 // file did not change. A folder that cannot be read is skipped; nothing outside the folders is read, and the SKILL.md files are only
 // read, never changed.
-func scanLocalSkills(roots []string, prev map[string]localSkill, now func() time.Time) (out map[string]localSkill, resolved []string, complete bool) {
+func scanLocalSkills(roots []LocalSkillRoot, prev map[string]localSkill, now func() time.Time) (out map[string]localSkill, resolved []string, complete bool) {
 	deadline := now().Add(localSkillScanBudget)
 	out = map[string]localSkill{}
 	complete = true
 	visited := 0
-	resolved, complete = realSkillRoots(roots)
+	resolved, origins, complete := realSkillRoots(roots)
 	if len(resolved) > localSkillMaxRoots {
 		resolved, complete = resolved[:localSkillMaxRoots], false
 	}
 	for _, root := range resolved {
-		w := localSkillWalk{root: root, roots: resolved, out: out, prev: prev, visited: &visited, deadline: deadline, now: now, dirs: map[string]bool{root: true}}
+		w := localSkillWalk{root: root, origin: origins[root], roots: resolved, out: out, prev: prev, visited: &visited, deadline: deadline, now: now, dirs: map[string]bool{root: true}}
 		ok := w.walk(root, "", 0)
 		if w.unread {
 			complete = false
@@ -93,17 +103,18 @@ func scanLocalSkills(roots []string, prev map[string]localSkill, now func() time
 
 // realSkillRoots resolves the skill folders that exist to their real paths, once each, in their order. complete is false when a
 // folder may exist but could not be resolved: its skills were not seen, which is not their absence (IMPL-085 review F09).
-func realSkillRoots(roots []string) (out []string, complete bool) {
+func realSkillRoots(roots []LocalSkillRoot) (out []string, origins map[string]string, complete bool) {
+	origins = make(map[string]string)
 	complete = true
 	for _, root := range roots {
-		resolved, err := filepath.EvalSymlinks(root)
+		resolved, err := filepath.EvalSymlinks(root.Path)
 		if err != nil {
 			if !absent(err) {
 				complete = false
 			}
 			continue
 		}
-		if slices.Contains(out, resolved) {
+		if _, seen := origins[resolved]; seen {
 			continue
 		}
 		st, err := os.Stat(resolved)
@@ -114,9 +125,10 @@ func realSkillRoots(roots []string) (out []string, complete bool) {
 			}
 		case st.IsDir():
 			out = append(out, resolved)
+			origins[resolved] = root.Origin
 		}
 	}
-	return out, complete
+	return out, origins, complete
 }
 
 // keepUnverified is what a scan that did not see everything reports: every skill of kept it did not verify stays as it was, and the
@@ -160,6 +172,7 @@ func withinSkillRoots(path string, roots []string) bool {
 
 // localSkillWalk is one walk of a skill folder.
 type localSkillWalk struct {
+	origin   string
 	root     string
 	roots    []string
 	out      map[string]localSkill
@@ -242,6 +255,7 @@ func (w *localSkillWalk) index(file, dir, rel string) {
 	}
 	key := localSkillKey(w.root, rel)
 	if old, ok := w.prev[file]; ok && old.Key == key && old.size == st.Size() && old.modified.Equal(st.ModTime()) {
+		old.Origin = w.origin
 		w.out[key] = old
 		return
 	}
@@ -253,6 +267,7 @@ func (w *localSkillWalk) index(file, dir, rel string) {
 		return
 	}
 	s := describeLocalSkill(text, filepath.Base(dir))
+	s.Origin = w.origin
 	s.Key, s.File, s.Dir, s.size, s.modified = key, file, dir, st.Size(), st.ModTime()
 	w.out[key] = s
 }

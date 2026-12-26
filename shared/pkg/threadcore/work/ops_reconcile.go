@@ -14,7 +14,7 @@ const (
 	// FindingNotHappened means the external effect is confirmed absent, so the item may run again.
 	FindingNotHappened ReconcileFinding = "not_happened"
 
-	// FindingHappened means the external effect happened and its result is known.
+	// FindingHappened means the owner confirms the external effect happened.
 	FindingHappened ReconcileFinding = "happened"
 
 	// FindingFailed means the external effect is confirmed as a failure, so the item fails with its reason.
@@ -28,7 +28,8 @@ const (
 // failed attempt. A confirmed absence returns the item to ready while attempts remain
 // and fails it otherwise; the absence of the effect of an attempt the provider limit ended (LimitAttempt) is not
 // counted: that attempt ends as limited and its item is ready. A happened effect with its result submits the item in the
-// same way as a current result, including the review of the result of a role that has a reviewer (ReviewItemID).
+// same way as a current result, including review when required. A happened finding without a result spends an attempt
+// and continues the task if attempts remain. The next writer needs independent proof that the previous run ended.
 // A confirmed failure fails the item with its reason; a failed fix leaves the dependencies of its original, as
 // any other terminal failure of a fix does.
 func (s State) Reconcile(cmd ReconcileInput) (State, []Event, []Outgoing, error) {
@@ -70,7 +71,8 @@ func (s State) Reconcile(cmd ReconcileInput) (State, []Event, []Outgoing, error)
 	// A late result of the attempt may already be kept as history; it is the
 	// executor's own output and is never replaced (the store keeps results
 	// insert-only). A happened finding then confirms it, and a different text is
-	// a conflict; without such a result the finding must carry the text.
+	// a conflict. Stopping and lost project reports still require a result.
+	confirmOnly := cmd.Finding == FindingHappened && cmd.Text == "" && att.Result == nil && !stopping
 	if cmd.Finding == FindingHappened {
 		if att.Result != nil {
 			textDiffers := cmd.Text != "" && cmd.Text != att.Result.Text
@@ -78,13 +80,13 @@ func (s State) Reconcile(cmd ReconcileInput) (State, []Event, []Outgoing, error)
 			if textDiffers || evidenceDiffers {
 				return s, nil, nil, fmt.Errorf("%w: attempt %q already has a different result", ErrConflict, att.ExecutionRequestID)
 			}
-		} else if cmd.Text == "" {
+		} else if cmd.Text == "" && !confirmOnly {
 			return s, nil, nil, fmt.Errorf("%w: a happened finding needs the result text", ErrInvalid)
 		}
 	}
 
 	reviewer := ""
-	if cmd.Finding == FindingHappened && !stopping {
+	if cmd.Finding == FindingHappened && !stopping && !confirmOnly {
 		// A result that happened is submitted like a current result, so it is reviewed in the same way.
 		var err error
 		if reviewer, err = s.reviewerOf(att, cmd.ReviewItemID); err != nil {
@@ -122,6 +124,22 @@ func (s State) Reconcile(cmd ReconcileInput) (State, []Event, []Outgoing, error)
 	}
 	switch cmd.Finding {
 	case FindingHappened:
+		if confirmOnly {
+			na.Outcome = OutcomeFailed
+			_, action := externalReason(att.FailureReason)
+			x.FailureReason = externalDone
+			if action != "" {
+				x.FailureReason += ":" + string(action)
+			}
+			na.FailureReason = x.FailureReason
+			countInterruptedFailure(x, s.Work.Limits.MaxAttempts)
+			awaitInterruptedRun(s, x, na, cmd.RunEvidence)
+			if x.State == ItemFailed {
+				evs = append(evs, newEvent(&next, EventItemFailed, x.ID, cmd.CommandRef, cmd.Origin))
+				evs = append(evs, releaseFix(&next, ii, cmd.CommandRef, cmd.Origin)...)
+			}
+			break
+		}
 		na.Outcome = OutcomeSubmitted
 		advanceCursor(&next, ai)
 		if na.Result == nil {
@@ -179,18 +197,20 @@ func (s State) Reconcile(cmd ReconcileInput) (State, []Event, []Outgoing, error)
 			// limit stays with the attempt and the item.
 			na.Outcome = OutcomeLimited
 			x.State = ItemReady
+			awaitInterruptedRun(s, x, na, cmd.RunEvidence)
 			break
 		}
 		na.Outcome = OutcomeFailed
-		x.Attempts++
 		if cmd.Reason != "" {
 			x.FailureReason = boundReason(cmd.Reason)
 		}
+		if _, action := externalReason(att.FailureReason); action != "" {
+			x.FailureReason = externalNotDone + ":" + string(action)
+		}
 		na.FailureReason = x.FailureReason // the confirmed reason replaces the one of the unknown effect (S1)
-		if x.Attempts < s.Work.Limits.MaxAttempts {
-			x.State = ItemReady
-		} else {
-			x.State = ItemFailed
+		countInterruptedFailure(x, s.Work.Limits.MaxAttempts)
+		awaitInterruptedRun(s, x, na, cmd.RunEvidence)
+		if x.State == ItemFailed {
 			evs = append(evs, newEvent(&next, EventItemFailed, x.ID, cmd.CommandRef, cmd.Origin))
 			evs = append(evs, releaseFix(&next, ii, cmd.CommandRef, cmd.Origin)...)
 		}

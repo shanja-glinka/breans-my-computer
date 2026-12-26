@@ -27,9 +27,6 @@ func (c HostWorkerConfig) ValidatePersonal() error {
 	if c.PersonalExecutors() == nil {
 		return errors.New("HOST_PERSONAL_EXECUTOR must explicitly select none, or known providers (codex, claude, gemini, deepseek), each once")
 	}
-	if c.PersonalMaxActive < 1 || c.PersonalMaxActive > 16 {
-		return errors.New("HOST_PERSONAL_MAX_ACTIVE must be between 1 and 16")
-	}
 	if c.OrchKey != "" || c.AttachmentFetchKey != "" {
 		return errors.New("personal workers must not receive shared machine or attachment keys")
 	}

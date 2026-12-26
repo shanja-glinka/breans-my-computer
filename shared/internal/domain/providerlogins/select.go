@@ -1,6 +1,9 @@
 package providerlogins
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // minReset is the shortest pause a turn waits for when every compatible login is unavailable.
 const minReset = 2 * time.Minute
@@ -18,7 +21,8 @@ type Selection struct {
 // the one the last choice for the executor named, the change is recorded as the executor's last switch, with the reason the earlier login
 // was left (see [SwitchReason]). It takes the first
 // one that is ready, or unchecked with no trial reserved; an unchecked login gets its trial reserved in the returned registry.
-// When none of those exists, it takes the compatible login with the earliest until among the limited and failing ones and sets
+// When none of those exists, it tries the first compatible enabled login that needs sign-in again, without reserving it.
+// Otherwise it takes the compatible login with the earliest until among the limited and failing ones and sets
 // Limited. ok is false when no compatible enabled login exists. A nil compatible accepts every login. A ready login whose
 // until has passed is written back as ready in the returned registry. The input registry is not changed.
 func Select(reg Registry, executor string, compatible func(Login) bool, now time.Time) (Selection, Registry, bool) {
@@ -32,7 +36,7 @@ func Select(reg Registry, executor string, compatible func(Login) bool, now time
 // choose is the choice of Select before it is recorded as the last one.
 func choose(reg Registry, executor string, compatible func(Login) bool, now time.Time) (Selection, Registry, bool) {
 	next := reg.clone()
-	var fallback *Login
+	var unchecked, needsLogin, fallback *Login
 	var fallbackUntil time.Time
 	for _, l := range reg.Logins {
 		if l.Executor != executor || !l.Enabled || (compatible != nil && !compatible(l)) {
@@ -46,12 +50,13 @@ func choose(reg Registry, executor string, compatible func(Login) bool, now time
 			}
 			return Selection{Login: l}, next, true
 		case StateUnchecked:
-			if h.TrialReserved {
-				continue
+			if !h.TrialReserved && unchecked == nil {
+				unchecked = &l
 			}
-			h.TrialReserved = true
-			next.Health[l.ID] = h
-			return Selection{Login: l, Trial: true}, next, true
+		case StateNeedsLogin:
+			if needsLogin == nil {
+				needsLogin = &l
+			}
 		case StateLimited, StateFailing:
 			if fallback == nil || h.Until.Before(fallbackUntil) {
 				login := l
@@ -59,6 +64,15 @@ func choose(reg Registry, executor string, compatible func(Login) bool, now time
 				fallbackUntil = h.Until
 			}
 		}
+	}
+	if unchecked != nil {
+		h := healthOf(reg, *unchecked)
+		h.TrialReserved = true
+		next.Health[unchecked.ID] = h
+		return Selection{Login: *unchecked, Trial: true}, next, true
+	}
+	if needsLogin != nil {
+		return Selection{Login: *needsLogin}, next, true
 	}
 	if fallback != nil {
 		return Selection{Login: *fallback, Limited: true}, next, true
@@ -86,6 +100,14 @@ func Available(reg Registry, executor, except string, compatible func(Login) boo
 		}
 	}
 	return false
+}
+
+// AwaitsSignIn reports whether the provider refused the sign-in of a compatible enabled login of executor. The person repairs it outside
+// Breans, so only a turn finds out that it works again: a turn may be tried there when no login is available (see [Select]).
+func AwaitsSignIn(reg Registry, executor string, compatible func(Login) bool, now time.Time) bool {
+	return slices.ContainsFunc(reg.Logins, func(l Login) bool {
+		return l.Executor == executor && l.Enabled && (compatible == nil || compatible(l)) && effectiveState(healthOf(reg, l), now) == StateNeedsLogin
+	})
 }
 
 // ResetAt is the earliest time a turn of executor can start again: the earliest availability of the compatible enabled logins, at

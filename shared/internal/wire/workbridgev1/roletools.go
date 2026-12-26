@@ -1,14 +1,10 @@
 package workbridgev1
 
-// The tools a role author wrote for a role, as they travel from Core to the owner's computer (IMPL-070 B5a, D-129). A tool is
-// data of a role revision: Core sends it only to the owner's own computer that announced [CapabilityWorkRoleToolsV1], and only
-// the computer runs it, and only after the owner allowed the exact command there. The bounds are those of the domain
-// (workrole.MaxTools and the rest), which the assembly checks again before it sends.
-
-// CapabilityWorkRoleToolsV1 is announced by an owner's computer whose work core can store the tools of the roles, ask the owner
-// for the permission to run one on the computer itself, and run an allowed one for an agent that holds the role. A computer
-// without it, and a Core that predates it, leave the role without tools; the role works as it did.
+// CapabilityWorkRoleToolsV1 is announced by an owner's computer whose Work core can store and run role tools.
 const CapabilityWorkRoleToolsV1 = "work_role_tools_v1"
+
+// CapabilityWorkRoleToolConsentV1 identifies a computer that checks foreign commands at invocation.
+const CapabilityWorkRoleToolConsentV1 = "work_role_tool_consent_v1"
 
 // CapabilityWorkRoleImageOutputV1 is announced only when the selected executor exposes per-job MCP and the verified local Work core
 // supports returning a typed image for a role tool.
@@ -40,6 +36,9 @@ type AssemblyRoleTool struct {
 	Command      string                     `json:"command"`
 	Arguments    []AssemblyRoleToolArgument `json:"arguments"`
 	ChangesState bool                       `json:"changesState"`
+	// Foreign marks a command whose current consent the computer checks just before running it. Nil comes from a server that does not
+	// classify commands, and is no word of trust.
+	Foreign *bool `json:"foreign,omitempty"`
 	// ChecksResult marks a check of the result of the role, which the computer runs itself at every hand-in (D-134).
 	ChecksResult bool `json:"checksResult,omitempty"`
 	// ChecksBatch marks an integration check of a batch, which the computer runs itself once on the fixed version of a batch of

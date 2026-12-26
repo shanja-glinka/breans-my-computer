@@ -29,7 +29,7 @@ func TestTheComputerNamesTheWorkInEveryAssemblyFetch(t *testing.T) {
 	}
 
 	create := NewCreateFromRevision(src, uc, folders, NewCapabilityCheck())
-	if _, err := create.Prepare(ctx, "work-3", "owner", "asm-3", ports.HostCapabilities{Known: true, LoginKnown: true}, workbridgev1.ProjectFolder{}); err != nil {
+	if _, err := create.Prepare(ctx, "work-3", "owner", "asm-3", ports.HostCapabilities{Known: true, LoginKnown: true}, workbridgev1.ProjectFolder{}, false); err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
 	if got := src.asked[len(src.asked)-1]; got != (assemblyAsk{workID: "work-3", revision: "asm-3"}) {

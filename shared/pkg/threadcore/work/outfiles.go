@@ -215,7 +215,51 @@ func (s State) shownTexts(ii int) (results, questions map[string]bool) {
 			latest(s.Items[ri].ID)
 		}
 	}
+	for id := range s.leadBoardTexts(it) {
+		results[id] = true
+	}
 	return results, questions
+}
+
+// leadBoardTexts includes the submitted work of the boards whose results this representative can judge.
+func (s State) leadBoardTexts(it Item) map[string]bool {
+	if it.AssigneeID == "" || it.AssigneeID != s.Work.RepresentativeID {
+		return nil
+	}
+	parts := make(map[int]bool)
+	for _, id := range it.DependsOn {
+		if i := s.itemIndex(id); i >= 0 && (s.Items[i].State == ItemSubmitted || s.Items[i].State == ItemDone) {
+			parts[i] = true
+		}
+	}
+	for _, i := range s.awaitingAcceptance(it.AssigneeID) {
+		parts[i] = true
+	}
+	boards := make(map[string]bool)
+	if coop := s.cooperator(); coop != "" {
+		for i := range parts {
+			if s.Items[i].AssigneeID == coop {
+				boards[s.Items[i].ID] = true
+			}
+		}
+	}
+	for i, part := range s.Items {
+		if boards[part.ParentID] && part.internalPart() && part.State == ItemDone {
+			parts[i] = true
+		}
+	}
+	results := make(map[string]bool)
+	for i := range parts {
+		if r := s.standingResult(i); r != nil {
+			results[r.AttemptID] = true
+		}
+		if ri := s.latestReview(i); ri >= 0 && s.Items[ri].State == ItemDone {
+			if r := s.lastResult(s.Items[ri].ID); r != nil {
+				results[r.AttemptID] = true
+			}
+		}
+	}
+	return results
 }
 
 // shownOutFiles returns the outbound files of the texts the data layer of the item at position ii shows (shownTexts), in the order they
@@ -281,10 +325,21 @@ func outFileRoot(f OutFile) string {
 // files a participant may read.
 func (s State) nativeOutAttachments(ii int) []NativeAttachmentRecord {
 	var out []NativeAttachmentRecord
-	for _, f := range s.shownOutFiles(ii) {
+	files := s.shownOutFiles(ii)
+	boardTexts := s.leadBoardTexts(s.Items[ii])
+	var pictures []string
+	for _, f := range slices.Backward(files) {
+		if f.TextKind == OutTextResult && boardTexts[f.TextID] && f.State != OutFileFailed && strings.HasPrefix(f.ContentType, "image/") {
+			pictures = append(pictures, f.ID)
+			if len(pictures) == 2 {
+				break
+			}
+		}
+	}
+	for _, f := range files {
 		r := NativeAttachmentRecord{
 			ID: f.ID, MessageID: f.TextID, Name: f.Name, ContentType: f.ContentType, Bytes: f.Bytes, SHA256: f.SHA256,
-			State: outFileState(f), Reason: f.Reason, MessageSeq: s.outFileSeq(f), Outbound: true, TextKind: string(f.TextKind), SourceID: f.SourceID,
+			State: outFileState(f), Reason: f.Reason, MessageSeq: s.outFileSeq(f), Outbound: true, TextKind: string(f.TextKind), SourceID: f.SourceID, Incoming: slices.Contains(pictures, f.ID),
 		}
 		if r.State == FileDelivered {
 			r.Path = AttachmentPath(outFileRoot(f), f.Name)
@@ -361,6 +416,9 @@ func (s State) attachSource(ii int, id string) (OutFileInput, string, error) {
 // each and MaxTextFileBytes together; a file attached by id must be one the turn is shown, and takes its facts from it. A repeat with
 // the very same files changes nothing; a file id the work uses for anything else, or a text that already has other files, is a conflict.
 func (s State) AttachFiles(cmd AttachFilesInput) (State, []Event, []Outgoing, error) {
+	if s.Trial.Active() {
+		return s, nil, nil, fmt.Errorf("%w: %s", ErrForbidden, TrialRefusal)
+	}
 	if err := s.begin(cmd.CommandRef, cmd.Origin); err != nil {
 		return s, nil, nil, err
 	}

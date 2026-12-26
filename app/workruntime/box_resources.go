@@ -40,12 +40,13 @@ const maxUntrackedShown = 20
 // execution of the release and of the open on the disk, their recovery, the gate of the folder and the reserve of the terminal. It is the one
 // owner of the lock of a repository: every move of the resource and every grant of the folder to a shell runs under it.
 type BoxResources struct {
-	book  workstate.ResourceBook
-	notes NoteFlusher
-	disk  workstate.BoxDisk
-	ids   ports.IDGenerator
-	clock ports.Clock
-	log   *slog.Logger
+	trials TrialDecisions
+	book   workstate.ResourceBook
+	notes  NoteFlusher
+	disk   workstate.BoxDisk
+	ids    ports.IDGenerator
+	clock  ports.Clock
+	log    *slog.Logger
 	// preparation installs the dependencies of the copies (D-223); nil leaves them as git makes them.
 	preparation ProjectPreparation
 
@@ -171,6 +172,7 @@ func (uc *BoxResources) EnsureRecorded(ctx context.Context, workID string) error
 // ReleaseRequest asks to take the copy of a work away. Auto marks a request of the cooperator or of the setting: it is allowed only for a copy
 // that holds nothing but the clean tracked tree.
 type ReleaseRequest struct {
+	trial  bool
 	WorkID string
 	Origin threadcore.Origin
 	Auto   bool
@@ -269,6 +271,9 @@ func (uc *BoxResources) Release(ctx context.Context, req ReleaseRequest) (string
 	defer unlock()
 	if st, err = uc.state(ctx, req.WorkID); err != nil {
 		return "", err
+	}
+	if st.Trial.Active() && !req.trial {
+		return work.ReleaseBlocked, nil
 	}
 	if word := st.ReleaseRefusal(); word != "" {
 		return word, nil
@@ -387,6 +392,19 @@ func (uc *BoxResources) execRelease(ctx context.Context, workID string, st work.
 		return stop(work.ReleaseBranchMissing)
 	}
 	clean, err := uc.disk.TreeClean(ctx, f.Path)
+	if st.Trial.Active() {
+		dirty = work.ReleaseDirtyIgnored
+		if err == nil && !clean {
+			archive, ok := uc.disk.(interface {
+				SaveTrialCopy(context.Context, workstate.ResultPlace) error
+			})
+			place, bound := resultPlace(st)
+			if !ok || !bound || place.Copy == "" || archive.SaveTrialCopy(ctx, place) != nil {
+				return stop(work.ReleaseTreeNotClean)
+			}
+			clean, err = uc.disk.TreeClean(ctx, f.Path)
+		}
+	}
 	if err != nil || !clean {
 		return stop(work.ReleaseTreeNotClean)
 	}
@@ -463,6 +481,9 @@ func (uc *BoxResources) Open(ctx context.Context, workID string) (string, error)
 	st, err := uc.state(ctx, workID)
 	if err != nil || st.Resource == nil {
 		return work.ReleaseNotActive, err
+	}
+	if st.Trial.Active() && st.Resource.State == work.ResourceReleased {
+		return work.ReleaseBlocked, nil
 	}
 	unlock := uc.lock(repoOf(st))
 	defer unlock()
@@ -608,7 +629,7 @@ func (uc *BoxResources) recoverOne(ctx context.Context, workID string) (int, err
 			return 1, err
 		}
 	case work.ResourceActive:
-		if st.Resource.AutoRelease && st.Resource.Blocked == "" && len(st.Items) > 0 && !st.HasOpenTasks() {
+		if !st.Trial.Active() && st.Resource.AutoRelease && st.Resource.Blocked == "" && len(st.Items) > 0 && !st.HasOpenTasks() {
 			word, err := uc.Release(ctx, ReleaseRequest{WorkID: workID, Origin: threadcore.OriginSystem, Auto: true})
 			if word != "" {
 				uc.log.InfoContext(ctx, "copy not released on finish", slog.String("work", workID), slog.String("reason", word))
@@ -701,6 +722,15 @@ func (uc *BoxResources) Rebind(ctx context.Context, workID string) error {
 	if err != nil || st.Resource == nil {
 		return err
 	}
+	if st.Trial.Active() {
+		decision, err := uc.trialDecision(ctx, st)
+		if err != nil {
+			return err
+		}
+		if decision != workbridgev1.TrialKept {
+			return ErrFolderGate
+		}
+	}
 	path, _, found, err := uc.book.Folder(ctx, workID)
 	if err != nil || !found {
 		return err
@@ -710,6 +740,9 @@ func (uc *BoxResources) Rebind(ctx context.Context, workID string) error {
 		return fmt.Errorf("the folder is not a copy: %w", ErrFolderGate)
 	}
 	facts := st.Resource.Facts
+	if st.Trial.Active() && (path != facts.Path || id.Head != "refs/heads/"+facts.Branch || id.RepoDev != facts.RepoDev || id.RepoIno != facts.RepoIno) {
+		return ErrFolderGate
+	}
 	facts.Path, facts.GitDir, facts.RepoDev, facts.RepoIno, facts.DirDev, facts.DirIno = path, id.GitDir, id.RepoDev, id.RepoIno, id.DirDev, id.DirIno
 	if branch, ok := strings.CutPrefix(id.Head, "refs/heads/"); ok {
 		facts.Branch = branch

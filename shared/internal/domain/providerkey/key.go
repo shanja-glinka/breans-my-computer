@@ -92,6 +92,18 @@ func ValidResource(r string) bool {
 	return r == ResourcePlatform || r == ResourceOwnKey || r == ResourcePersonalWorker
 }
 
+const (
+	// PersonalChatsComputer places personal agent conversations on an eligible computer.
+	PersonalChatsComputer = "computer"
+	// PersonalChatsServer places personal agent conversations on a server.
+	PersonalChatsServer = "server"
+)
+
+// ValidPersonalChats accepts the two places and the inherited setting.
+func ValidPersonalChats(place string) bool {
+	return place == "" || place == PersonalChatsComputer || place == PersonalChatsServer
+}
+
 // ValidOrigin reports a supported choice origin.
 func ValidOrigin(o string) bool {
 	return o == OriginThread || o == OriginMessenger || o == OriginPoolDraft
@@ -274,6 +286,7 @@ type Overview struct {
 	Limits          Limits
 	Usage           Usage
 	DefaultResource string
+	PersonalChats   string
 }
 
 // Choice is the effective resource of the requester's runs in one thread or

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	coreports "github.com/shanja-glinka/agent-threads/services/main/internal/ports"
@@ -29,22 +30,28 @@ const (
 // server is one live Claude Code server: the threads, the loopback MCP listener that serves their dynamic tools, and the event
 // queue all threads share. It implements [ports.AgentServer]; every method is safe for concurrent use.
 type server struct {
-	sessions     ports.SessionRunner
-	grace        time.Duration
-	resumeWindow time.Duration
-	beforeSpawn  func(context.Context) error
-	ids          coreports.IDGenerator
-	clock        coreports.Clock
-	bin          string
-	executable   ports.Binary
-	settings     []string
-	env          []string
-	dir          string
-	principal    string
-	loginBind    string
-	journals     []string
-	launcherTurn string
-	toolCalls    func(ctx context.Context, call ports.ToolCall) ports.ToolResult
+	sessions         ports.SessionRunner
+	grace            time.Duration
+	resumeWindow     time.Duration
+	beforeSpawn      func(context.Context) error
+	beforeHandsSpawn func(context.Context) error
+	ids              coreports.IDGenerator
+	clock            coreports.Clock
+	bin              string
+	executable       ports.Binary
+	settings         []string
+	env              []string
+	dir              string
+	principal        string
+	loginBind        string
+	journals         []string
+	launcherTurn     string
+	toolCalls        func(ctx context.Context, call ports.ToolCall) ports.ToolResult
+	nativeCalls      func(context.Context, ports.NativeCall) ports.NativeVerdict
+	skillRoots       []string
+	treesMu          sync.Mutex
+	trees            []sessionTree
+	treesEnding      atomic.Bool
 
 	privDir  string
 	token    string
@@ -82,31 +89,34 @@ var _ ports.AgentServer = (*server)(nil)
 func newServer(cfg Config, spec ports.AgentServerSpec, privDir string, ln net.Listener, token string) *server {
 	stop, stopCancel := context.WithCancel(context.Background())
 	s := &server{
-		sessions:     cfg.Sessions,
-		grace:        cfg.Grace,
-		resumeWindow: cfg.ResumeWindow,
-		beforeSpawn:  cfg.BeforeSpawn,
-		ids:          cfg.IDs,
-		clock:        cfg.Clock,
-		bin:          spec.Bin,
-		executable:   spec.Executable,
-		settings:     slices.Clone(spec.Settings),
-		env:          slices.Clone(spec.Env),
-		dir:          spec.Dir,
-		principal:    spec.Principal,
-		loginBind:    spec.LoginBind, journals: slices.Clone(spec.Journals), launcherTurn: spec.LauncherTurn,
-		toolCalls:  spec.ToolCalls,
-		privDir:    privDir,
-		token:      token,
-		listener:   ln,
-		threads:    make(map[string]*thread),
-		events:     make(chan ports.AgentEvent, eventBuffer),
-		stop:       stop,
-		stopCancel: stopCancel,
-		done:       make(chan struct{}),
-		pumpDone:   make(chan struct{}),
-		listenDone: make(chan struct{}),
-		abort:      make(chan struct{}),
+		sessions:         cfg.Sessions,
+		grace:            cfg.Grace,
+		resumeWindow:     cfg.ResumeWindow,
+		beforeSpawn:      cfg.BeforeSpawn,
+		beforeHandsSpawn: cfg.BeforeHandsSpawn,
+		ids:              cfg.IDs,
+		clock:            cfg.Clock,
+		bin:              spec.Bin,
+		executable:       spec.Executable,
+		settings:         slices.Clone(spec.Settings),
+		env:              slices.Clone(spec.Env),
+		dir:              spec.Dir,
+		principal:        spec.Principal,
+		loginBind:        spec.LoginBind, journals: slices.Clone(spec.Journals), launcherTurn: spec.LauncherTurn,
+		toolCalls:   spec.ToolCalls,
+		nativeCalls: spec.NativeCalls,
+		skillRoots:  slices.Clone(spec.SkillRoots),
+		privDir:     privDir,
+		token:       token,
+		listener:    ln,
+		threads:     make(map[string]*thread),
+		events:      make(chan ports.AgentEvent, eventBuffer),
+		stop:        stop,
+		stopCancel:  stopCancel,
+		done:        make(chan struct{}),
+		pumpDone:    make(chan struct{}),
+		listenDone:  make(chan struct{}),
+		abort:       make(chan struct{}),
 	}
 	s.queue.wake = make(chan struct{}, 1)
 	s.httpSrv = &http.Server{Handler: http.HandlerFunc(s.serveMCP), ReadHeaderTimeout: readHeaderTimeout}
@@ -253,6 +263,8 @@ func (s *server) removeThread(t *thread) {
 	if s.threads[t.id] == t {
 		_ = os.Remove(t.configPath)
 		_ = os.Remove(s.promptPath(t.id))
+		_ = os.Remove(filepath.Join(s.privDir, "hands-"+t.id+".json"))
+		_ = os.RemoveAll(s.handsPluginPath(t.id))
 		delete(s.threads, t.id)
 	}
 }

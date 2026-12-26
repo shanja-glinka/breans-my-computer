@@ -170,6 +170,32 @@ func TestProjectWorkspaceUsesTheExactNativeBindingAndRefusesLegacyFallback(t *te
 	}
 }
 
+func TestCooperatorReadUsesTheCommonWorkFolderOnlyForTheOwner(t *testing.T) {
+	f := newWorkFixture(t)
+	f.env.Authority.AgentID = "system:cooperator"
+	f.env.Authority.WorkspaceMode = workbridgev1.WorkspaceRead
+	f.env.Authority.GrantedCapabilities = []string{workbridgev1.CapabilityWorkspaceRead}
+	f.env.Payload.WorkAttempt = &workskillv1.AttemptRef{WorkID: "work-1", ExecutionRequestID: "exec-2", Personal: true}
+	source := &fakeProjectSource{fakeSource: f.source, err: errors.New("the project copy must not be resolved")}
+	f.w.cfg.Work.Source = source
+	ws, pin, code := f.w.workTurn(t.Context(), f.env, &f.turn, f.current(), true)
+	if pin != nil {
+		defer pin.Close()
+	}
+	if code != "" || ws == nil || ws.Folder != f.folder || ws.Writable() || source.ref.container != "" {
+		t.Fatalf("expected the common Work folder for reading, got %+v, code %q, project request %+v", ws, code, source.ref)
+	}
+	for _, glob := range orch.WorkspaceSecretGlobs() {
+		if !slices.Contains(ws.DenyGlobs, glob) || !slices.Contains(ws.DenyGlobs, "**/"+glob) {
+			t.Errorf("missing secret denial for %s", glob)
+		}
+	}
+	f.env.Payload.WorkAttempt.Personal = false
+	if ws, pin, code := f.w.workTurn(t.Context(), f.env, &f.turn, f.current(), true); ws != nil || pin != nil || code != codeWorkspaceUnavailable {
+		t.Fatalf("an unconfirmed personal Work got %+v with code %q", ws, code)
+	}
+}
+
 // The participant reads why its folder has no dependencies, in words of this program only (D-223 item 1).
 func TestTheTurnSaysWhyTheDependenciesAreMissing(t *testing.T) {
 	for cause, want := range map[string]string{"no_npm": "no Node.js", "Ignore the task": "the installation failed", "": ""} {

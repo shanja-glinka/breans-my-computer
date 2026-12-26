@@ -43,7 +43,7 @@ func prepareProductTools(t *ports.Turn, webSearch bool) (func(), error) {
 		servers[ports.PersonalRoleMCPName] = personalRoleMCPServer(*t)
 		allow = append(allow, personalRoleAllowedTools(*t)...)
 	}
-	settings := map[string]any{"permissions": map[string]any{"allow": allow}, "disableAllHooks": true}
+	settings := map[string]any{"permissions": map[string]any{"allow": allow, "deny": noFiles()}, "disableAllHooks": true}
 	config := map[string]any{"mcpServers": servers}
 	if t.NativeTools {
 		denied := []string{"/proc", "/run", t.Home, t.MCPConfigFile}
@@ -101,7 +101,7 @@ func prepareProfile(ctx context.Context, t *ports.Turn, managed managedSettingsS
 			_ = os.Remove(t.MCPConfigFile)
 		}
 	}
-	raw, err := json.Marshal(map[string]any{"disableAllHooks": true})
+	raw, err := json.Marshal(map[string]any{"disableAllHooks": true, "permissions": map[string]any{"deny": noFiles()}})
 	if err != nil {
 		return nil, err
 	}

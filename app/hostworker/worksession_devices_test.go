@@ -139,8 +139,13 @@ func TestAServerAloneOpensNothingOnTheOwnersComputer(t *testing.T) {
 			"terminal":        m.startShell(t.Context(), ws1.ShellStartArgs{Kind: ws1.KindComputer, ConversationID: "c1", SessionID: "t", Key: key}),
 			"work terminal":   m.startShell(t.Context(), shellArgs(1)),
 		} {
-			if reason != ws1.ReasonDeviceConsent {
-				t.Errorf("%s: %s: %q", name, what, reason)
+			want := ws1.ReasonDeviceConsent
+			switch what {
+			case "start", "resume", "no conversation":
+				want = "computer_session_denied"
+			}
+			if reason != want {
+				t.Errorf("%s: %s: %q, want %q", name, what, reason, want)
 			}
 		}
 		// A session that already runs, sandboxed or not: neither its terminal nor the screen opens, and a chat message does not reach full access.
@@ -233,29 +238,19 @@ func TestClosingAnAccessEndsWhatItOpened(t *testing.T) {
 	}
 }
 
-// TestASessionThatOutlivesTheProgramIsStoppedByTheNextRun: the program ends between the start of a pane with full access and its record. The next
-// run stops the pane when the person takes the access away, and leaves a sandboxed one alone.
-func TestASessionThatOutlivesTheProgramIsStoppedByTheNextRun(t *testing.T) {
-	for name, full := range map[string]bool{"full access": true, "sandboxed": false} {
-		m, rt := consentSessions(t, &setAccess{open: []string{"c1"}})
-		rt.begun = func() {
-			next, err := NewWorkSessions(m.cfg, slog.New(slog.DiscardHandler))
-			if err != nil {
-				t.Fatal(err)
-			}
-			closing := &setAccess{closed: []string{"c1"}}
-			next.UseDevices(closing)
-			next.out = make(chan ws1.Frame, 32)
-			next.applyDevices(t.Context())
-			if len(closing.closed) != 0 {
-				t.Errorf("%s: the access is not confirmed closed", name)
-			}
-		}
-		if reason := m.start(t.Context(), "p", ws1.StartArgs{SessionID: "s", Key: "a1b2c3d4e5f6a7b8", ConversationID: "c1", Executor: executorCodex, Profile: orch.WorkProfileWrite, Computer: full}); reason != "" {
-			t.Fatalf("%s: %s", name, reason)
-		}
-		if len(rt.started) != 1 || (len(rt.stopped) == 1) != full {
-			t.Errorf("%s: started %d, stopped %v", name, len(rt.started), rt.stopped)
-		}
+func TestDevicesStartupStopsSavedAgentPanesAndKeepsHumanTerminals(t *testing.T) {
+	m, rt := consentSessions(t, everyAccess{})
+	agent, work, human := "a1b2c3d4e5f6a7b8", "a1b2c3d4e5f6a7b9", "a1b2c3d4e5f6a7ba"
+	m.keys[agent] = &keyState{Key: agent, Dir: m.cfg.ComputerHome, ConversationID: "c1"}
+	m.keys[work] = &keyState{Key: work, Dir: t.TempDir(), ConversationID: "c1"}
+	m.shells[human] = shellState{SessionID: "human", ConversationID: "c1"}
+	if keys := m.RetireLegacy(t.Context()); !slices.Equal(keys, []string{agent}) {
+		t.Fatalf("stopped %v, want the legacy agent", keys)
+	}
+	if len(rt.stopped) != 1 || rt.stopped[0] != agent || m.key(work) == nil {
+		t.Fatalf("runtime stopped %v, Work key %v", rt.stopped, m.key(work))
+	}
+	if _, ok := m.shellOf(human); !ok {
+		t.Fatal("human terminal was dropped")
 	}
 }

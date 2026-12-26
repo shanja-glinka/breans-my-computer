@@ -51,6 +51,8 @@ type TerminalBody struct {
 	RawText string          `json:"rawText,omitempty"`
 	Usage   json.RawMessage `json:"usage,omitempty"`
 	Model   string          `json:"model,omitempty"`
+	// WebChecked is the host's observation of a search or page read, outside the model's candidate.
+	WebChecked bool `json:"webChecked,omitempty"`
 }
 
 // Terminal is the versioned, byte-identifiable Orchestrator result.

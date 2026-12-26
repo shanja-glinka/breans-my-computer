@@ -71,12 +71,13 @@ func (uc *RoleToolCalls) shareDesktopSelection(ctx context.Context, state work.S
 	if !ok || !canWrite || !found {
 		return refuse(toolOutcomeNotStarted, workskillv1.CodeToolUnavailable, "the signed window capture tool is unavailable for this role")
 	}
-	decision, err := uc.tools.ToolDecision(ctx, state.Work.OwnerID, capture.Digest)
+	permission, err := permit(ctx, uc.tools, uc.consent, state.Work.OwnerID, capture)
 	if err != nil {
 		return response, err
 	}
-	if decision != workstate.ToolAllowed {
-		return refuse(toolOutcomeRefused, workskillv1.CodeToolRefused, "the owner refused window capture on this computer")
+	if permission != toolPermitted {
+		outcome, code, message := permission.refusal("the owner refused window capture on this computer")
+		return refuse(outcome, code, message)
 	}
 	run, err := imageExec.RunImageOutput(ctx, dir, capture.Tool, map[string]string{"window": args["window"]}, ToolRunTimeout)
 	if run.TimedOut {

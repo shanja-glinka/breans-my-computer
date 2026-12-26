@@ -150,3 +150,37 @@ func TestASystemSessionRefusesThePersonalComputerTools(t *testing.T) {
 		})
 	}
 }
+
+// TestTheBreansToolPassesItsArgumentsOn: the operations of the tool live on the server, so an operation this program has never heard of
+// reaches it, and a turn whose catalogue has no such tool sends nothing.
+func TestTheBreansToolPassesItsArgumentsOn(t *testing.T) {
+	const args = `{"op":"something_new","value":"x"}`
+	for _, offered := range []bool{true, false} {
+		barrier := &fakeBarrier{ttl: 1000}
+		server := guardedServer{newFakeAgentServer()}
+		reports := &loopReports{by: map[string][]loopv1.InputResult{}}
+		loops := startSystemProtectedLoops(t, t.TempDir(), barrier, server, reports, &systemShares{})
+		a := protectedClaim(t, "inbox-system-breans", 1)
+		a.Manifest = profileManifest(a.Manifest.SystemPrompt, a.Manifest.Executor, loopv1.ToolProfileText)
+		if offered {
+			a.Manifest.Tools = append(a.Manifest.Tools, loopv1.ManifestTool{
+				Name: loopv1.ToolBreans, SchemaVersion: "1", Description: "Change Breans.", InputSchema: json.RawMessage(`{"type":"object"}`),
+			})
+			a.Manifest = freezeManifest(a.Manifest)
+		}
+		sendProtectedClaim(t, loops, a, loopv1.CommandInputTools)
+		eventually(t, "delivered", func() bool { return reports.last(a.HostCommandID).Status == loopv1.StatusDelivered })
+		active := reports.last(a.HostCommandID)
+		got := loops.toolCall(t.Context(), ports.ToolCall{Tool: loopv1.ToolBreans, ThreadID: active.ThreadID, TurnID: active.TurnID, CallID: "call", Arguments: json.RawMessage(args)})
+		acts := barrier.all()
+		if !offered {
+			if got.Success || len(acts) != 0 {
+				t.Fatalf("a turn without the tool: %+v, %d acts", got, len(acts))
+			}
+			continue
+		}
+		if len(acts) != 1 || acts[0].Tool != loopv1.ToolBreans || string(acts[0].Arguments) != args {
+			t.Fatalf("the call did not reach the server as it was: %+v, %+v", got, acts)
+		}
+	}
+}

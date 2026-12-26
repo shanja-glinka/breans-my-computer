@@ -15,11 +15,11 @@ const (
 	ToolImageEchoFactor = 2
 )
 
-// AdmitsToolImages reports whether a tool server of this turn can return image content to the model: a personal role tool that declares
+// AdmitsToolImages reports whether a tool server of this turn can return image content to the model: a helper page, a personal role tool that declares
 // the PNG result, or a Work attempt the host marked [Turn.WorkToolImages] (the host marks it before the turn's session is decided, and the
 // participant server of the attempt drops any image of an attempt it did not mark).
 func (t Turn) AdmitsToolImages() bool {
-	if t.WorkToolImages {
+	if t.HelperPages || t.WorkToolImages {
 		return true
 	}
 	if t.PersonalRoleMCPAddress == "" {

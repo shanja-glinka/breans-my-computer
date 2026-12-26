@@ -31,8 +31,14 @@ type Cell struct {
 	// Formula is the formula of the cell without "=", empty when it has none; a cell of a shared formula gets the text of
 	// the formula it shares, which is written for the first cell of the range.
 	Formula string
-	// Date reports that the cell has a date or time format: Value is then the number of days Excel counts.
+	// Date reports an ISO date or a number of days in a date or time format.
 	Date bool
+
+	kind         string
+	formulaSpec  *cellFormula
+	formulaOwned bool
+	// delimiter separates the cells of a delimited table; it is zero for a workbook, whose cells declare their types.
+	delimiter rune
 }
 
 // Sheet is one sheet of a workbook.
@@ -48,13 +54,14 @@ type Sheet struct {
 
 // Workbook is an opened Excel workbook: its sheets and, once read, their cells.
 type Workbook struct {
-	Sheets  []Sheet
-	a       *archive
-	shared  []string
-	dates   []bool
-	cells   map[string][]Cell
-	counted int
-	text    int
+	Sheets   []Sheet
+	a        *archive
+	shared   []string
+	dates    []bool
+	date1904 bool
+	cells    map[string][]Cell
+	counted  int
+	text     int
 }
 
 // OpenXlsx opens a workbook: it reads the list of sheets, the shared strings and the formats of the cells, and the cells
@@ -135,6 +142,10 @@ func (wb *Workbook) readSheets(raw []byte, targets map[string]string) error {
 			return fmt.Errorf("%w: xl/workbook.xml: %w", ErrNotDocument, err)
 		}
 		t, ok := tok.(xml.StartElement)
+		if ok && t.Name.Local == "workbookPr" {
+			epoch := attr(t, "date1904")
+			wb.date1904 = epoch == "1" || epoch == "true"
+		}
 		if !ok || t.Name.Local != "sheet" {
 			continue
 		}
@@ -276,20 +287,22 @@ func (wb *Workbook) load(s *Sheet) ([]Cell, error) {
 func (wb *Workbook) parseSheet(raw []byte) ([]Cell, error) {
 	d := xml.NewDecoder(bytes.NewReader(raw))
 	var (
-		cells  []Cell
-		row    int
-		col    int
-		cur    *Cell
-		kind   string
-		style  int
-		value  strings.Builder
-		inline strings.Builder
-		shared = map[string]string{}
-		inIS   bool
+		cells         []Cell
+		row           int
+		col           int
+		cur           *Cell
+		kind          string
+		style         int
+		value         strings.Builder
+		inline        strings.Builder
+		shared        = map[string]string{}
+		formulaRanges []Range
+		inIS          bool
 	)
 	for {
 		tok, err := d.Token()
 		if errors.Is(err, io.EOF) {
+			markFormulaRanges(cells, formulaRanges)
 			return cells, nil
 		}
 		if err != nil {
@@ -313,6 +326,10 @@ func (wb *Workbook) parseSheet(raw []byte) ([]Cell, error) {
 				row, col = r, c
 				cur = &Cell{Row: r, Col: c, Ref: CellRef(r, c)}
 				kind = attr(t, "t")
+				cur.kind = kind
+				if cur.kind == "" {
+					cur.kind = "n"
+				}
 				style, _ = strconv.Atoi(attr(t, "s"))
 				value.Reset()
 				inline.Reset()
@@ -329,6 +346,14 @@ func (wb *Workbook) parseSheet(raw []byte) ([]Cell, error) {
 					var s string
 					if err := d.DecodeElement(&s, &t); err != nil {
 						return nil, fmt.Errorf("%w: %w", ErrNotDocument, err)
+					}
+					cur.formulaSpec = newCellFormula(s, t.Attr)
+					cur.formulaOwned = true
+					switch attr(t, "t") {
+					case "array", "dataTable", "shared":
+						if rng, ok := ParseRange(attr(t, "ref")); ok {
+							formulaRanges = append(formulaRanges, rng)
+						}
 					}
 					si := attr(t, "si")
 					switch {
@@ -367,8 +392,8 @@ func (wb *Workbook) parseSheet(raw []byte) ([]Cell, error) {
 					continue
 				}
 				cur.Value = wb.cellValue(kind, value.String(), inline.String())
-				cur.Date = (kind == "" || kind == "n") && style >= 0 && style < len(wb.dates) && wb.dates[style]
-				if cur.Value != "" || cur.Formula != "" {
+				cur.Date = kind == "d" || (kind == "" || kind == "n") && style >= 0 && style < len(wb.dates) && wb.dates[style]
+				if cur.Value != "" || cur.formulaOwned {
 					// The text is counted as it unfolds, before any output is built from it: a shared string or formula many
 					// cells name counts once for each of them.
 					if wb.text += len(cur.Value) + len(cur.Formula); wb.text > MaxCellTextBytes {

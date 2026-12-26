@@ -148,7 +148,7 @@ func newAssistantLoops(enabled bool, codexBin, claudeBin string, probes map[stri
 	}
 	if claudeBin != "" {
 		probe := probes[clisupport.Claude]
-		launcher, err := claudesession.NewLauncher(claudesession.Config{Sessions: runner, BeforeSpawn: func(ctx context.Context) error {
+		launcher, err := claudesession.NewLauncher(claudesession.Config{Sessions: runner, BeforeHandsSpawn: claudecli.AssistantHandsCheck, BeforeSpawn: func(ctx context.Context) error {
 			// Every start of a Claude process — a thread, a resume, a respawn — is checked again (review F1B-08, F1B-10): no managed
 			// hooks the profile cannot disable, and the CLI still inside the range from the first version that serves a live session.
 			// The probe runs first; the managed-settings check is the last step before the start itself, so a source added while the
@@ -175,6 +175,9 @@ func personalThreadRoots(root string, env []string, ref hostworker.ThreadRef) []
 	switch ref.Executor {
 	case clisupport.Codex:
 		home := filepath.Join(root, "home")
+		if ref.Hands {
+			home = filepath.Join(root, "hands-codex")
+		}
 		if ref.LoginID != "" {
 			home = liveLoginHome(home, ref.LoginID, ref.LoginGeneration)
 		}

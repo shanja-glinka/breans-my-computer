@@ -79,6 +79,9 @@ func (uc *RoleToolCalls) servesOwnerAssignment(ctx context.Context, workID, item
 	if err != nil {
 		return false, err
 	}
+	if state.Trial.Active() {
+		return false, nil
+	}
 	_, found := ownerAssignmentSource(state, itemID)
 	return found, nil
 }
@@ -146,7 +149,7 @@ const telegramReadScopeGrantID = "telegram-read-scope"
 // The outcomes the record of tool calls keeps for a Telegram write: the grant, and what became of it. They are words of this program; the text
 // and the arguments of the write are never kept (D-129 item 6). A confirmed outcome carries the message ids Telegram gave after a colon.
 const (
-	telegramOutcomeAuthorized = "telegram_authorized"
+	telegramOutcomeAuthorized = workstate.TelegramAuthorized
 	telegramOutcomeConfirmed  = "telegram_confirmed"
 	telegramOutcomeUnknown    = "telegram_unknown"
 	telegramOutcomeFailed     = "telegram_failed"
@@ -262,7 +265,13 @@ func (uc *RoleToolCalls) TelegramAuthorize(ctx context.Context, binding workskil
 	if held := journal.heldBefore(key, now); held {
 		return TelegramGrant{}, &TelegramRefusal{Code: TelegramCodeHeld, Message: "Not sent yet. An earlier Telegram write of this Work is still being confirmed. Do not send it again; wait a few seconds, and if it stays held, ask the owner."}
 	}
-	if err := uc.tools.RecordToolCallWithPeer(ctx, binding.Ref.WorkID, binding.Ref.ExecutionRequestID, at.Role, call.Tool, key, telegramOutcomeAuthorized, telegramPeerLabel(call.Peer), now.UnixMilli()); err != nil {
+	if uc.externals.busy(binding.Ref.ExecutionRequestID) {
+		return TelegramGrant{}, &TelegramRefusal{Code: TelegramCodeHeld, Message: "Not sent yet. Another action of this turn still runs. Do not send it again; wait a few seconds."}
+	}
+	if _, err := uc.tools.BeginToolCall(ctx, workstate.ToolCall{
+		WorkID: binding.Ref.WorkID, ExecutionRequestID: binding.Ref.ExecutionRequestID, RoleKey: at.Role, ToolName: call.Tool, Digest: key,
+		Outcome: telegramOutcomeAuthorized, Peer: telegramPeerLabel(call.Peer), CalledAtMs: now.UnixMilli(), External: true,
+	}); err != nil {
 		return TelegramGrant{}, err
 	}
 	return TelegramGrant{GrantID: key, RandomID: loopv1.TelegramRandomID(key)}, nil
@@ -292,6 +301,9 @@ func (uc *RoleToolCalls) telegramReadScope(ctx context.Context, skills workstate
 	attempt, _, err := validateNativeAttempt(state, binding, false)
 	if err != nil {
 		return TelegramGrant{}, &TelegramRefusal{Code: TelegramCodeUnavailable, Message: "Not offered. " + err.Error()}
+	}
+	if state.Trial.Active() {
+		return TelegramGrant{}, &TelegramRefusal{Code: TelegramCodeUnavailable, Message: work.TrialRefusal}
 	}
 	at := attemptRole{Role: attempt.Snapshot.Role, ItemID: attempt.ItemID, ParticipantID: attempt.ParticipantID}
 	serves, err := uc.servesOwnerAssignment(ctx, binding.Ref.WorkID, at.ItemID)
@@ -402,6 +414,9 @@ func (uc *RoleToolCalls) telegramAttempt(ctx context.Context, skills workstate.S
 			if err != nil {
 				return skillReply(state, session, meta, refusalResponse(gate, err, workskillv1.OperationTool, "", ""), nil, nil)
 			}
+			if state.Trial.Active() {
+				return skillReply(state, session, meta, responseRefusal(gate, workskillv1.CodeToolRefused, work.TrialRefusal, "", "", nil), nil, nil)
+			}
 			gate.Data = mustJSON(attemptRole{Role: attempt.Snapshot.Role, ItemID: attempt.ItemID, ParticipantID: attempt.ParticipantID})
 			return skillReply(state, session, meta, gate, nil, nil)
 		})
@@ -416,6 +431,9 @@ func (uc *RoleToolCalls) telegramAttempt(ctx context.Context, skills workstate.S
 		return attemptRole{}, fmt.Errorf("decode telegram gate: %w", err)
 	}
 	if gate.Status != workskillv1.StatusApplied {
+		if gate.Message == work.TrialRefusal {
+			return attemptRole{}, &TelegramRefusal{Code: TelegramCodeUnavailable, Message: work.TrialRefusal}
+		}
 		return attemptRole{}, &TelegramRefusal{Code: TelegramCodeUnavailable, Message: "Not sent. " + gate.Message}
 	}
 	var at attemptRole
@@ -458,6 +476,23 @@ func telegramJournal(calls []workstate.ToolCall) telegramJournalIndex {
 		}
 	}
 	return out
+}
+
+// telegramAwaited reports a Telegram write of the attempt whose receipt has not come: the attempt begins no other external action before it.
+func (uc *RoleToolCalls) telegramAwaited(ctx context.Context, workID, executionID string) (bool, error) {
+	uc.telegramMu.Lock()
+	defer uc.telegramMu.Unlock()
+	calls, err := uc.tools.ToolCalls(ctx, workID)
+	if err != nil {
+		return false, err
+	}
+	now := uc.clock.Now().UnixMilli()
+	for _, record := range telegramJournal(calls) {
+		if record.execution == executionID && record.latest == telegramOutcomeAuthorized && now-record.at < telegramHoldWindow.Milliseconds() {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // heldBefore reports whether a grant other than key is still waiting for its receipt and was given within the hold window.

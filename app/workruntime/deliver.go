@@ -68,6 +68,13 @@ type Deliver struct {
 	audience       ExchangeAudience
 	stage          func(context.Context, TurnStage)
 	deliveryChecks *ResultChecks
+	interrupted    *Interrupted
+}
+
+// WithInterrupted keeps an attempt that writes from starting while the previous run may still be alive in its copy (D-245). It returns uc.
+func (uc *Deliver) WithInterrupted(i *Interrupted) *Deliver {
+	uc.interrupted = i
+	return uc
 }
 
 // ExchangeAudience asks Core whether the exchange between works may pass for the works it names, now (work:exchange-audience, IMPL-072 A8,
@@ -303,6 +310,21 @@ func (uc *Deliver) deliverExecute(ctx context.Context, p workstate.Pending, req 
 		if uc.gate.CheckFolder(ctx, p.WorkID) != nil {
 			return errFolderNotAdmitted
 		}
+		if err == nil && att.usesFolder {
+			waiting, werr := uc.interrupted.AdmitWriter(ctx, p.WorkID, req.ExecutionRequestID)
+			if werr != nil {
+				return fmt.Errorf("look for the previous writer of %s: %w", req.ExecutionRequestID, werr)
+			}
+			if waiting {
+				uc.notes.Set(req.ExecutionRequestID, work.WaitDetailRunEnd)
+				if att.b4 {
+					if herr := recordHold(ctx, uc.store, uc.clock, p.WorkID, req.ExecutionRequestID, work.WaitDetailRunEnd); herr != nil {
+						return fmt.Errorf("record the hold of %s: %w", req.ExecutionRequestID, herr)
+					}
+				}
+				return errFolderNotAdmitted
+			}
+		}
 		if preparer, ok := uc.gate.(folderPreparer); ok && err == nil && att.usesFolder {
 			waiting, detail := preparer.PrepareFolder(ctx, p.WorkID)
 			if waiting {
@@ -426,6 +448,9 @@ func (uc *Deliver) deliverExecute(ctx context.Context, p workstate.Pending, req 
 	// fails, the outbox still distinguishes this accepted request from an unsent one.
 	if err := uc.outbox.MarkDeliveryAccepted(ctx, p.ID); err != nil {
 		return fmt.Errorf("remember execute acceptance: %w", err)
+	}
+	if uc.results.grace.waits(rep, false) {
+		return nil // the request is accepted; the reconciliation asks about its run until a certain word comes
 	}
 	if err := uc.record(ctx, p.WorkID, rep); err != nil {
 		return err
@@ -609,6 +634,12 @@ func (uc *Deliver) executeAttempt(ctx context.Context, p workstate.Pending) (att
 		att.deliveryReview = st.ProjectDeliveryReview(a.ExecutionRequestID)
 		att.needsFolder = att.open && uc.gate != nil && st.AttemptNeedsFolder(a.ExecutionRequestID)
 		att.usesFolder = grantedWorkspace(st, a) != workbridgev1.WorkspaceNone
+		for _, participant := range st.Work.Participants {
+			if participant.ID == a.ParticipantID {
+				att.usesFolder = att.usesFolder && !participant.Kind.Service()
+				break
+			}
+		}
 		if snap, ok := st.AttemptSnapshot(a.ExecutionRequestID); ok {
 			att.b4 = snap.Schema || snap.Role != ""
 		}

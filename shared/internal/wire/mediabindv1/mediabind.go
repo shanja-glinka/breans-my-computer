@@ -190,6 +190,10 @@ type ConversationReadRequest struct {
 // field, set only when Allowed. An older Messenger omits it, so Core treats an
 // empty owner as unavailable (fail closed) and never guesses the owner.
 type ConversationReadResponse struct {
+	// Personal marks an allowed personal conversation with an agent.
+	Personal bool `json:"personal,omitempty"`
+	// Group marks an allowed group conversation outside Work.
+	Group bool `json:"group,omitempty"`
 	// Private requires Core to check the unlock in its own verified actor.
 	Private bool `json:"private"`
 	wire.Header

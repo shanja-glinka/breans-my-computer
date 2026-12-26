@@ -29,5 +29,8 @@ func TestProbeAnnouncesTheWriteFenceWithTheProtectedSession(t *testing.T) {
 		if got := slices.Contains(features, loopv1.CapabilityWriteFence); got != protected {
 			t.Fatalf("protected %v: features %v, write fence announced = %v", protected, features, got)
 		}
+		if got := slices.Contains(features, loopv1.CapabilityGroupThoughts); got != protected {
+			t.Fatalf("protected %v: features %v, group thoughts announced = %v", protected, features, got)
+		}
 	}
 }

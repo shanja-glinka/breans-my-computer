@@ -1,6 +1,6 @@
 # Breans — My Computer
 
-The client connects your Mac or Linux computer to Breans. The assistant uses it to carry out tasks in a folder you choose, while the local Work core keeps state and results on the computer.
+The client connects your Mac or Linux computer to Breans. You can give a personal assistant access to selected folders or let the computer agent run commands with your user permissions. The local Work core keeps state and results on the computer.
 
 [Download the latest build](https://github.com/shanja-glinka/breans-my-computer/releases/latest) · [Build from source](BUILDING.md) · [CI checks](https://github.com/shanja-glinka/breans-my-computer/actions/workflows/client.yml) · [Report a problem](https://github.com/shanja-glinka/breans-my-computer/issues)
 
@@ -10,7 +10,11 @@ The program runs with your user's permissions. For a first try, choose a separat
 
 - Breans receives connection details, permissions, tasks and results. The selected model provider receives the material it needs to answer.
 - The computer key, the Telegram session and the local Work database stay on the computer. The local socket trusts programs of the same OS user.
+- If a GitHub action or a command on your computer was interrupted, you can explain what happened in your own words. The lead receives your reply. The program blocks another action of the same kind on that assignment until you confirm the outcome.
+- WorkCore checks your permission in Breans before each run of another person's role command. If the check fails, the command stays off. Your own commands and Breans commands run without a consent request. `breans workcore tools refuse` followed by the command fingerprint blocks it on this computer even if you turned it on in Breans. `breans workcore tools allow` lifts the local block.
 - When you give it a meeting link, the bot joins as a guest from this computer and participants can see it. Speech is recognized on the computer. The model provider receives the transcript text that the assistant reads. Audio is deleted after recognition and the transcript is kept for 30 days. This needs the Work core enabled with `breans work on`; the first meeting downloads about 780 MB of tools.
+- A long job of the assistant works in a folder of its own inside the program's state on this computer and goes on there after a restart, a provider limit or a lost connection. After a restart the program checks unresolved process groups every 30 seconds. A new run waits until the previous one has ended. Creating a document, editing a video or making a local commit in the job folder still lets the job continue automatically. Finished files come to the chat once. The folder stays for 14 days after the last run, and deleting the chat does not remove it earlier. Finished jobs that together take more than 5 GB go sooner, the oldest first, after at least a day.
+- While an agent works, and for two minutes after, the program keeps the computer from falling asleep on its own. It needs no administrator rights and leaves the screen settings alone. A closed lid, the Sleep command and an empty battery still put the computer to sleep, and the work goes on when it wakes. On Linux the system may refuse the request; the work then runs without it.
 - Screen viewing and input control need separate permissions. Frames pass through Breans in memory. See [data and permissions](BUILDING.md#data-and-permissions) for details.
 
 ## Download and verify
@@ -52,10 +56,27 @@ In the table, `breans` stands for the command path that the installer prints in 
 | Preview a support report | `breans diagnostics` |
 | Stop until the next start | `breans stop` |
 | Stop and disable start on login | `breans autostart off` |
+| List folders and access levels | `breans folders` |
+| Allow the assistant to read a folder | `breans folders allow PATH` |
+| Allow edits and new files in a listed folder | `breans folders write NAME` |
+| Restore read-only access | `breans folders readonly NAME` |
+| Remove a folder from the list | `breans folders forget NAME` |
 | Check for updates | `breans update` |
 | Uninstall the program, with confirmation | `breans uninstall` |
 
 To disconnect completely, revoke the computer in Breans and separately revoke permissions you no longer need in external services. A standard uninstall keeps projects and local Work data.
+
+### Personal assistants and the computer agent
+
+For document and spreadsheet edits in a personal chat, the `owner-files` skill uses the folder permissions above. A specific edit to a single file you name can take effect immediately. With several files, you review the proposed changes before applying them. The chat shows the difference and lets you undo a single change or the whole set. The computer keeps previous versions locally for up to 30 days, subject to a 1 GiB limit. Undo stops if the file has changed since the edit.
+
+The computer agent runs Claude Code or Codex in your home directory. Opening access from an approved device lets it run commands and change files with your user permissions, including outside the listed folders. Breans cannot undo direct commands. Close access in the computer chat when you finish. Reading a message from another person in email or an attachment pauses commands until you give a new instruction or confirm the action.
+
+### Team trials
+
+A trial starts in its own Git worktree at the project's current commit. Uncommitted changes in your folder stay there. Your computer keeps the trial and its attempt number across restarts. It blocks external actions, including service calls and dependency downloads. A check counts only when the last run tested the version the team accepted.
+
+Keeping a team does not move its changes into your project. You can apply the result separately after keeping the team. When you keep or remove a team, the computer releases its trial worktree once the work has stopped and the result is safe on its branch. If it cannot safely save or remove files, the copy stays in place.
 
 ## Check the sources
 

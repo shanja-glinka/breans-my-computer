@@ -56,8 +56,11 @@ func ProjectPathsOverlap(a, b []string) bool {
 
 func (s State) projectPathLanes() (lanes map[string]projectPathLane, keys map[string]string) {
 	flow, dev := s.development()
-	if !dev || s.Project == nil || !s.Project.Boxes {
+	if s.Project == nil || !s.Project.Boxes {
 		return nil, nil
+	}
+	if !dev {
+		flow = developmentFlow{}
 	}
 	groups := make(map[string]bool)
 	for _, group := range s.Project.Groups {
@@ -80,7 +83,7 @@ func (s State) projectPathLanes() (lanes map[string]projectPathLane, keys map[st
 	}
 	closed := make(map[string]bool)
 	for i, item := range s.Items {
-		if groups[item.ParentID] && item.Role == flow.verify && item.State == ItemDone {
+		if dev && groups[item.ParentID] && item.Role == flow.verify && item.State == ItemDone {
 			if result := s.standingResult(i); result != nil && len(result.Evidence) > 0 && result.Evidence[0] == "changes" {
 				key, _ := s.ProjectBox(item.ID)
 				closed[key] = true
@@ -90,7 +93,7 @@ func (s State) projectPathLanes() (lanes map[string]projectPathLane, keys map[st
 	lanes = make(map[string]projectPathLane)
 	keys = make(map[string]string)
 	for _, item := range s.Items {
-		if !groups[item.ParentID] || item.Role != flow.build || !item.internalPart() {
+		if !groups[item.ParentID] || !projectPathWriter(item, flow) {
 			continue
 		}
 		key, _ := s.ProjectBox(item.ID)
@@ -136,7 +139,11 @@ func (s *State) syncProjectPathWaits(cmd ScheduleInput) []Event {
 		lane := lanes[key]
 		// A lane already started before an overlapping legacy lane was known
 		// stays executable in its own box. Waiting for each other would deadlock.
-		blocked := key != "" && !lane.started && s.depsDone(*item) && s.afterPassed(*item) && overlappingFiles(lane.paths, cmd.ProjectPeerPaths)
+		unreserved := !lane.started && overlappingFiles(lane.paths, cmd.ProjectPeerPaths)
+		if item.Merge != nil && item.MergeOf != "" && item.Generation == 0 {
+			unreserved = unreserved || overlappingFiles(item.Merge.Files, cmd.ProjectPeerPaths)
+		}
+		blocked := key != "" && unreserved && s.depsDone(*item) && s.afterPassed(*item)
 		if waiting == blocked && (!blocked || item.WaitReason == WaitProjectPaths) {
 			continue
 		}

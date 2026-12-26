@@ -12,14 +12,14 @@ import (
 // in one step (DelegateParts): the children of one item accepted by one command, never obligations taken from requests. A batch
 // needs its checks when a role of one of its parts has a check of the batch (RoleSpec.BatchCheck, set at registration from the
 // tools of the role). The review of a result handed in for a part of such a batch, or for a fix of one, is held (Item.ReviewHeld)
-// until the batch has passed its checks on its version or the owner refused them: only then is the review item opened, so a
+// until the batch has passed its checks on its version or they may not run without the owner: only then is the review item opened, so a
 // reviewer never judges a version the computer has not checked (A7.1). When every part is handed in (a part waiting for its fix
 // counts when every open fix of it is), the work core of the computer fixes the version of the tree, journals the intent, runs
 // the checks once on that version and journals the outcome here ([BatchMark]); the cooperator gets [SignalBatchChecked], and the
 // author of the parts and the reviewers of the parts read the outcome in their data layer as a fact of the computer. accept_part
 // of its parts is refused with [CodeBatchUnverified] (A7.1) until the batch has passed, and then on any other version of the tree
-// than the one it passed on (A7.5); a check the owner refused on the computer lets the review and the acceptance go on, with the
-// outcome saying the batch is not checked. Returning a part to its executor or a diagnostic task stays the cooperator's decision (A7.2). An outcome
+// than the one it passed on (A7.5); a check the owner refused, or one of another author the owner has not enabled yet (D-233), lets
+// the review and the acceptance go on, with the outcome saying the batch is not checked. Returning a part to its executor or a diagnostic task stays the cooperator's decision (A7.2). An outcome
 // whose version changed afterwards is journalled again as [BatchStale] and is never carried over to the new version (A7.5, T18).
 // Only a work of the protocol of version 8 (Work.Handoff) has them; the records of the runs are kept by the work core.
 
@@ -53,8 +53,9 @@ const (
 	// BatchNotRun is the outcome of a batch with a check that could not run: no version could be fixed, the program did not start,
 	// or the computer stopped during the run.
 	BatchNotRun = "not_run"
-	// BatchRefused is the outcome of a batch with a check the owner refused on the computer (D-137): the batch is not checked, and
-	// the owner's decision lets its acceptance go on.
+	// BatchRefused is the outcome of a batch with a check that may not run without the owner's word: the owner refused it (D-137), or
+	// another person wrote it and the owner has not enabled it yet (D-233). The batch is not checked, and its acceptance goes on; the
+	// detail says which of the two it is.
 	BatchRefused = "refused"
 	// BatchStale marks an outcome whose version changed: it no longer holds for the batch.
 	BatchStale = "stale"
@@ -205,8 +206,8 @@ func (s State) batchMark(batchID string) *BatchMark {
 // batchGate refuses the acceptance of the part at position ii while its batch needs checks and has not passed them on its current
 // version (A7.1, A7.5): no outcome yet, an outcome that is no pass, a result handed in after the outcome (a held review), no version
 // of the tree fixed for the acceptance (cov), or another version than the one the batch passed on. It reads the mark of the state the
-// acceptance is applied to, so a mark written after the version was read is compared as well. A check the owner refused lets it go
-// on: the owner decided that the batch is not checked.
+// acceptance is applied to, so a mark written after the version was read is compared as well. A check that may not run without the
+// owner lets it go on: a work does not wait for the owner's answer, and the outcome says that the batch is not checked.
 func (s State) batchGate(ii int, cov AcceptancePageCoverage) error {
 	b, ok := s.batchOf(s.Items[ii].ID)
 	if !ok || !b.Required {
@@ -244,7 +245,7 @@ func (s State) batchManifest(itemID string) string {
 	case m == nil:
 		return line + "not run yet; the batch is not ready for acceptance."
 	case m.Outcome == BatchRefused:
-		return line + "NOT CHECKED: the owner refused a check on the computer (" + oneLine(m.Detail, contextAssignLine) + "); the acceptance may go on."
+		return line + "NOT CHECKED: a check may not run without the owner (" + oneLine(m.Detail, contextAssignLine) + "); the acceptance may go on, and the result must say what stayed unchecked."
 	case m.Outcome == BatchPassed && len(b.HeldReviews) > 0:
 		return line + "passed on version " + shortDigest(m.Digest) + " before a later hand-in; the checks run again before its review."
 	case m.Outcome == BatchPassed:
@@ -383,7 +384,7 @@ func releaseHeld(next *State, held []int, ref string, origin threadcore.Origin, 
 func batchDetail(cmd BatchCheckInput) string {
 	out := cmd.Outcome
 	if cmd.Outcome == BatchRefused {
-		out = "refused (NOT CHECKED, by the owner's decision)"
+		out = "refused (NOT CHECKED: a check may not run without the owner)"
 	}
 	if cmd.Digest != "" {
 		out += " on version " + shortDigest(cmd.Digest)

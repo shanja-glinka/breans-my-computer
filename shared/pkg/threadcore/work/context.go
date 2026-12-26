@@ -252,7 +252,7 @@ func (s State) assembleLayer(ii int) contextLayer {
 // the layer of an observation of the changes in a range lists the events of the range it was given, a page at a time, and
 // records the last one it listed (EventsUpTo, IMPL-067 F-024). The review of the cooperator gets a layer of its own
 // (reviewLayer).
-func (s State) assembleLayerWith(ii int, events []ObservedEvent, docs []RepoDoc, tools []RoleToolsNote, team TeamFacts) contextLayer {
+func (s State) assembleLayerWith(ii int, events []ObservedEvent, docs []RepoDoc, tools []RoleToolsNote, team TeamFacts, interrupted ...InterruptedNote) contextLayer {
 	it := s.Items[ii]
 	if it.kind() == ItemKindCoopReview {
 		return s.reviewLayer(ii)
@@ -268,10 +268,17 @@ func (s State) assembleLayerWith(ii int, events []ObservedEvent, docs []RepoDoc,
 	var layer contextLayer
 	phase := s.projectContext(&c, ii)
 	c.section("Goal", []string{it.Goal, "Current assignment metadata: " + s.assignmentEnvelope(ii)}, contextGoalCap)
+	c.computerAnswerSection(s, ii)
 	if guide := s.developmentGuide(it); guide != "" && (phase == "" || phase == projectDelivery) {
 		c.section("Development stage", []string{guide}, MaxContextBytes/3)
 		if root := s.assignmentRoot(ii); root != ii && isHumanRoot(s.Items[root]) {
 			c.section("Original request", []string{s.Items[root].Goal}, contextGoalCap)
+		}
+	}
+	if it.Return != nil && it.Return.By == s.Work.RepresentativeID && it.AssigneeID == s.cooperator() {
+		if _, enabled := s.development(); !enabled {
+			reason, _ := frame(it.ID, "return-reason", it.Return.By, "participant", it.Return.Reason, MaxTextBytes)
+			c.section("The representative returned this board for correction", []string{reason}, MaxTextBytes)
 		}
 	}
 	c.replySection(s, ii)
@@ -288,6 +295,9 @@ func (s State) assembleLayerWith(ii int, events []ObservedEvent, docs []RepoDoc,
 	c.section(participants, people, contextParticipantsCap+contextReserve)
 	if it.AssigneeID == s.Work.RepresentativeID {
 		c.section("What the person sees", []string{personSeesHint}, contextParentCap)
+		if note := s.leadUnderstandingFor(ii); note != "" {
+			c.section("Your completion conditions for this request", []string{note}, contextGoalCap)
+		}
 	}
 	if team.Folder != "" {
 		c.section("Project folder", []string{"The project is the folder " + frameToken(team.Folder) + " on the owner's computer. Speak of it by this name; its full path stays on the computer."}, contextParentCap)
@@ -297,6 +307,7 @@ func (s State) assembleLayerWith(ii int, events []ObservedEvent, docs []RepoDoc,
 	}
 	// The journal of the decisions of the work (IMPL-071, D-147) is read by every participant before its tasks.
 	c.decisionsSection(s, it.AssigneeID)
+	c.projectConditionsSection(s, ii, team.ProjectConditions)
 	// The note of the previous work (IMPL-071 Z7) is shown to the representative and the cooperator only, as framed data.
 	c.continuationSection(s, it.AssigneeID)
 	// The handoff of the task, of the task it fixes or of the cooperator's last coordination turn (IMPL-072 A4, D-148): the next turn goes on from it.
@@ -326,8 +337,11 @@ func (s State) assembleLayerWith(ii int, events []ObservedEvent, docs []RepoDoc,
 		c.assignedSection(s, ii)
 	}
 	// The parts the participant may accept come with their results, so accept_part judges what it was shown (IMPL-067 B1).
-	if serveInbox {
-		c.acceptSection(s, it.AssigneeID)
+	if serveInbox || it.kind() == ItemKindTask {
+		c.acceptSection(s, it)
+	}
+	if s.showsRunFacts(it) {
+		c.runFactsSection(team.Runs)
 	}
 	if s.Work.Coop && it.AssigneeID == s.cooperator() {
 		c.pictureSection(s)
@@ -343,11 +357,31 @@ func (s State) assembleLayerWith(ii int, events []ObservedEvent, docs []RepoDoc,
 	if it.ReviewOf != "" {
 		c.partedSection("Result under review", s.reviewedResult(it), contextResultCap, prev)
 	}
+	if ai := s.pendingAction(it.ID, ""); ai >= 0 {
+		_, action := externalReason(s.Attempts[ai].FailureReason)
+		c.section("Unconfirmed external action", []string{"The outcome of " + string(action) + " is still unknown. Read the owner's answer. Do not repeat the action. If you need clarification, ask the owner with the same two options and values as before, Да, сработало (happened) and Нет, повтори (not_happened)."}, contextPreviousCap)
+	}
 	c.section("Your previous attempt on this item", s.previousAttempt(it), contextPreviousCap)
+	if it.State == ItemRunning {
+		if ai := s.currentAttempt(it.ID, it.Generation-1); ai >= 0 {
+			att := s.Attempts[ai]
+			if interruptedAttempt(it, att) {
+				c.interruptedNote(att, interrupted)
+			}
+		}
+	}
 	// The tools of the role come before the repository instructions, which are the first to be cut.
+	if previous := s.previousLeadReport(ii); previous != "" {
+		c.section("The representative's last report to the owner", []string{previous}, MaxOwnerResultBytes+256)
+	}
 	c.roleToolsSection(it.Role, tools)
 	if p, _ := s.participant(it.AssigneeID); p.kind() != ParticipantAmbient {
 		// The ambient observes the events of the work and does nothing in the repository, so it is not shown its rules.
+		if team.Folder != "" {
+			if stack := team.Stack.description(); stack != "" {
+				c.section("Project stack", []string{stack}, contextParentCap)
+			}
+		}
 		c.repoDocsSection(docs)
 	}
 	layer.Text = c.finish()
@@ -368,7 +402,7 @@ func (s State) assignmentEnvelope(ii int) string {
 		envelope.SourceMessageID = root.SourceMessageID
 		if mi := s.messageIndex(root.SourceMessageID); mi >= 0 {
 			msg := s.Messages[mi]
-			if msg.ItemID == root.ID && !msg.NeedsClarification && msg.AuthorID != "" {
+			if msg.ItemID == root.ID && !msg.NeedsClarification && msg.AuthorID != "" && msg.AuthorID != ComputerAuthorID {
 				envelope.HumanAuthorID = msg.AuthorID
 			}
 		}
@@ -748,9 +782,7 @@ func (s State) reviewedResult(it Item) []longEntry {
 	return []longEntry{{what: "the result under review of item [" + frameToken(it.ReviewOf) + "]", text: entry}}
 }
 
-// previousAttempt describes the newest earlier attempt of the item: how it ended, the failure reason the item keeps, the
-// text of its result when it has one, the code of the refusal of an invalid action with its fixed sentence, and the raw
-// output of an invalid action.
+// previousAttempt describes the newest earlier attempt of the item, with its outcome and any recorded result or refusal.
 func (s State) previousAttempt(it Item) []string {
 	for _, a := range slices.Backward(s.Attempts) {
 		if a.ItemID != it.ID {
@@ -782,6 +814,80 @@ func (s State) previousAttempt(it Item) []string {
 		return []string{entry}
 	}
 	return nil
+}
+
+// interruptedNote shows only the note bound to the previous execution and quotes all of its lines.
+func (c *contextBuilder) interruptedNote(att Attempt, notes []InterruptedNote) {
+	prefix, action := externalReason(att.FailureReason)
+	switch prefix {
+	case externalDone:
+		c.section("External action confirmed by the owner", []string{"The owner confirmed that this action is done: " + string(action) + ". Do not repeat it."}, contextPreviousCap)
+	case externalNotDone:
+		c.section("External action confirmed by the owner", []string{"The owner confirmed that this action did not happen: " + string(action) + "."}, contextPreviousCap)
+	}
+	for _, note := range notes {
+		if note.ExecutionRequestID != att.ExecutionRequestID || note.Text == "" {
+			continue
+		}
+		const title = "Computer's note about your previous attempt"
+		limit := min(contextPreviousCap, (c.room()-contextRepoDocNote)/2)
+		if limit < 256 {
+			c.omitted = append(c.omitted, title)
+			return
+		}
+		entry, _ := frame(att.ExecutionRequestID, "interrupted_attempt", sourceHost, sourceHost, note.Text, limit)
+		fmt.Fprintf(&c.out, "## %s\n%s\n\n", title, entry)
+		return
+	}
+}
+
+// leadUnderstandingFor provides the numbered conditions the representative can cite in a return.
+func (s State) leadUnderstandingFor(ii int) string {
+	it := s.Items[ii]
+	id := it.ID
+	if it.serving() {
+		for _, pi := range s.awaitingAcceptance(it.AssigneeID) {
+			part := s.Items[pi]
+			root := part.AnswerOf
+			if root == "" {
+				root = s.Items[s.assignmentRoot(pi)].ID
+			}
+			if id != it.ID && id != root {
+				return ""
+			}
+			id = root
+		}
+	}
+	i := s.peerIndex(understandingID(id))
+	if i < 0 {
+		return ""
+	}
+	m := s.PeerMessages[i]
+	if m.From != s.Work.RepresentativeID || m.To != s.Work.OwnerID || m.ItemID != id {
+		return ""
+	}
+	text, _ := frame(m.ID, "understanding", m.From, "participant", m.Text, contextGoalCap)
+	return text
+}
+
+// previousLeadReport gives a new request the most recent report from an earlier request.
+func (s State) previousLeadReport(ii int) string {
+	it := s.Items[ii]
+	if it.AssigneeID == "" || it.AssigneeID != s.Work.RepresentativeID || !isHumanRoot(it) || it.ReportOf != "" || it.Generation > 1 {
+		return ""
+	}
+	for _, att := range slices.Backward(s.Attempts) {
+		if att.ItemID == it.ID || att.ParticipantID != it.AssigneeID || att.Outcome != OutcomeSubmitted ||
+			att.Result == nil || att.Result.ServiceAction != "" {
+			continue
+		}
+		root, ok := s.Item(att.ItemID)
+		if ok && isHumanRoot(root) && root.AcceptedSeq < it.AcceptedSeq && (root.State == ItemSubmitted || root.State == ItemDone) {
+			report, _ := frame(att.ID, "previous-report", att.ParticipantID, "participant", att.Result.Text, MaxOwnerResultBytes)
+			return report
+		}
+	}
+	return ""
 }
 
 // roleToolsSection writes the note of the host about the tools of the role of the attempt, in a frame, so nothing in the

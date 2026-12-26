@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/skillcatalogv1"
@@ -39,7 +38,9 @@ type LocalSkillsConfig struct {
 	// Roots returns the skill folders of the provider accounts of this computer; it is asked before every scan, so an account added
 	// later is found. The folders are only read. complete is false when finding them failed somewhere (a listing that could not be
 	// read): the scan is then incomplete, and the report removes nothing it could not check (IMPL-085 review F09).
-	Roots func() (roots []string, complete bool)
+	Roots func() (roots []LocalSkillRoot, complete bool)
+	// Folders returns display names and write permissions without local paths.
+	Folders func() ([]skillcatalogv1.ComputerFolder, error)
 	// StatePath is the file that keeps what the catalog acknowledged, so that a restart sends only the changes.
 	StatePath string
 	// Sink receives the reports.
@@ -59,14 +60,15 @@ type LocalSkills struct {
 	cfg   LocalSkillsConfig
 	index localSkillIndex
 	wake  chan struct{}
-	// syncMu serializes the reports.
-	syncMu sync.Mutex
+	// syncMu serializes full reports and lets a short refresh stop waiting at its deadline.
+	syncMu chan struct{}
 	cache  breansSkillCache
 }
 
 // localSkillsState is what the catalog acknowledged: its version and the fingerprint of every skill it holds.
 type localSkillsState struct {
-	Version int64 `json:"version"`
+	Version int64    `json:"version"`
+	Off     []string `json:"off"`
 	// Skills are what the catalog acknowledged of each skill: a restart that cannot see a folder keeps them instead of removing them.
 	Skills map[string]skillcatalogv1.ComputerSkill `json:"skills"`
 }
@@ -83,9 +85,9 @@ func NewLocalSkills(cfg LocalSkillsConfig) *LocalSkills {
 		cfg.Log = slog.New(slog.DiscardHandler)
 	}
 	if cfg.Roots == nil {
-		cfg.Roots = func() ([]string, bool) { return nil, true }
+		cfg.Roots = func() ([]LocalSkillRoot, bool) { return nil, true }
 	}
-	return &LocalSkills{cfg: cfg, wake: make(chan struct{}, 1), index: localSkillIndex{skills: map[string]localSkill{}, byFile: map[string]localSkill{}}}
+	return &LocalSkills{cfg: cfg, syncMu: make(chan struct{}, 1), wake: make(chan struct{}, 1), index: localSkillIndex{skills: map[string]localSkill{}, byFile: map[string]localSkill{}}}
 }
 
 // Run scans and reports at start and every interval, and sooner when a read found a skill changed, until ctx ends.
@@ -117,9 +119,18 @@ func (s *LocalSkills) Run(ctx context.Context) {
 // catalog acknowledged and the scan did not verify, also after a restart (IMPL-085 review F09), and never sends the whole list, which
 // replaces the catalog's: without an acknowledged state it adds what it found on top of an empty catalog, and otherwise waits for a
 // complete scan (review F09, round 4).
-func (s *LocalSkills) Sync(ctx context.Context) error {
-	s.syncMu.Lock()
-	defer s.syncMu.Unlock()
+func (s *LocalSkills) Sync(ctx context.Context) (err error) {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case s.syncMu <- struct{}{}:
+	}
+	defer func() {
+		if err != nil {
+			s.confirmSwitches(nil)
+		}
+		<-s.syncMu
+	}()
 	skills, complete := s.scan(ctx)
 	if s.cfg.Sink == nil {
 		return nil
@@ -230,13 +241,13 @@ func (s *LocalSkills) sendDelta(ctx context.Context, state *localSkillsState, re
 		}
 	}
 	slices.Sort(removes)
-	for len(upserts) > 0 || len(removes) > 0 {
+	for first := true; first || len(upserts) > 0 || len(removes) > 0; first = false {
 		part := skillcatalogv1.ComputerReport{Base: state.Version, Upserts: takeFront(&upserts, skillcatalogv1.MaxReportUpserts), Removes: takeFront(&removes, skillcatalogv1.MaxReportRemoves)}
 		ack, err := s.send(ctx, part)
 		if err != nil {
 			return err
 		}
-		state.Version = ack.Version
+		state.Version, state.Off = ack.Version, ack.Off
 		for _, u := range part.Upserts {
 			state.Skills[u.Key] = u
 		}
@@ -269,7 +280,7 @@ func (s *LocalSkills) sendFull(ctx context.Context, state *localSkillsState, rep
 			acked[u.Key] = u
 		}
 		if part.Done {
-			*state = localSkillsState{Version: ack.Version, Skills: acked}
+			*state = localSkillsState{Version: ack.Version, Skills: acked, Off: ack.Off}
 			s.saveState(ctx, *state)
 		}
 	}
@@ -278,6 +289,14 @@ func (s *LocalSkills) sendFull(ctx context.Context, state *localSkillsState, rep
 
 // send sends one part and reads the catalog's answer.
 func (s *LocalSkills) send(ctx context.Context, part skillcatalogv1.ComputerReport) (skillcatalogv1.ComputerSyncResponse, error) {
+	part.Switches = true
+	if s.cfg.Folders != nil {
+		folders, err := s.cfg.Folders()
+		if err != nil {
+			return skillcatalogv1.ComputerSyncResponse{}, errors.New("cannot read authorized folder names")
+		}
+		part.Folders = folders
+	}
 	if part.Upserts == nil {
 		part.Upserts = []skillcatalogv1.ComputerSkill{}
 	}
@@ -290,6 +309,12 @@ func (s *LocalSkills) send(ctx context.Context, part skillcatalogv1.ComputerRepo
 	}
 	switch ack.Status {
 	case skillcatalogv1.SyncApplied:
+		if ctx.Err() != nil {
+			return ack, ctx.Err()
+		}
+		if part.ScanID == "" || part.Done {
+			s.confirmSwitches(ack.Off)
+		}
 		return ack, nil
 	case skillcatalogv1.SyncNeedFull:
 		return ack, errSkillsNeedFull
@@ -341,7 +366,7 @@ func (s *LocalSkills) nudge() {
 
 // wireLocalSkill is what the catalog learns of a skill.
 func wireLocalSkill(sk localSkill) skillcatalogv1.ComputerSkill {
-	return skillcatalogv1.ComputerSkill{Key: sk.Key, Name: sk.Name, Description: sk.Description, Digest: sk.Digest}
+	return skillcatalogv1.ComputerSkill{Key: sk.Key, Name: sk.Name, Description: sk.Description, Digest: sk.Digest, Origin: sk.Origin}
 }
 
 // takeFront removes and returns up to n items from the front of items.

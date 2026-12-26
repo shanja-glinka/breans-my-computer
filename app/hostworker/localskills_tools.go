@@ -100,10 +100,7 @@ func removeString(items []string, s string) []string {
 // readLocal returns the text and the folder of the skill of this computer named by key, read from the disk now. A skill that
 // changed or disappeared since the last scan asks for a scan soon; a changed one is still read.
 func (s *LocalSkills) readLocal(key string) (text, dir, digest string, err error) {
-	s.index.mu.Lock()
-	sk, ok := s.index.skills[key]
-	roots := s.index.roots
-	s.index.mu.Unlock()
+	sk, roots, ok := s.visibleSkill(key)
 	if !ok {
 		return "", "", "", errLocalSkillGone
 	}
@@ -131,10 +128,7 @@ func (s *LocalSkills) readLocal(key string) (text, dir, digest string, err error
 // folder is opened inside the root of the skill folder that holds it, as a root pinned there, so a folder swapped for a link after the
 // check cannot lead out of the skill folders (IMPL-085 review F01); its SKILL.md must be a regular file of the opened folder.
 func (s *LocalSkills) openSkill(key string) (*os.Root, string, error) {
-	s.index.mu.Lock()
-	sk, ok := s.index.skills[key]
-	roots := s.index.roots
-	s.index.mu.Unlock()
+	sk, roots, ok := s.visibleSkill(key)
 	if !ok {
 		return nil, "", errLocalSkillGone
 	}
@@ -174,9 +168,8 @@ func (s *LocalSkills) openSkill(key string) (*os.Root, string, error) {
 
 // skillName is the name the index holds of the skill of this computer named by key, or nothing.
 func (s *LocalSkills) skillName(key string) string {
-	s.index.mu.Lock()
-	defer s.index.mu.Unlock()
-	return s.index.skills[key].Name
+	sk, _, _ := s.visibleSkill(key)
+	return sk.Name
 }
 
 // skillRevision is the revision of the skill of this computer named by key: the fingerprint of every file a helper may get of its
@@ -286,6 +279,9 @@ func (l *AssistantLoops) skillCall(ctx context.Context, req loopv1.ActRequest, c
 	case computer && local == nil:
 		return ports.ToolResult{Text: "The skills of the owner's computer are not available on this computer. Search the other sources."}
 	}
+	if local != nil && !telegramRun && (computer || sel.Op == loopv1.SkillOpSearch) {
+		local.Refresh(ctx)
+	}
 	delivered := ""
 	if sel.Op == loopv1.SkillOpRead {
 		delivered = l.deliveredRevision(call.ThreadID, sel.Ref)
@@ -307,6 +303,9 @@ func (l *AssistantLoops) skillCall(ctx context.Context, req loopv1.ActRequest, c
 	var disk *localSkillText
 	if sel.Op == loopv1.SkillOpRead && skillcatalogv1.IsComputerRef(sel.Ref) {
 		key := strings.TrimPrefix(sel.Ref, skillcatalogv1.ComputerRefPrefix)
+		if _, _, visible := local.visibleSkill(key); !visible {
+			return ports.ToolResult{Text: "This computer skill is unavailable or turned off by the owner. Work without it."}
+		}
 		tree, treeText, revErr := local.skillRevision(key)
 		if revErr == nil && delivered == tree && l.refreshSkillRead(call.ThreadID, sel.Ref, tree) {
 			return skillAlreadyInContext(local.skillName(key), sel.Ref, skillRevisionLabel(skillcatalogv1.Entry{}, tree))
@@ -344,7 +343,10 @@ func (l *AssistantLoops) skillCall(ctx context.Context, req loopv1.ActRequest, c
 		return ports.ToolResult{Text: reply.Reason}
 	}
 	if sel.Op == loopv1.SkillOpSearch {
-		return skillSearchResult(reply.Entries, local != nil && !telegramRun)
+		if telegramRun {
+			local = nil
+		}
+		return skillSearchResult(reply.Entries, local)
 	}
 	if reply.Skill == nil {
 		return ports.ToolResult{Text: "The skill catalog returned an invalid answer. Work without a skill."}
@@ -544,7 +546,7 @@ func decodeSkillCall(call ports.ToolCall) (sel loopv1.SkillSelection, refusal st
 }
 
 // skillSearchResult is what the agent reads of the matches of a search; a computer that does not serve its own skills drops theirs.
-func skillSearchResult(entries []skillcatalogv1.Entry, computer bool) ports.ToolResult {
+func skillSearchResult(entries []skillcatalogv1.Entry, local *LocalSkills) ports.ToolResult {
 	type match struct {
 		Ref         string `json:"ref"`
 		Name        string `json:"name"`
@@ -556,8 +558,13 @@ func skillSearchResult(entries []skillcatalogv1.Entry, computer bool) ports.Tool
 	}
 	matches := make([]match, 0, len(entries))
 	for _, e := range entries {
-		if e.Source == skillcatalogv1.SourceComputer && !computer {
-			continue
+		if e.Source == skillcatalogv1.SourceComputer || skillcatalogv1.IsComputerRef(e.Ref) {
+			if local == nil || !skillcatalogv1.IsComputerRef(e.Ref) {
+				continue
+			}
+			if _, _, ok := local.visibleSkill(strings.TrimPrefix(e.Ref, skillcatalogv1.ComputerRefPrefix)); !ok {
+				continue
+			}
 		}
 		matches = append(matches, match{Ref: e.Ref, Name: e.Name, Description: e.Description, Source: e.Source, Trust: e.Trust, Section: e.Section, Verified: e.Verified})
 	}

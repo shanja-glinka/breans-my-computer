@@ -10,8 +10,8 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
 
-// serviceAnswer is the service part of an assembly answer of a Core that gives the work its cooperator and ambient.
-func serviceAnswer() []workbridgev1.ServiceParticipant {
+// serviceAnswerFixture is the service part of an assembly answer of a Core that gives the work its cooperator and ambient.
+func serviceAnswerFixture() []workbridgev1.ServiceParticipant {
 	return []workbridgev1.ServiceParticipant{
 		{ParticipantID: work.CooperatorID, Kind: "cooperator", AgentID: "system:cooperator"},
 		{ParticipantID: work.AmbientID, Kind: "ambient", AgentID: "system:ambient-work"},
@@ -43,7 +43,7 @@ func registerService(t *testing.T, uc *RegisterAssembly, r *rig, command, revisi
 // their kind and agent, hold no role, are not the representative, and reach Core with the registration.
 func TestRegisterAssemblyAddsTheServiceParticipants(t *testing.T) {
 	resp := developmentAssembly()
-	resp.Service = serviceAnswer()
+	resp.Service = serviceAnswerFixture()
 	uc, r, _, _, _ := assemblyRig(t, resp)
 	registerService(t, uc, r, "register-1", "asm-1")
 
@@ -99,10 +99,12 @@ func TestRegisterAssemblyRefusesAMalformedServiceParticipant(t *testing.T) {
 			a.Service = []workbridgev1.ServiceParticipant{{ParticipantID: work.CooperatorID, Kind: "cooperator"}}
 		},
 		"service representative": func(a *workbridgev1.AssemblyResponse) {
-			a.Service = serviceAnswer()
+			a.Service = serviceAnswerFixture()
 			a.RepresentativeID = work.CooperatorID
 		},
-		"listed twice": func(a *workbridgev1.AssemblyResponse) { a.Service = append(serviceAnswer(), serviceAnswer()[0]) },
+		"listed twice": func(a *workbridgev1.AssemblyResponse) {
+			a.Service = append(serviceAnswerFixture(), serviceAnswerFixture()[0])
+		},
 		"member with a service id": func(a *workbridgev1.AssemblyResponse) {
 			a.Participants[1].ParticipantID = work.AmbientID
 		},
@@ -127,16 +129,16 @@ func TestRegisterAssemblyRefusesAMalformedServiceParticipant(t *testing.T) {
 // participants it holds, whether the answer repeats them, drops them (an old Core), or names another set.
 func TestReregistrationRepeatsTheFrozenServiceSet(t *testing.T) {
 	answers := map[string][]workbridgev1.ServiceParticipant{
-		"same":         serviceAnswer(),
+		"same":         serviceAnswerFixture(),
 		"none":         nil,
-		"cooperator":   serviceAnswer()[:1],
+		"cooperator":   serviceAnswerFixture()[:1],
 		"another set":  {{ParticipantID: work.AmbientID, Kind: "ambient", AgentID: "system:ambient-work"}},
-		"other agents": {{ParticipantID: work.CooperatorID, Kind: "cooperator", AgentID: "system:other"}, serviceAnswer()[1]},
+		"other agents": {{ParticipantID: work.CooperatorID, Kind: "cooperator", AgentID: "system:other"}, serviceAnswerFixture()[1]},
 	}
 	for name, service := range answers {
 		t.Run(name, func(t *testing.T) {
 			first := developmentAssembly()
-			first.Service = serviceAnswer()
+			first.Service = serviceAnswerFixture()
 			uc, r, src, _, _ := assemblyRig(t, first)
 			registerService(t, uc, r, "register-1", "asm-1")
 			frozen := serviceOf(r.st.states[testWorkID].Work)
@@ -165,7 +167,7 @@ func TestReregistrationGivesNoServiceParticipantsToAWorkWithoutThem(t *testing.T
 	uc, r, src, _, _ := assemblyRig(t, developmentAssembly())
 	registerService(t, uc, r, "register-1", "asm-1")
 	second := secondRevision()
-	second.Service = serviceAnswer()
+	second.Service = serviceAnswerFixture()
 	src.mu.Lock()
 	src.resp = second
 	src.mu.Unlock()
@@ -180,7 +182,7 @@ func TestReregistrationGivesNoServiceParticipantsToAWorkWithoutThem(t *testing.T
 // a member with an unfinished item still is.
 func TestReregistrationWithAnOpenCoordinationItemHasNoConflict(t *testing.T) {
 	first := developmentAssembly()
-	first.Service = serviceAnswer()
+	first.Service = serviceAnswerFixture()
 	uc, r, src, _, _ := assemblyRig(t, first)
 	registerService(t, uc, r, "register-1", "asm-1")
 	st := r.st.states[testWorkID]
@@ -202,7 +204,7 @@ func TestReregistrationWithAnOpenCoordinationItemHasNoConflict(t *testing.T) {
 // revision, is answered from its receipt.
 func TestRegisterAssemblyReplayWithServiceParticipantsMovesNothing(t *testing.T) {
 	first := developmentAssembly()
-	first.Service = serviceAnswer()
+	first.Service = serviceAnswerFixture()
 	uc, r, src, _, _ := assemblyRig(t, first)
 	req := RegisterAssemblyRequest{WorkID: testWorkID, CommandID: "register-1", OwnerID: "owner", Revision: "asm-1"}
 	if _, err := uc.Execute(context.Background(), req); err != nil {

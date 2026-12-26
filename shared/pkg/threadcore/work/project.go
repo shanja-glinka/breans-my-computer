@@ -192,6 +192,13 @@ func (p *Project) page(item string) int {
 	return -1
 }
 
+// organizer reports whether the item is the organization board of a project page.
+func (p *Project) organizer(itemID string) bool {
+	return p != nil && itemID != "" && slices.ContainsFunc(p.Pages, func(page ProjectPage) bool {
+		return page.Organizer == itemID
+	})
+}
+
 func (p *Project) review(item string) int {
 	if p != nil && item != "" {
 		for i := range slices.Backward(p.Reviews) {
@@ -221,6 +228,17 @@ func (s State) ProjectBox(itemID string) (key string, integrate bool) {
 		}
 	}
 	part := s.Items[s.rootIndex(i)]
+	if part.MergeOf != "" {
+		pi := s.projectMergePartIndex(part)
+		if pi < 0 {
+			return "", false
+		}
+		key, integrate := s.ProjectBox(s.Items[pi].ID)
+		if integrate {
+			return "", false
+		}
+		return key, false
+	}
 	group := s.Project.group(part.ParentID)
 	if group < 0 {
 		return "", false
@@ -269,7 +287,10 @@ func (s State) projectPathHeld(it Item) bool {
 		return false
 	}
 	flow, dev := s.development()
-	if !dev || it.Role != flow.build || it.ReviewOf != "" {
+	if !dev {
+		flow = developmentFlow{}
+	}
+	if it.ReviewOf != "" || it.MergeOf == "" && (flow.build == "" || it.Role != flow.build) {
 		return false
 	}
 	if it.FixOf != "" {
@@ -283,7 +304,7 @@ func (s State) projectPathHeld(it Item) bool {
 	order := make(map[string]int64)
 	var own []string
 	for _, writer := range s.Items {
-		if writer.Role != flow.build || !writer.internalPart() {
+		if !projectPathWriter(writer, flow) {
 			continue
 		}
 		if seq, ok := order[writer.ParentID]; !ok || writer.AcceptedSeq < seq {
@@ -294,7 +315,7 @@ func (s State) projectPathHeld(it Item) bool {
 		}
 	}
 	for _, writer := range s.Items {
-		if writer.Role != flow.build || !writer.internalPart() || order[writer.ParentID] >= order[it.ParentID] {
+		if !projectPathWriter(writer, flow) || writer.ParentID == it.ParentID {
 			continue
 		}
 		j := s.Project.group(writer.ParentID)
@@ -305,11 +326,18 @@ func (s State) projectPathHeld(it Item) bool {
 		if g.VerifiedBy != "" || g.Blocker != "" && s.safeProjectRetry(g.Board) {
 			continue
 		}
-		if overlappingFiles(own, s.ProjectBuildFiles(writer.ID)) {
+		earlier := order[writer.ParentID] < order[it.ParentID]
+		active := it.MergeOf != "" && (writer.State == ItemRunning || writer.State == ItemStopping)
+		if (earlier || active) && overlappingFiles(own, s.ProjectBuildFiles(writer.ID)) {
 			return true
 		}
 	}
 	return false
+}
+
+// projectPathWriter includes merge tasks that extend a lane's reserved paths.
+func projectPathWriter(it Item, flow developmentFlow) bool {
+	return it.internalPart() && (it.MergeOf != "" || flow.build != "" && it.Role == flow.build)
 }
 
 // ProjectBuildFiles returns the approved paths of the task at its original
@@ -326,10 +354,31 @@ func (s State) projectBuildTask(itemID string, forReservation bool) (development
 	}
 	flow, dev := s.development()
 	i := s.itemIndex(itemID)
-	if !dev || i < 0 || s.Items[i].ReviewOf != "" {
+	if i < 0 || s.Items[i].ReviewOf != "" {
 		return developmentTask{}, false
 	}
 	part := s.Items[s.rootIndex(i)]
+	if part.MergeOf != "" {
+		pi := s.projectMergePartIndex(part)
+		if pi < 0 || s.Project.group(part.ParentID) < 0 {
+			return developmentTask{}, false
+		}
+		task, ok := s.projectBuildTask(s.Items[pi].ID, forReservation)
+		if dev && !ok {
+			return developmentTask{}, false
+		}
+		files, err := projectMergeFiles(part.Merge.Files)
+		if err != nil {
+			return developmentTask{}, false
+		}
+		task.Files = slices.Concat(task.Files, files)
+		slices.Sort(task.Files)
+		task.Files = slices.Compact(task.Files)
+		return task, true
+	}
+	if !dev {
+		return developmentTask{}, false
+	}
 	if part.Role != flow.build || s.Project.group(part.ParentID) < 0 || !s.developmentPart(part) {
 		return developmentTask{}, false
 	}
@@ -356,9 +405,18 @@ func (s State) projectBuildTask(itemID string, forReservation bool) (development
 	if err != nil {
 		return developmentTask{}, false
 	}
+	slot := part
+	for remaining := len(s.Items); slot.Replaces != ""; remaining-- {
+		i := s.itemIndex(slot.Replaces)
+		if remaining == 0 || i < 0 || s.Items[i].ParentID != part.ParentID || s.Items[i].Role != part.Role {
+			return developmentTask{}, false
+		}
+		slot = s.Items[i]
+	}
 	index := 0
 	for _, prior := range s.Items {
-		if prior.ParentID == part.ParentID && prior.Role == flow.build && prior.AcceptedSeq < part.AcceptedSeq && s.projectCorrection(prior, flow) == s.projectCorrection(part, flow) {
+		if prior.ParentID == part.ParentID && prior.Role == flow.build && prior.Replaces == "" && prior.MergeOf == "" &&
+			prior.AcceptedSeq < slot.AcceptedSeq && s.projectCorrection(prior, flow) == s.projectCorrection(part, flow) {
 			index++
 		}
 	}

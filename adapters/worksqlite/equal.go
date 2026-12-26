@@ -46,7 +46,8 @@ func itemEqual(a, b work.Item) bool {
 		a.QueueRole == b.QueueRole && a.QueuedAtMs == b.QueuedAtMs && slices.Equal(a.After, b.After) &&
 		a.Takeover == b.Takeover && a.ReviewHeld == b.ReviewHeld && a.RenewSession == b.RenewSession &&
 		a.ReportOf == b.ReportOf && a.AnswerOf == b.AnswerOf &&
-		a.RetriedGeneration == b.RetriedGeneration && a.RetriedSeq == b.RetriedSeq && a.CooperatorRetried == b.CooperatorRetried
+		a.RetriedGeneration == b.RetriedGeneration && a.RetriedSeq == b.RetriedSeq && a.CooperatorRetried == b.CooperatorRetried && a.Replaces == b.Replaces &&
+		a.MergeOf == b.MergeOf && reflect.DeepEqual(a.Merge, b.Merge) && reflect.DeepEqual(a.Return, b.Return)
 }
 
 // attemptScalarsEqual reports whether two attempts hold the same values, without
@@ -57,7 +58,7 @@ func attemptScalarsEqual(a, b work.Attempt) bool {
 		a.Outcome == b.Outcome && a.RawOutput == b.RawOutput && a.StartedAtMs == b.StartedAtMs &&
 		a.StaleConditions == b.StaleConditions && a.FailureReason == b.FailureReason && a.RefusalCode == b.RefusalCode &&
 		handoffEqual(a.Handoff, b.Handoff) && a.Continuation == b.Continuation && a.ContextTokens == b.ContextTokens &&
-		a.OutputTokens == b.OutputTokens
+		a.OutputTokens == b.OutputTokens && a.IdleLimit == b.IdleLimit && a.ReconciledOutcome == b.ReconciledOutcome
 }
 
 // handoffEqual reports whether two handoffs of an attempt are the same, and two nil handoffs are equal.
@@ -101,7 +102,8 @@ func resultEqual(a, b *work.Result) bool {
 		return a == b
 	}
 	return a.ItemID == b.ItemID && a.AttemptID == b.AttemptID && a.SubmittedBy == b.SubmittedBy &&
-		a.Text == b.Text && a.ServiceAction == b.ServiceAction && slices.Equal(a.Evidence, b.Evidence) && reflect.DeepEqual(a.Delivery, b.Delivery)
+		a.Text == b.Text && a.ServiceAction == b.ServiceAction && a.ToPerson == b.ToPerson &&
+		slices.Equal(a.Evidence, b.Evidence) && reflect.DeepEqual(a.Delivery, b.Delivery)
 }
 
 // peerMessageEqual reports whether two messages between participants hold the same values: a message is written once.
@@ -122,7 +124,7 @@ func messageWrittenOnce(a, b work.Message) bool {
 // decisionsEqual reports whether the active entries of two journals are the same: what the payload shows, so a removed entry that stays in the history
 // changes nothing by itself.
 func decisionsEqual(a, b []work.Decision) bool {
-	return slices.Equal(work.State{Decisions: a}.ActiveDecisions(), work.State{Decisions: b}.ActiveDecisions())
+	return reflect.DeepEqual(decisionsOf(a), decisionsOf(b))
 }
 
 // resourceEqual reports whether two resources of the work are the same, and two nil resources are equal.

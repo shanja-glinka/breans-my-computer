@@ -103,8 +103,8 @@ func (s *Store) Update(id int, change func(*State) bool) (Job, error) {
 	return job, writeJSON(filepath.Join(s.dir(id), stateFile), job.State)
 }
 
-// add puts a queued job into the store, or returns the active one that same names.
-func (s *Store) add(r Request, same func(Job) bool) (Job, error) {
+// add puts a queued job into the store, or returns the one of the store that answers in its place.
+func (s *Store) add(r Request, answers func([]Job) (Job, bool)) (Job, error) {
 	release, _, err := lockFile(filepath.Join(s.root, storeLock), true)
 	if err != nil {
 		return Job{}, err
@@ -114,12 +114,14 @@ func (s *Store) add(r Request, same func(Job) bool) (Job, error) {
 	if err != nil {
 		return Job{}, err
 	}
+	if answers != nil {
+		if job, ok := answers(jobs); ok {
+			return job, nil
+		}
+	}
 	next := 1
 	_ = readJSON(filepath.Join(s.root, nextFile), &next) // the first job of a store has no counter
 	for _, job := range jobs {
-		if same != nil && !job.State.Status.Terminal() && same(job) {
-			return job, nil
-		}
 		next = max(next, job.Request.ID+1)
 	}
 	if err := writeJSON(filepath.Join(s.root, nextFile), next+1); err != nil {

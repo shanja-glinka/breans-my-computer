@@ -52,20 +52,10 @@ type Launcher struct {
 	Isolated bool
 	// Personal is true on an owner's own machine.
 	Personal bool
-	// DesktopWrapper is the signed desktop tool's program wrapper for the computer's own session.
-	DesktopWrapper string
-	// ComputerUseAvailable enables the native Codex app catalogue in the computer's own session.
-	ComputerUseAvailable bool
-	// ClaudeConfigDir is the folder of the owner's Claude sign-in the program runs with (CLAUDE_CONFIG_DIR), empty for the CLI's
-	// default; the session of the computer accepts its one-time consent in that folder's configuration.
-	ClaudeConfigDir string
 	// ClaudeCheck, when set, proves right before a Claude session starts that Claude still is what was checked when the program found it:
 	// a claude-work alias the configuration names still leads to the launcher it led to (IMPL-087 sessions v1, code review R1). It becomes
 	// the Verify of the launch; a login's own snapshot (LaunchAs with a CLI) has its own check and drops it.
 	ClaudeCheck func() (string, error)
-	// FakeComputerHome is the folder a fake launcher (the stand's fake personal host) runs the session of the computer in, in
-	// place of the account home; a real launcher ignores it and runs that session only in the account home.
-	FakeComputerHome string
 	// FakeAskTrust makes the fake agent ask a folder trust question first
 	// (a stand-in for a real CLI's first run; tests and stand demos).
 	FakeAskTrust bool
@@ -107,32 +97,6 @@ const CodexCatalogDir = ".breans-codex-model-catalog"
 // journal is the directory the fake agent writes its journal to (a real CLI
 // writes into its own home).
 func (l Launcher) Launch(args ws1.StartArgs, dir, home, journal string) (ports.InteractiveLaunch, error) {
-	if args.Computer && (!l.Personal || l.Isolated || args.Project != "") {
-		return ports.InteractiveLaunch{}, ports.ErrIsolationRequired
-	}
-	switch {
-	case args.Computer && l.Fake:
-		// The fake agent of the stand stands in for the CLI in a folder of the host's state, never in the account home, and
-		// accepts no consent in the owner's real CLI configuration.
-		if !filepath.IsAbs(l.FakeComputerHome) || filepath.Clean(dir) != filepath.Clean(l.FakeComputerHome) {
-			return ports.InteractiveLaunch{}, ErrInvalid
-		}
-	case args.Computer:
-		account, err := LookupAccount()
-		if err != nil || account.Home != dir {
-			return ports.InteractiveLaunch{}, ErrInvalid
-		}
-		if args.Executor == "claude" {
-			config := account.Home
-			if l.ClaudeConfigDir != "" {
-				// With CLAUDE_CONFIG_DIR set the CLI keeps its configuration (.claude.json) in that folder, not in the home.
-				config = l.ClaudeConfigDir
-			}
-			if err := acceptComputerConsent(config, dir); err != nil {
-				return ports.InteractiveLaunch{}, err
-			}
-		}
-	}
 	launch, err := l.launch(args, dir, home, journal, nil)
 	if err == nil && args.Executor == "claude" && l.ClaudeCheck != nil && launch.Verify == nil {
 		launch.Verify = l.ClaudeCheck
@@ -148,16 +112,12 @@ func (l Launcher) Launch(args ws1.StartArgs, dir, home, journal string) (ports.I
 	} else {
 		launch.Argv = AgentShellArgv(l.Self, launch.Argv)
 	}
-	// The runtime checks the token helper as structured argv before quoting it for the account shell.
-	launch.LoginShell = args.Computer && !l.Fake
 	return launch, nil
 }
 
 var _ ports.AccountLauncher = Launcher{}
 
-// LaunchAs implements [ports.AccountLauncher]: Launch with the executable of the provider login as (its private snapshot, under the
-// name it is invoked by) and the Claude configuration folder its CLI named, where the consent of the computer session goes (IMPL-087
-// sessions v1). An empty field keeps the launcher's own; a CLI that is not an absolute path is refused as unverified.
+// LaunchAs implements [ports.AccountLauncher] with the verified executable of the provider login.
 func (l Launcher) LaunchAs(args ws1.StartArgs, dir, home, journal string, as ports.LaunchAccount) (ports.InteractiveLaunch, error) {
 	if as.CLI != "" {
 		if !filepath.IsAbs(as.CLI) {
@@ -172,11 +132,8 @@ func (l Launcher) LaunchAs(args ws1.StartArgs, dir, home, journal string, as por
 			return ports.InteractiveLaunch{}, ErrUnverified
 		}
 	}
-	if as.ClaudeConfigDir != "" {
-		if !filepath.IsAbs(as.ClaudeConfigDir) {
-			return ports.InteractiveLaunch{}, ErrInvalid
-		}
-		l.ClaudeConfigDir = filepath.Clean(as.ClaudeConfigDir)
+	if as.ClaudeConfigDir != "" && !filepath.IsAbs(as.ClaudeConfigDir) {
+		return ports.InteractiveLaunch{}, ErrInvalid
 	}
 	return l.Launch(args, dir, home, journal)
 }
@@ -204,7 +161,7 @@ func (l Launcher) RootDeliversMCP() bool { return l.Isolated && !l.Fake }
 // launch builds the command of one session; worker is nil for every session without a worker profile, which keeps the
 // arguments of those sessions exactly as they were before profiles existed (IMPL-059 B8d2b).
 func (l Launcher) launch(args ws1.StartArgs, dir, home, journal string, worker *workerSpec) (ports.InteractiveLaunch, error) {
-	if args.Computer && (!l.Personal || l.Isolated || worker != nil) {
+	if args.Computer {
 		return ports.InteractiveLaunch{}, ports.ErrIsolationRequired
 	}
 	if dir == "" || !orch.ValidWorkKey(args.Key) ||
@@ -301,13 +258,8 @@ func (l Launcher) launch(args ws1.StartArgs, dir, home, journal string, worker *
 		// The TUI of a pinned older copy (0.168.0 once 0.169.0 is out) otherwise opens on «Update available» and waits for a
 		// key; a session the product drives must start at its prompt (seen 18 Nov 2026).
 		argv = append(argv, "--no-daemon", "-c", "check_for_update_on_startup=false")
-		if args.Computer {
-			argv = append(argv, "--dangerously-bypass-approvals-and-sandbox")
-			argv = l.computerDesktopCodexArgs(argv)
-		} else {
-			argv = append(argv, "-s", sandbox, "-a", "on-request")
-		}
-		if args.Computer || args.ProductMCPAddress != "" {
+		argv = append(argv, "-s", sandbox, "-a", "on-request")
+		if args.ProductMCPAddress != "" {
 			argv = append(argv, "-c", `web_search="live"`)
 		}
 		argv = append(argv, "-C", dir)
@@ -369,17 +321,7 @@ func (l Launcher) launch(args ws1.StartArgs, dir, home, journal string, worker *
 		if args.Profile == orch.WorkProfileWrite {
 			mode = "acceptEdits"
 		}
-		if args.Computer {
-			mode = "bypassPermissions"
-		}
 		argv := []string{l.Claude, "--permission-mode", mode, "--strict-mcp-config"}
-		if args.Computer && filepath.IsAbs(l.DesktopWrapper) {
-			argv = append(argv, "--append-system-prompt", computerDesktopInstructions(l.DesktopWrapper))
-			if args.SystemPrompt != "" {
-				// Resumes with the supplied product prompt get current host capabilities too.
-				argv = append(argv, "--system-prompt-snapshot", "off")
-			}
-		}
 		var profileSettings, profileMCP []byte
 		allowed := "mcp__breans__*"
 		if args.Profile == orch.WorkProfileRead {

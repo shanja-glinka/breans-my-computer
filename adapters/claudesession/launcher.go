@@ -35,7 +35,8 @@ const (
 
 // Config is the setup of a [Launcher].
 type Config struct {
-	// Sessions starts the process of a thread; the host worker's process runner implements it.
+	// Sessions starts a thread. Hands require StartTracked with the same arguments as StartWithFiles.
+	// StartTracked must pin the executable and return a session that can prove EndTree.
 	Sessions ports.SessionRunner
 	// Grace is the delay between TERM and KILL when a process is closed; zero means 5 seconds.
 	Grace time.Duration
@@ -43,6 +44,8 @@ type Config struct {
 	ResumeWindow time.Duration
 	// BeforeSpawn checks whether a CLI process may start. It runs immediately before each launch and may run concurrently.
 	BeforeSpawn func(context.Context) error
+	// BeforeHandsSpawn checks that local policy cannot override the hands permission profile.
+	BeforeHandsSpawn func(context.Context) error
 	// IDs generates session and control request IDs. Nil uses random UUIDs.
 	IDs coreports.IDGenerator
 	// Clock timestamps events. Nil uses the system clock.

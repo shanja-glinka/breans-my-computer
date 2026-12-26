@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/facts"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/user"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/mcpcatalog"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
@@ -163,6 +164,8 @@ type Spec struct {
 // Revision is one stored, immutable revision of a role. RoleID and Revision identify it within its role; ID is the
 // revision id an assembly pins and a run freezes.
 type Revision struct {
+	// Facts belong to the displayed role only while its digest matches.
+	Facts        []facts.Fact `json:"-"`
 	ID           string
 	RoleID       string
 	Key          string

@@ -487,7 +487,7 @@ func (s *agentServer) execute(turn *agentTurn) (ports.TurnResult, error) {
 	state := &requestState{lifecycle: lifecycle, allowSilence: true}
 	ctx := turn.ctx
 	if turn.thread.search && turn.model == "deepseek-flash" && len(tools.defs) != 0 {
-		tool := s.executor.publicSearchTool(turn.key, &usage)
+		tool := s.executor.publicSearchTool(turn.key, &usage, 1, nil)
 		if _, exists := tools.defs[tool.name]; exists {
 			return result, errTools
 		}

@@ -170,6 +170,18 @@ const (
 	ProviderPending = "pending"
 	// ProviderUnknown means the computer is not on the line, so nothing current is known.
 	ProviderUnknown = "unknown"
+	// ProviderNeedsLogin means the provider refused every sign-in the computer would try; the owner signs in again.
+	ProviderNeedsLogin = "needs_login"
+	// ProviderNeedsBilling means the provider refuses requests until the owner settles the payment.
+	ProviderNeedsBilling = "needs_billing"
+	// ProviderNeedsConfirm means the program of the sign-in changed and waits for the owner's confirmation on the computer.
+	ProviderNeedsConfirm = "needs_confirm"
+	// ProviderDisabled means the owner switched off every sign-in of the provider.
+	ProviderDisabled = "disabled"
+	// ProviderLimited means every sign-in is out of its limit; ProviderReadiness.Until is the earliest reset.
+	ProviderLimited = "limited"
+	// ProviderNotAnswering means the provider keeps failing; the program tries again at ProviderReadiness.Until.
+	ProviderNotAnswering = "not_answering"
 )
 
 // Runs reports whether a provider in this state may be tried for turns: ready, or announced and confirmed with the sign-in
@@ -196,6 +208,8 @@ type ComputerFacts struct {
 	Announced []string
 	// Issues are the reasons the host gave for executors it did not announce.
 	Issues []ProviderIssue
+	// Logins are the program's reported sign-ins, grouped by executor.
+	Logins wire.ProviderLogins
 	// Consented is the owner's «use my sign-in» for this computer (D-165).
 	Consented bool
 	// Now is the time of the reading.
@@ -218,6 +232,8 @@ type ProviderReadiness struct {
 	// set while the install of the own copy has failed, whether or not the owner's CLI runs the turns meanwhile.
 	OwnCopyCause   string
 	OwnCopyCommand string
+	// Until is when a limited or not answering provider is expected to answer again; nil for every other state and when unknown.
+	Until *time.Time
 }
 
 // ComputerReadiness is the step of the computer and the state of each provider of its set.
@@ -231,10 +247,9 @@ func (f ComputerFacts) Online() bool {
 	return f.HostState == "active" && f.LastSeenAt != nil && f.Now.Sub(*f.LastSeenAt) <= OnlineWindow
 }
 
-// Evaluate computes the one readiness of an own computer. Revoked and disconnected precede the line; on the line a provider
-// is ready only when announced, signed in (no «no_login» from the host) and confirmed; a provider not announced carries the host's reason, or pending without one.
-// On the line the step is consent until the owner confirms «use my sign-in», then ready when any provider runs, providers
-// otherwise.
+// Evaluate computes readiness with revoked, disconnected and offline taking precedence. Online providers carry the
+// program's reason or pending when unannounced, and the reported sign-in readiness once announced and consented.
+// The computer is ready when any provider can run, including a provider with an unchecked sign-in.
 func Evaluate(f ComputerFacts) ComputerReadiness {
 	if len(f.Executors) == 0 {
 		// A projection without a set (an Orchestrator before the sets) knows only what the host announced.
@@ -259,20 +274,19 @@ func Evaluate(f ComputerFacts) ComputerReadiness {
 	ready, installing, announced := false, false, false
 	for _, executor := range f.Executors {
 		state := ProviderUnknown
-		if online && slices.Contains(f.Announced, executor) {
+		var until *time.Time
+		isAnnounced := slices.Contains(f.Announced, executor)
+		if online && isAnnounced {
 			announced = true
 		}
 		switch {
 		case !online:
-		case slices.Contains(f.Announced, executor) && issues[executor] == IssueNoLogin:
-			// Announced, but the host found no sign-in: not ready, and the owner sees why (D-165 item 2).
+		case isAnnounced && f.Consented:
+			state, until = loginReadiness(f.Logins, executor, issues[executor], f.Now)
+			ready = ready || Runs(state)
+		case isAnnounced && issues[executor] == IssueNoLogin:
 			state = IssueNoLogin
-		case slices.Contains(f.Announced, executor) && f.Consented && issues[executor] == IssueLoginUnchecked:
-			// Runs, but nobody could check the sign-in: ready, said as such.
-			state, ready = IssueLoginUnchecked, true
-		case slices.Contains(f.Announced, executor) && f.Consented:
-			state, ready = ProviderReady, true
-		case slices.Contains(f.Announced, executor):
+		case isAnnounced:
 			state = ProviderConsent
 		case issues[executor] == IssueLoginUnchecked:
 			// Not announced: nothing runs whatever the sign-in, so an unchecked sign-in is not a way to run (review r2-computer R05).
@@ -282,11 +296,11 @@ func Evaluate(f ComputerFacts) ComputerReadiness {
 		default:
 			state = ProviderPending
 		}
-		item := ProviderReadiness{Executor: executor, State: state}
+		item := ProviderReadiness{Executor: executor, State: state, Until: until}
 		if state == IssueInstalling {
 			item.Progress = progress[executor]
 		}
-		if online && slices.Contains(f.Announced, executor) && using[executor] != "" {
+		if online && isAnnounced && using[executor] != "" {
 			// Announced and running on the owner's own CLI while the program's copy is being installed (D-181).
 			item.Using, item.OwnCopyFailed, item.Progress = using[executor], ownInstall[executor] == IssueInstallFailed, progress[executor]
 		}

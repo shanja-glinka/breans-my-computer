@@ -36,6 +36,8 @@ const maxActionBytes = (work.MaxDelegatedParts+4)*(work.MaxTextBytes+1024) + wor
 // work holds the wait within its own limits (a day by default) whatever is asked.
 const maxReconsiderSeconds = 366 * 24 * 3600
 
+const maxAcceptedParts = 12
+
 // reportTransition returns the transition that records a succeeded report of an execution request. A run that was
 // sent without the action schema reports plain text, which is a submit. A run that was sent with it reports the JSON
 // of one workbridgev1.Action, which becomes the operation of the domain whose actor is the participant of the attempt
@@ -47,14 +49,15 @@ const maxReconsiderSeconds = 366 * 24 * 3600
 //
 // nowMs is the time of the report in milliseconds from the clock of the host. Only the wait action needs it, to hold
 // its reconsideration time; zero means the report carries none, and a wait is then an invalid action.
-func reportTransition(ref string, rep workstate.ExecutionReport, nowMs int64) workstate.Transition {
+func reportTransition(ref string, rep workstate.ExecutionReport, nowMs int64, trees map[string]work.AcceptanceTree, facts *projectFacts) workstate.Transition {
 	id := rep.ExecutionRequestID
 	return func(s work.State) (work.State, []work.Event, []work.Outgoing, error) {
 		snap, known := s.AttemptSnapshot(id)
 		if !known || !snap.Schema {
-			return recordText(s, ref, id, rep.Result, rep.Evidence, true)
+			return recordText(s, ref, id, rep.Result, agentEvidence(rep.Evidence), true)
 		}
 		act, err := parseAction(rep.Result)
+		act.Evidence = agentEvidence(act.Evidence)
 		if err == nil {
 			err = allowedBySchema(snap.SchemaKind, act)
 		}
@@ -67,7 +70,7 @@ func reportTransition(ref string, rep workstate.ExecutionReport, nowMs int64) wo
 			return lateReport(s, ref, id, act, rep)
 		}
 		if err == nil {
-			next, evs, outs, aerr := applyActionWithCoverage(s, ref, id, act, nowMs, work.AcceptancePageCoverage{TreeFixed: rep.TreeFixed, TreeDigest: rep.TreeDigest})
+			next, evs, outs, aerr := applyProjectAction(s, ref, id, act, nowMs, work.AcceptancePageCoverage{TreeFixed: rep.TreeFixed, TreeDigest: rep.TreeDigest, Trees: trees}, *facts)
 			if aerr == nil {
 				return next, evs, outs, nil
 			}
@@ -188,10 +191,18 @@ func checkAction(a workbridgev1.Action) error {
 	bad := func(format string, args ...any) error {
 		return fmt.Errorf("%w: %s", errActionOutput, fmt.Sprintf(format, args...))
 	}
-	for _, t := range []string{a.Text, a.Question, a.Remarks, a.Verdict} {
+	for _, t := range []string{a.Text, a.Question, a.Remarks, a.Verdict, a.Reason} {
 		if len(t) > work.MaxTextBytes || !storable(t) {
 			return bad("a text is longer than %d bytes or not text", work.MaxTextBytes)
 		}
+	}
+	if a.Understanding != nil {
+		if _, err := work.ComposeUnderstanding(work.Understanding(*a.Understanding)); err != nil {
+			return bad("%s", err)
+		}
+	}
+	if a.Audience != "" && a.Audience != workbridgev1.AudienceOwner && a.Audience != workbridgev1.AudienceTeam {
+		return bad("audience must be owner or team")
 	}
 	for _, id := range []string{a.AddressedTo, a.HandoverTo, a.QuestionID, a.RequestMessageID, a.ItemID} {
 		if len(id) > workv1.MaxIDBytes || !storable(id) {
@@ -250,6 +261,12 @@ func checkAction(a workbridgev1.Action) error {
 		return err
 	}
 	if err := checkDecisionFields(a); err != nil {
+		return err
+	}
+	if err := checkEngineerAction(a); err != nil {
+		return err
+	}
+	if err := checkReturnGrounds(a); err != nil {
 		return err
 	}
 	if err := checkHandoffFields(a.Handoff); err != nil {
@@ -347,8 +364,8 @@ func checkAction(a workbridgev1.Action) error {
 		if a.RequestMessageID == "" {
 			return missing("request")
 		}
-	case workbridgev1.ActionAcceptPart:
-		if a.ItemID == "" {
+	case workbridgev1.ActionAcceptPart, workbridgev1.ActionStopPart, workbridgev1.ActionReturnPart:
+		if strings.TrimSpace(a.ItemID) == "" {
 			return missing("part")
 		}
 	case workbridgev1.ActionAssign:
@@ -392,7 +409,71 @@ func checkAction(a workbridgev1.Action) error {
 	return nil
 }
 
-// checkActionFiles checks the files of an action (IMPL-071 P7, stage 5). Files belong to a submit and an ask on the native route, and
+// checkReturnGrounds checks the bounds of the grounds of a return. Whether the condition exists and the owner said the words, the domain decides.
+func checkReturnGrounds(a workbridgev1.Action) error {
+	if a.Criterion < 0 {
+		return fmt.Errorf("%w: criterion is the number of a Done when condition, from 1", errActionOutput)
+	}
+	if q := a.OwnerQuote; q != nil && (len(q.MessageID) > workv1.MaxIDBytes || len(q.Text) > work.MaxTextBytes || !storable(q.MessageID) || !storable(q.Text)) {
+		return fmt.Errorf("%w: ownerQuote is out of its bounds", errActionOutput)
+	}
+	return nil
+}
+
+// checkEngineerAction validates the shape of the engineering actions before they can change the board.
+func checkEngineerAction(a workbridgev1.Action) error {
+	if a.Action == workbridgev1.ActionStopPart && (len(a.Parts) > 1 || strings.TrimSpace(a.Text) == "" || utf8.RuneCountInString(a.Text) > 400) {
+		return fmt.Errorf("%w: stop_part needs a reason in text (up to 400 characters) and allows one replacement", errActionOutput)
+	}
+	if a.Action == workbridgev1.ActionReturnPart && strings.TrimSpace(a.Reason) == "" {
+		return fmt.Errorf("%w: return_part needs a reason", errActionOutput)
+	}
+	if a.Reason != "" && a.Action != workbridgev1.ActionReturnPart {
+		return fmt.Errorf("%w: reason belongs to return_part", errActionOutput)
+	}
+	if a.Decision != nil {
+		if a.Action != workbridgev1.ActionDelegate {
+			return fmt.Errorf("%w: decision belongs to delegate", errActionOutput)
+		}
+		if _, err := work.ComposeDecision(*cooperatorDecision(a.Decision)); err != nil {
+			return fmt.Errorf("%w: %s", errActionOutput, err.Error())
+		}
+	}
+	if len(a.Accept) == 0 {
+		return nil
+	}
+	switch a.Action {
+	case workbridgev1.ActionDelegate, workbridgev1.ActionSubmit, workbridgev1.ActionAsk,
+		workbridgev1.ActionObstacle, workbridgev1.ActionWait, workbridgev1.ActionContinue,
+		workbridgev1.ActionStopPart, workbridgev1.ActionReturnPart:
+	default:
+		return fmt.Errorf("%w: accept cannot accompany %s", errActionOutput, a.Action)
+	}
+	if len(a.Accept) > maxAcceptedParts {
+		return fmt.Errorf("%w: accept allows at most %d parts", errActionOutput, maxAcceptedParts)
+	}
+	seen := make(map[string]bool, len(a.Accept))
+	for _, id := range a.Accept {
+		if strings.TrimSpace(id) == "" || len(id) > workv1.MaxIDBytes || !storable(id) || seen[id] {
+			return fmt.Errorf("%w: accept needs distinct, valid part ids", errActionOutput)
+		}
+		if id == a.ItemID && (a.Action == workbridgev1.ActionStopPart || a.Action == workbridgev1.ActionReturnPart) {
+			return fmt.Errorf("%w: accept cannot include the part being stopped or returned", errActionOutput)
+		}
+		seen[id] = true
+	}
+	return nil
+}
+
+// cooperatorDecision maps the four answers from the action to the domain.
+func cooperatorDecision(d *workbridgev1.ActionCooperatorDecision) *work.CooperatorDecision {
+	if d == nil {
+		return nil
+	}
+	return &work.CooperatorDecision{Breaks: d.Breaks, Verify: d.Verify, Simpler: d.Simpler, Undo: d.Undo}
+}
+
+// checkActionFiles checks the files of an action (IMPL-071 P7, stage 5). Files belong to a submit, a review verdict and an ask on the native route, and
 // each entry is in the host form: the id the host derived and the facts it measured on its own copy, or that id and the id of a file the
 // work already has. An entry that still names a path, or an agent's own claim of facts together with a source, was not made by the host and
 // is invalid, so an agent cannot announce bytes the computer does not hold.
@@ -406,8 +487,8 @@ func checkActionFiles(a workbridgev1.Action, allow bool) error {
 	switch {
 	case !allow:
 		return bad("files are attached only through the native route")
-	case a.Action != workbridgev1.ActionSubmit && a.Action != workbridgev1.ActionAsk:
-		return bad("a %s action carries files, which only a submit and an ask have", a.Action)
+	case a.Action != workbridgev1.ActionSubmit && a.Action != workbridgev1.ActionAsk && a.Action != workbridgev1.ActionReviewVerdict:
+		return bad("a %s action carries files, which only a submit, a review verdict and an ask have", a.Action)
 	case len(a.Files) > workbridgev1.MaxActionFiles:
 		return bad("%d files, more than %d", len(a.Files), workbridgev1.MaxActionFiles)
 	}
@@ -744,7 +825,7 @@ func schemaRulesFor(kind string) (schemaRules, bool) {
 			actions: setOf(append(v2, workbridgev1.ActionAssign, workbridgev1.ActionObstacle, workbridgev1.ActionObserve, workbridgev1.ActionStatus, workbridgev1.ActionRetask,
 				workbridgev1.ActionReleaseBox, workbridgev1.ActionNoteDecision, workbridgev1.ActionReviseDecisions, workbridgev1.ActionMessageWork,
 				workbridgev1.ActionAcceptExchange, workbridgev1.ActionAcceptExchangeResult, workbridgev1.ActionRefuseExchange,
-				workbridgev1.ActionRenewSession, workbridgev1.ActionSessionPolicy)),
+				workbridgev1.ActionRenewSession, workbridgev1.ActionSessionPolicy, workbridgev1.ActionStopPart, workbridgev1.ActionReturnPart)),
 			messages: true, handoff: true,
 		}, true
 	case work.SchemaKindAmbient1:
@@ -777,6 +858,9 @@ func allowedBySchema(kind string, a workbridgev1.Action) error {
 	if a.Action == workbridgev1.ActionAsk && a.AddressedTo == workbridgev1.OwnerViaCoordinator {
 		return fmt.Errorf("%w: forwarding a question requires the native Work tool", errActionOutput)
 	}
+	if (len(a.Accept) > 0 || a.Decision != nil) && kind != work.SchemaKindCoop4 {
+		return fmt.Errorf("%w: accept and decision are not in schema %q", errActionOutput, kind)
+	}
 	if len(a.Messages) > 0 && !rules.messages {
 		return fmt.Errorf("%w: messages are not in schema %q", errActionOutput, kind)
 	}
@@ -790,11 +874,17 @@ func allowedBySchema(kind string, a workbridgev1.Action) error {
 	return nil
 }
 
-func allowedByNativeSchema(kind string, a workbridgev1.Action) error {
+// allowedByNativeSchema is allowedBySchema with the actions only the native Work tool offers. lead says the attempt is of the representative,
+// which may return a part whatever schema its attempt was frozen with (D-246).
+func allowedByNativeSchema(kind string, lead bool, a workbridgev1.Action) error {
 	_, known := schemaRulesFor(kind)
 	canCoordinate := known && kind != work.SchemaKindAmbient1
 	if canCoordinate {
 		switch a.Action {
+		case workbridgev1.ActionReturnPart:
+			if lead {
+				return nil
+			}
 		case workbridgev1.ActionRelayQuestion, workbridgev1.ActionRouteOwnerMessage, workbridgev1.ActionDismissQuestion, workbridgev1.ActionLeadProject:
 			return nil
 		case workbridgev1.ActionAsk:
@@ -811,10 +901,11 @@ func allowedByNativeSchema(kind string, a workbridgev1.Action) error {
 // The text of an ask, a delegate and a verdict is a note that no operation takes, so it is dropped too.
 func normalizeAction(a workbridgev1.Action) workbridgev1.Action {
 	// The messages of the turn belong to every kind: they are sent beside the action.
-	n := workbridgev1.Action{Action: a.Action, Messages: a.Messages}
+	n := workbridgev1.Action{Action: a.Action, Messages: a.Messages, Accept: a.Accept}
 	switch a.Action {
 	case workbridgev1.ActionSubmit:
 		n.Text, n.Evidence, n.Files = a.Text, a.Evidence, a.Files
+		n.Audience = a.Audience
 	case workbridgev1.ActionAsk:
 		n.Question, n.AddressedTo, n.Options, n.Sheet, n.Files = a.Question, a.AddressedTo, a.Options, a.Sheet, a.Files
 	case workbridgev1.ActionRelayQuestion:
@@ -828,13 +919,13 @@ func normalizeAction(a workbridgev1.Action) workbridgev1.Action {
 		n.RequestMessageID, n.QuestionID = a.RequestMessageID, a.QuestionID
 		n.Question, n.Options, n.Sheet = a.Question, a.Options, a.Sheet
 	case workbridgev1.ActionDelegate:
-		n.Parts = a.Parts
+		n.Parts, n.Understanding, n.Decision = a.Parts, a.Understanding, a.Decision
 	case workbridgev1.ActionProposeHandover:
 		n.Text, n.HandoverTo = a.Text, a.HandoverTo
 	case workbridgev1.ActionAcceptHandover:
 		n.Text = a.Text
 	case workbridgev1.ActionReviewVerdict:
-		n.Verdict, n.Remarks = a.Verdict, a.Remarks
+		n.Verdict, n.Remarks, n.Files = a.Verdict, a.Remarks, a.Files
 	case workbridgev1.ActionWait:
 		n.Condition, n.ReconsiderAfterSeconds = a.Condition, a.ReconsiderAfterSeconds
 	case workbridgev1.ActionAnswer:
@@ -843,6 +934,13 @@ func normalizeAction(a workbridgev1.Action) workbridgev1.Action {
 		n.RequestMessageID = a.RequestMessageID
 	case workbridgev1.ActionAcceptPart:
 		n.ItemID = a.ItemID
+	case workbridgev1.ActionStopPart:
+		n.ItemID, n.Text, n.Parts = a.ItemID, a.Text, a.Parts
+	case workbridgev1.ActionReturnPart:
+		n.ItemID, n.Reason, n.Criterion = a.ItemID, a.Reason, a.Criterion
+		if q := a.OwnerQuote; q != nil && (q.MessageID != "" || q.Text != "") {
+			n.OwnerQuote = q // an empty object is a model filling the schema
+		}
 	case workbridgev1.ActionAssign:
 		n.Assignments = a.Assignments
 	case workbridgev1.ActionObstacle, workbridgev1.ActionRetask:
@@ -871,19 +969,28 @@ func normalizeAction(a workbridgev1.Action) workbridgev1.Action {
 	return n
 }
 
-// applyAction applies a checked action with its messages as one transition. The messages of the turn are sent first,
-// while the attempt is current, and the action follows on the state they made, so a refusal of either leaves the work as
-// it was and the turn has one receipt (K82). The ids of the messages derive from the command reference and their
-// position, so a repeated report names the same messages and keeps them once.
+// applyAction records the handoff, messages, acceptances and action in one transition while the attempt is current.
+// A refusal leaves the Work as it was, and the turn has one receipt (K82). Message IDs follow the command reference
+// and their position so a repeated report names the same messages and keeps them once.
 func applyAction(s work.State, ref, id string, a workbridgev1.Action, nowMs int64) (work.State, []work.Event, []work.Outgoing, error) {
 	return applyActionWithCoverage(s, ref, id, a, nowMs, work.AcceptancePageCoverage{})
 }
 
 func applyActionWithCoverage(s work.State, ref, id string, a workbridgev1.Action, nowMs int64, coverage work.AcceptancePageCoverage) (work.State, []work.Event, []work.Outgoing, error) {
-	if s.ProjectNoticeAttempt(id) && (a.Action != workbridgev1.ActionSubmit || len(a.Messages) > 0 || len(a.Files) > 0 || a.Handoff != nil) {
+	return applyProjectAction(s, ref, id, a, nowMs, coverage, projectFacts{})
+}
+
+func applyProjectAction(s work.State, ref, id string, a workbridgev1.Action, nowMs int64, coverage work.AcceptancePageCoverage, facts projectFacts) (work.State, []work.Event, []work.Outgoing, error) {
+	if s.Trial.Active() && (a.Action == workbridgev1.ActionMessageWork || a.Action == workbridgev1.ActionReleaseBox || len(a.Files) != 0) {
+		return s, nil, nil, fmt.Errorf("%w: %s", work.ErrForbidden, work.TrialRefusal)
+	}
+	if s.ProjectNoticeAttempt(id) && (a.Action != workbridgev1.ActionSubmit || len(a.Messages) > 0 || len(a.Files) > 0 || a.Handoff != nil || len(a.Accept) > 0) {
 		return s, nil, nil, fmt.Errorf("%w: a project recovery notice can only submit a report", work.ErrForbidden)
 	}
-	done, evs, outs, err := applyActionKinds(s, ref, id, a, nowMs, coverage)
+	if !s.Work.Engineer && (len(a.Accept) > 0 || a.Decision != nil || a.Action == workbridgev1.ActionStopPart || a.Action == workbridgev1.ActionReturnPart && !representativeAttempt(s, id)) {
+		return s, nil, nil, fmt.Errorf("%w: engineering actions require the Work engineering contract", work.ErrForbidden)
+	}
+	done, evs, outs, err := applyActionKinds(s, ref, id, a, nowMs, coverage, facts)
 	if err != nil || len(a.Files) == 0 {
 		return done, evs, outs, err
 	}
@@ -895,34 +1002,45 @@ func applyActionWithCoverage(s work.State, ref, id string, a workbridgev1.Action
 	return attached, slices.Concat(evs, more), slices.Concat(outs, moreOuts), nil
 }
 
-func applyActionKinds(s work.State, ref, id string, a workbridgev1.Action, nowMs int64, coverage work.AcceptancePageCoverage) (work.State, []work.Event, []work.Outgoing, error) {
+// representativeAttempt reports whether the attempt of the execution request is of the representative of the work.
+func representativeAttempt(s work.State, executionRequestID string) bool {
+	return s.Work.RepresentativeID != "" && slices.ContainsFunc(s.Attempts, func(a work.Attempt) bool {
+		return a.ExecutionRequestID == executionRequestID && a.ParticipantID == s.Work.RepresentativeID
+	})
+}
+
+func applyActionKinds(s work.State, ref, id string, a workbridgev1.Action, nowMs int64, coverage work.AcceptancePageCoverage, facts projectFacts) (work.State, []work.Event, []work.Outgoing, error) {
+	next := s
+	var evs []work.Event
+	var outs []work.Outgoing
 	if a.Handoff != nil {
-		// The handoff is recorded first, while the attempt is current, and the action follows on the state it made, in one transition: a refusal of
-		// either leaves the work as it was (IMPL-072 A4 step 5).
-		noted, evs, outs, err := s.NoteHandoff(work.NoteHandoffInput{CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, Handoff: handoffOf(*a.Handoff), NowMs: nowMs})
+		noted, more, outgoing, err := next.NoteHandoff(work.NoteHandoffInput{
+			CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, Handoff: handoffOf(*a.Handoff), NowMs: nowMs,
+		})
 		if err != nil {
 			return s, nil, nil, err
 		}
-		rest := a
-		rest.Handoff = nil
-		done, more, moreOuts, err := applyActionKinds(noted, ref, id, rest, nowMs, coverage)
+		next, evs, outs = noted, more, outgoing
+	}
+	if len(a.Messages) > 0 {
+		messaged, more, outgoing, err := sendTurnMessages(next, ref, id, a.Messages)
 		if err != nil {
 			return s, nil, nil, err
 		}
-		return done, slices.Concat(evs, more), slices.Concat(outs, moreOuts), nil
+		next, evs, outs = messaged, append(evs, more...), append(outs, outgoing...)
 	}
-	if len(a.Messages) == 0 {
-		return applyKindWithCoverage(s, ref, id, a, nowMs, coverage)
+	for _, part := range a.Accept {
+		accepted, more, outgoing, err := acceptPart(next, ref, id, part, coverage, facts)
+		if err != nil {
+			return s, nil, nil, err
+		}
+		next, evs, outs = accepted, append(evs, more...), append(outs, outgoing...)
 	}
-	next, evs, outs, err := sendTurnMessages(s, ref, id, a.Messages)
+	done, more, outgoing, err := applyKindWithCoverage(next, ref, id, a, nowMs, coverage, facts)
 	if err != nil {
 		return s, nil, nil, err
 	}
-	done, more, moreOuts, err := applyKindWithCoverage(next, ref, id, a, nowMs, coverage)
-	if err != nil {
-		return s, nil, nil, err
-	}
-	return done, slices.Concat(evs, more), slices.Concat(outs, moreOuts), nil
+	return done, append(evs, more...), append(outs, outgoing...), nil
 }
 
 // handoffOf maps the handoff of the wire to the one of the domain.
@@ -979,7 +1097,7 @@ func sendTurnMessages(s work.State, ref, id string, msgs []workbridgev1.Message)
 // command reference, so one report always names the same entities. The handover actions do not end the attempt in the
 // domain, so the attempt ends here with the text of the action as its result; so do answer and accept_request, which
 // leave the attempt open in the domain, as the messages of a turn do.
-func applyKindWithCoverage(s work.State, ref, id string, a workbridgev1.Action, nowMs int64, coverage work.AcceptancePageCoverage) (work.State, []work.Event, []work.Outgoing, error) {
+func applyKindWithCoverage(s work.State, ref, id string, a workbridgev1.Action, nowMs int64, coverage work.AcceptancePageCoverage, facts projectFacts) (work.State, []work.Event, []work.Outgoing, error) {
 	switch a.Action {
 	case workbridgev1.ActionSubmit:
 		if a.Text == "" {
@@ -989,6 +1107,7 @@ func applyKindWithCoverage(s work.State, ref, id string, a workbridgev1.Action, 
 			CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id,
 			Text: a.Text, Evidence: a.Evidence, Delivery: coverage.Delivery, ProjectVersion: coverage.ProjectVersion,
 			DeliveryReviewBasis: coverage.DeliveryReviewBasis, DeliveryReviewWatermark: coverage.DeliveryReviewWatermark,
+			MergeCheck: coverage.MergeCheck, ToPerson: a.Audience == workbridgev1.AudienceOwner,
 		})
 	case workbridgev1.ActionAsk:
 		return askQuestion(s, ref, id, a, nowMs)
@@ -1031,7 +1150,9 @@ func applyKindWithCoverage(s work.State, ref, id string, a workbridgev1.Action, 
 			part.After = append(part.After, p.AfterItems...) // existing tasks; the domain checks them (DelegateParts)
 			parts = append(parts, part)
 		}
-		return s.DelegateParts(work.DelegatePartsInput{CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, Parts: parts})
+		return s.DelegateParts(work.DelegatePartsInput{
+			CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, Parts: parts, ProjectMemory: facts.memory, Understanding: (*work.Understanding)(a.Understanding), Decision: cooperatorDecision(a.Decision),
+		})
 	case workbridgev1.ActionProposeHandover:
 		return thenSubmit(s, ref, id, a, func(s work.State) (work.State, []work.Event, []work.Outgoing, error) {
 			return s.ProposeHandover(work.ProposeHandoverInput{CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, RecipientID: a.HandoverTo})
@@ -1046,6 +1167,7 @@ func applyKindWithCoverage(s work.State, ref, id string, a workbridgev1.Action, 
 		}, workprojection.AcceptedLead(itemID))
 	case workbridgev1.ActionReviewVerdict:
 		return s.ReviewVerdict(work.ReviewVerdictInput{
+			ProjectMemory: facts.memory, Runs: facts.runs,
 			CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, Verdict: a.Verdict, Remarks: a.Remarks,
 			FixItemID: workids.Derived("fix-", ref),
 		})
@@ -1072,11 +1194,31 @@ func applyKindWithCoverage(s work.State, ref, id string, a workbridgev1.Action, 
 			})
 		}, workprojection.AcceptedRequest(a.RequestMessageID, itemID))
 	case workbridgev1.ActionAcceptPart:
-		// The actor is the participant of the attempt, which the domain takes from the execution request; the rules of
-		// D-118 and K124 (the author closes the part, nobody accepts what it submitted itself) are the domain's.
-		return thenSubmit(s, ref, id, workbridgev1.Action{}, func(s work.State) (work.State, []work.Event, []work.Outgoing, error) {
-			return s.AcceptPartWithReadCoverage(work.AcceptPartInput{CommandRef: ref, Origin: reportOrigin, ItemID: a.ItemID, ExecutionRequestID: id}, coverage)
+		return finishPartAction(s, ref, id, func(state work.State) (work.State, []work.Event, []work.Outgoing, error) {
+			return acceptPart(state, ref, id, a.ItemID, coverage, facts)
 		}, workprojection.AcceptedPart(a.ItemID))
+	case workbridgev1.ActionStopPart:
+		in := work.StopPartInput{
+			CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, ItemID: a.ItemID, Reason: a.Text,
+			NoteID: workids.Derived("pm-part-", ref),
+		}
+		if len(a.Parts) == 1 {
+			p := a.Parts[0]
+			in.Replacement = &work.DelegatePart{
+				ChildItemID: workids.Derived("item-", ref), TargetID: p.AssigneeID, Goal: p.Goal, Role: p.Role, After: p.AfterItems,
+			}
+		}
+		return finishPartAction(s, ref, id, func(state work.State) (work.State, []work.Event, []work.Outgoing, error) {
+			return state.StopPart(in)
+		}, workprojection.StoppedPart(a.ItemID))
+	case workbridgev1.ActionReturnPart:
+		return finishPartAction(s, ref, id, func(state work.State) (work.State, []work.Event, []work.Outgoing, error) {
+			return state.ReturnPart(work.ReturnPartInput{
+				CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, ItemID: a.ItemID, Reason: a.Reason,
+				Criterion: a.Criterion, OwnerQuote: (*work.OwnerQuote)(a.OwnerQuote),
+				FixItemID: workids.Derived("fix-", ref), NoteID: workids.Derived("pm-part-", ref),
+			}, coverage)
+		}, workprojection.ReturnedPart(a.ItemID))
 	case workbridgev1.ActionAssign:
 		return thenSubmit(s, ref, id, workbridgev1.Action{}, func(s work.State) (work.State, []work.Event, []work.Outgoing, error) {
 			return assignAll(s, ref, id, a.Assignments)
@@ -1165,6 +1307,39 @@ func applyKindWithCoverage(s work.State, ref, id string, a workbridgev1.Action, 
 	return s, nil, nil, fmt.Errorf("%w: unknown action %q", errActionOutput, a.Action)
 }
 
+// acceptPart attributes acceptance to the current attempt and requires its coverage of the shown result.
+func acceptPart(s work.State, ref, id, partID string, coverage work.AcceptancePageCoverage, facts projectFacts) (work.State, []work.Event, []work.Outgoing, error) {
+	return s.AcceptPartWithReadCoverage(work.AcceptPartInput{
+		ProjectMemory: facts.memory,
+		CommandRef:    ref, Origin: reportOrigin, ItemID: partID, ExecutionRequestID: id,
+	}, coverage)
+}
+
+// finishPartAction ends a board turn without reporting the board itself as a result.
+func finishPartAction(s work.State, ref, id string, op workstate.Transition, line workprojection.ServiceLine) (work.State, []work.Event, []work.Outgoing, error) {
+	for _, a := range s.Attempts {
+		if a.ExecutionRequestID != id {
+			continue
+		}
+		item, ok := s.Item(a.ItemID)
+		if ok && (item.Kind == work.ItemKindTask || item.Kind == "") && item.ReviewOf == "" && item.ReportOf == "" {
+			next, evs, outs, err := op(s)
+			if err != nil {
+				return s, nil, nil, err
+			}
+			done, more, outgoing, err := next.FinishPartAction(work.ContinueInput{
+				CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id,
+			})
+			if err != nil {
+				return s, nil, nil, err
+			}
+			return done, append(evs, more...), append(outs, outgoing...), nil
+		}
+		break
+	}
+	return thenSubmit(s, ref, id, workbridgev1.Action{}, op, line)
+}
+
 // runsCoordination reports whether the attempt of the execution request runs a coordination item, the only item whose turns the
 // domain counts as idle or moving (K123).
 func runsCoordination(s work.State, executionRequestID string) bool {
@@ -1189,24 +1364,26 @@ func idleObserveTurn(s work.State, ref, id, itemID string) (work.State, []work.E
 
 // askQuestion asks the question of an ask action. In schema v2 the question goes to the participant it names, and one to
 // a participant other than the representative is an internal question: the person never sees it, and it opens the inbox
-// item of the addressee when that has none. A run of schema v1 asks the person, as before cooperation: its addressee
-// is not passed, because a Core that predates cooperation would publish the question to the person whatever it says.
+// item of the addressee when that has none. A run of schema v1 names no participant, as before cooperation. A question for
+// the person goes through the representative when the domain says so ([work.State.AskGoesToLead], D-246).
 func askQuestion(s work.State, ref, id string, a workbridgev1.Action, nowMs int64) (work.State, []work.Event, []work.Outgoing, error) {
 	in := work.AskInput{CommandRef: ref, Origin: reportOrigin, ExecutionRequestID: id, QuestionID: workids.Derived("q-", ref), Text: a.Question, NowMs: nowMs, Sheet: string(a.Sheet)}
 	for _, o := range a.Options {
 		in.Options = append(in.Options, work.QuestionOption{Label: o.Label, Value: o.Value})
 	}
-	if internalAskAllowed(s, id) || a.AddressedTo == workbridgev1.OwnerViaCoordinator {
+	switch {
+	case a.AddressedTo == workbridgev1.OwnerViaCoordinator:
+		in.ViaCoordinator = true
+	case internalAskAllowed(s, id):
 		in.AddressedTo = a.AddressedTo
-		target := a.AddressedTo
-		if target == workbridgev1.OwnerViaCoordinator {
-			in.ViaCoordinator = true
-			in.AddressedTo = ""
-			target = s.Work.RepresentativeID
-		}
-		if target != "" && (target != s.Work.RepresentativeID || in.ViaCoordinator) && s.NeedsInbox(target) {
-			in.InboxItemID = workids.Derived("inbox-", ref)
-		}
+	}
+	target := in.AddressedTo
+	if in.ViaCoordinator || s.AskGoesToLead(id, in.AddressedTo) {
+		in.ViaCoordinator, in.AddressedTo = true, ""
+		target = s.Work.RepresentativeID
+	}
+	if target != "" && (target != s.Work.RepresentativeID || in.ViaCoordinator) && s.NeedsInbox(target) {
+		in.InboxItemID = workids.Derived("inbox-", ref)
 	}
 	return s.Ask(in)
 }

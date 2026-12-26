@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/ports/workstate"
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
@@ -53,6 +54,35 @@ func TestProviderLimitReportHoldsTheWorkWithoutSpendingAnAttempt(t *testing.T) {
 	_ = r.restart()
 	if res := r.schedule(t); len(r.st.states[testWorkID].Attempts) != 1 {
 		t.Fatalf("a held work scheduled after the restart: %+v", res)
+	}
+}
+
+// TestIdleProviderLimitReportLeavesNothingToDecide (IMPL-129): with the proof of the host that the turn did nothing the item is ready again under the
+// hold, and the proof is not kept in the reason the owner reads.
+func TestIdleProviderLimitReportLeavesNothingToDecide(t *testing.T) {
+	r := newRig()
+	r.results.WithClock(&stepClock{now: time.Date(2026, 11, 5, 15, 0, 0, 0, time.UTC)})
+	r.register(t)
+	r.accept(t, "accept-1", "msg-1")
+	r.schedule(t)
+	if _, err := r.deliver.Execute(context.Background()); err != nil {
+		t.Fatalf("deliver: %v", err)
+	}
+	execID := r.execID(t)
+	const reason = "provider_limit:2026-11-05T15:40:00Z"
+	req := ResultRequest{WorkID: testWorkID, Report: workstate.ExecutionReport{ExecutionRequestID: execID, Status: workstate.ExecutionFailed, Reason: workbridgev1.IdleProviderLimit(reason)}}
+	for range 2 {
+		if _, err := r.results.Execute(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	it := r.item(t, "item-1")
+	hold := r.st.states[testWorkID].Hold
+	if it.State != work.ItemReady || it.Attempts != 0 || it.FailureReason != reason || hold == nil || hold.UntilMs != time.Date(2026, 11, 5, 15, 40, 0, 0, time.UTC).UnixMilli() {
+		t.Fatalf("item %+v hold %+v, want ready under the hold until the reset", it, hold)
+	}
+	if a := r.attemptOf(t, execID); a.Outcome != work.OutcomeLimited || a.FailureReason != reason {
+		t.Fatalf("attempt = %+v", a)
 	}
 }
 

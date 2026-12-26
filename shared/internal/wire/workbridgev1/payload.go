@@ -108,6 +108,8 @@ type PayloadResult struct {
 	SubmittedBy string        `json:"submittedBy"`
 	Text        PayloadText   `json:"text"`
 	Evidence    []PayloadText `json:"evidence"`
+	// ToPerson marks an inbox result the representative sent to the Work conversation.
+	ToPerson bool `json:"toPerson,omitempty"`
 	// ServiceAction is the word of the action of the representative whose one-line service result Text is (IMPL-071 N31); absent
 	// for every result in the words of a participant and from the payload of a computer before it, so the payload of before
 	// encodes as it did and Core reads the absence as "not a service result", never as a word. A Core that predates the field
@@ -389,14 +391,19 @@ const (
 	MaxWorkResultPathBytes = 512
 )
 
-// PayloadDecision is one active entry of the journal of the decisions of a work (IMPL-071, D-147): its id, its one line of text, the time it was
-// recorded in milliseconds and whether it came from the note of a work this one continues. The message of the owner it rests on stays with the
-// local core.
+// PayloadDecision is an ordinary decision or a project condition in the owner's journal (D-147, D-248).
+// Project conditions include a short excerpt of the source and remain visible when the owner removes them.
 type PayloadDecision struct {
-	ID        string `json:"id"`
-	Text      string `json:"text"`
-	AtMs      int64  `json:"atMs,omitempty"`
-	Inherited bool   `json:"inherited,omitempty"`
+	ID          string `json:"id"`
+	Text        string `json:"text"`
+	AtMs        int64  `json:"atMs,omitempty"`
+	Inherited   bool   `json:"inherited,omitempty"`
+	Kind        string `json:"kind,omitempty"`
+	Key         string `json:"key,omitempty"`
+	Basis       string `json:"basis,omitempty"`
+	Quote       string `json:"quote,omitempty"`
+	SourceTitle string `json:"sourceTitle,omitempty"`
+	Removed     bool   `json:"removed,omitempty"`
 }
 
 // PayloadDecisions is the whole list of the active entries of the journal: a payload that carries it replaces what the projection holds, so a
@@ -405,8 +412,8 @@ type PayloadDecisions struct {
 	Entries []PayloadDecision `json:"entries"`
 }
 
-// MaxPayloadDecisions bounds the entries of PayloadDecisions; it equals work.MaxDecisions.
-const MaxPayloadDecisions = 40
+// MaxPayloadDecisions bounds the journal snapshot to 40 ordinary decisions and 12 project conditions.
+const MaxPayloadDecisions = 52
 
 // MaxPayloadDecisionBytes bounds the text of one entry of PayloadDecisions; it equals work.MaxDecisionBytes.
 const MaxPayloadDecisionBytes = 400

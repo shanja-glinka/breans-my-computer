@@ -9,7 +9,7 @@ import (
 // ValidComputerHelp validates the model's entire bounded, closed help vocabulary.
 func ValidComputerHelp(need, diagnosis, instruction string) bool {
 	switch need {
-	case "desktop_tool", "desktop_permission", "gui_session", "cli_missing", "provider_login", "other":
+	case "desktop_tool", "desktop_permission", "gui_session", "cli_missing", "provider_login", "other", "task", "role", "skill":
 	default:
 		return false
 	}

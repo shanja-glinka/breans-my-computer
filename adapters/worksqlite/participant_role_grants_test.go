@@ -228,12 +228,6 @@ func TestMigrationFifteenKeepsLegacyParticipantsUnknown(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Version 31 added the journal of the decisions of a work and the announcement of it by Core (IMPL-071, D-147).
-	for _, drop := range []string{"DROP TABLE work_decisions", "ALTER TABLE works DROP COLUMN decisions"} {
-		if _, err := db.Exec(drop); err != nil {
-			t.Fatal(err)
-		}
-	}
 	// Version 30 added the announcement of the resources by Core.
 	if _, err := db.Exec("ALTER TABLE works DROP COLUMN resources"); err != nil {
 		t.Fatal(err)
@@ -246,6 +240,12 @@ func TestMigrationFifteenKeepsLegacyParticipantsUnknown(t *testing.T) {
 		}
 	}
 	dropLocalChatTables(t, db)
+	// Version 31 added the journal of the decisions of a work and the announcement of it by Core (IMPL-071, D-147).
+	for _, drop := range []string{"DROP TABLE work_decisions", "ALTER TABLE works DROP COLUMN decisions"} {
+		if _, err := db.Exec(drop); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// Remove local Work configuration, agent grants, the inbox index and duty timers from later steps.
 	for _, drop := range []string{"DROP TABLE work_resource", "DROP TRIGGER local_agent_plans_revoke_on_delete", "DROP TRIGGER local_agent_plans_revoke_on_grant_update", "DROP TABLE local_agent_plan_events", "DROP TABLE local_agent_plan_receipts", "DROP TABLE local_agent_plans", "DROP TABLE local_factory_receipts", "DROP TABLE local_agent_definitions", "ALTER TABLE works DROP COLUMN local_cooperator_id", "ALTER TABLE works DROP COLUMN local_only", "DROP TABLE agent_post_grants", "DROP INDEX peer_messages_inbox", "DROP TABLE duty_timers", "DROP TABLE IF EXISTS journal_epoch", "DROP TABLE IF EXISTS publication_provenance_floor", "DROP TABLE IF EXISTS publication_provenance"} {
 		if _, err := db.Exec(drop); err != nil {

@@ -361,7 +361,8 @@ func (s State) pendingRecords(participantID string) []inboxRecord {
 		}
 	}
 	for i, q := range s.Questions {
-		if q.internal() && q.AddressedTo == participantID && q.Seq > p.InboxCursor && s.questionWaiting(i) {
+		if q.internal() && q.AddressedTo == participantID && q.Seq > 0 &&
+			(q.Seq > p.InboxCursor || participantID == s.Work.RepresentativeID) && s.questionWaiting(i) {
 			out = append(out, inboxRecord{seq: q.Seq, peer: -1, question: i, signal: -1})
 		}
 	}
@@ -380,6 +381,10 @@ func (s State) pendingRecords(participantID string) []inboxRecord {
 // carry it, with everything after it, past the inbox.
 func (s State) taskRecords(participantID string) []inboxRecord {
 	recs := s.pendingRecords(participantID)
+	if participantID == s.Work.RepresentativeID && s.openInbox(participantID) >= 0 {
+		// The dedicated inbox handles its questions without closing a request as a service receipt.
+		recs = slices.DeleteFunc(recs, func(r inboxRecord) bool { return r.question >= 0 })
+	}
 	for _, r := range recs {
 		if r.signal < 0 || s.Signals[r.signal].Kind != SignalOwnerFollowup {
 			continue
@@ -429,7 +434,7 @@ func (s State) recordEntry(r inboxRecord) string {
 	q := s.Questions[r.question]
 	instruction := "reply with the answer action naming this question"
 	if q.AddressedTo == s.Work.RepresentativeID {
-		instruction = "forward to the owner with relay_question and this question ID"
+		instruction = "answer it, forward to the owner with relay_question, or take it down with dismiss_question; use this question ID"
 	}
 	head := fmt.Sprintf("question from %s (id %s, item [%s]; %s)", frameToken(q.AskedBy), frameToken(q.ID), frameToken(q.ItemID), instruction)
 	text, _ := frame(q.ID, framePeerMessage, q.AskedBy, sourceParticipant, q.Text, len(q.Text))
@@ -492,7 +497,7 @@ func (c *contextBuilder) recordsSection(s State, participantID string, recs []in
 			c.out.WriteString("\n")
 		}
 		used += size
-		upTo = recs[i].seq
+		upTo = max(upTo, recs[i].seq)
 		i = j
 		shownRecs = j
 	}

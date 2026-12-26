@@ -16,12 +16,15 @@ const (
 	TeamWorkAnswer = "answer"
 	// TeamWorkStatus tells how the latest works and the teams being made go.
 	TeamWorkStatus = "status"
+	// TeamWorkKeep points to the owner button.
+	TeamWorkKeep = "keep"
+	// TeamWorkStop ends assembly or an active trial.
+	TeamWorkStop = "stop"
 )
 
-// TeamWorkToolProfile reports whether a catalogue may carry the tool: the live turns of the owner's personal chat alone. A group, a run of an
-// assignment and a turn of the agent's own initiative never have it.
+// TeamWorkToolProfile allows personal messages and the placement used by a project choice (D-247).
 func TeamWorkToolProfile(profile string) bool {
-	return profile == ToolProfileText || profile == ToolProfileComputer
+	return profile == ToolProfileText || profile == ToolProfileComputer || assignmentToolProfile(profile)
 }
 
 // Values of [TeamWorkFolder].Kind.
@@ -30,6 +33,8 @@ const (
 	TeamWorkFolderNew = "new"
 	// TeamWorkFolderSame goes on with the project of an earlier work.
 	TeamWorkFolderSame = "same"
+	// TeamWorkFolderChoose requests a folder from the owner.
+	TeamWorkFolderChoose = "choose"
 )
 
 // TeamWorkFolder is the project folder of a work; absent makes a new one named after the work when the team works in a folder.
@@ -43,11 +48,13 @@ type TeamWorkFolder struct {
 
 // TeamWorkArgs are the arguments of [ToolTeamWork].
 type TeamWorkArgs struct {
-	Op         string          `json:"op"`
-	TeamID     string          `json:"teamId,omitempty"`
-	Title      string          `json:"title,omitempty"`
-	ComputerID string          `json:"computerId,omitempty"`
-	Folder     *TeamWorkFolder `json:"folder,omitempty"`
+	ProjectTeam bool            `json:"projectTeam,omitempty"`
+	Job         bool            `json:"job,omitempty"`
+	Op          string          `json:"op"`
+	TeamID      string          `json:"teamId,omitempty"`
+	Title       string          `json:"title,omitempty"`
+	ComputerID  string          `json:"computerId,omitempty"`
+	Folder      *TeamWorkFolder `json:"folder,omitempty"`
 	// Finish asks the team to lead the project until its result is ready.
 	Finish bool `json:"finish,omitempty"`
 	// Note is what the assistant adds to the owner's words.
@@ -67,12 +74,20 @@ func (a TeamWorkArgs) Validate() error {
 			return ErrInvalid
 		}
 		return nil
+	case TeamWorkKeep, TeamWorkStop:
+		if a.ID == "" || a != (TeamWorkArgs{Op: a.Op, ID: a.ID}) {
+			return ErrInvalid
+		}
+		return nil
 	case TeamWorkAnswer:
 		if a.ID == "" || a.Text == "" || a != (TeamWorkArgs{Op: a.Op, ID: a.ID, Text: a.Text}) {
 			return ErrInvalid
 		}
 		return nil
 	case TeamWorkStart, TeamWorkAssemble:
+		if a.Job && !a.ProjectTeam || a.ProjectTeam && (a.Op != TeamWorkAssemble || a.Folder == nil || a.Folder.Kind == TeamWorkFolderNew) {
+			return ErrInvalid
+		}
 		if (a.Op == TeamWorkStart) != (a.TeamID != "") || a.Title == "" || a.SourcePosition < 0 || a.ID != "" || a.Text != "" {
 			return ErrInvalid
 		}
@@ -80,6 +95,10 @@ func (a TeamWorkArgs) Validate() error {
 			switch f.Kind {
 			case TeamWorkFolderNew:
 				if f.WorkID != "" {
+					return ErrInvalid
+				}
+			case TeamWorkFolderChoose:
+				if !a.ProjectTeam || f.Name != "" || f.WorkID != "" {
 					return ErrInvalid
 				}
 			case TeamWorkFolderSame:

@@ -169,7 +169,7 @@ func (s State) keepPartialOwnerAnswer(messageIndex int, cmd RouteOwnerMessageInp
 	if err := checkSheet(f.Sheet, false, len(f.Options) > 0); err != nil {
 		return s, nil, nil, err
 	}
-	if old := s.Questions[qi]; old.Choice {
+	if old := s.Questions[qi]; old.Choice || old.ServiceAction == ServiceInterruptedAction {
 		return s, nil, nil, fmt.Errorf("%w: question %q takes only one of its offered answers, a partial answer does not replace it", ErrInvalid, old.ID)
 	}
 	next := s.clone()
@@ -214,15 +214,16 @@ func (s State) RelayOwnerQuestion(cmd RelayOwnerQuestionInput) (State, []Event, 
 	if err := s.begin(cmd.CommandRef, cmd.Origin); err != nil {
 		return s, nil, nil, err
 	}
-	att, ok := s.representativeAttempt(cmd.ExecutionRequestID)
-	if !ok {
+	ai := s.attemptIndex(cmd.ExecutionRequestID)
+	if !s.isCurrentRepresentativeAttempt(ai) {
 		return s, nil, nil, fmt.Errorf("%w: only the current representative forwards a question", ErrForbidden)
 	}
 	if err := s.refuseStopped("forwarding a question to the owner"); err != nil {
 		return s, nil, nil, err
 	}
+	att := s.Attempts[ai]
 	q, ok := s.unrelayedOwnerQuestion(cmd.QuestionID, att.ParticipantID)
-	if !ok || q.Seq > att.Snapshot.InboxUpTo {
+	if !ok || q.Seq <= 0 || q.Seq > att.Snapshot.InboxUpTo {
 		return s, nil, nil, fmt.Errorf("%w: the original question was not delivered or no longer awaits forwarding", ErrInvalidTransition)
 	}
 	next := s.clone()
@@ -303,21 +304,25 @@ func (s State) DismissQuestion(cmd DismissQuestionInput) (State, []Event, []Outg
 	if s.disposition(ai) != threadcore.DispositionJudge || !s.questionWaiting(qi) {
 		return s, nil, nil, fmt.Errorf("%w: the question is no longer waiting", ErrInvalidTransition)
 	}
-	actor, q := s.Attempts[ai].ParticipantID, s.Questions[qi]
+	att, q := s.Attempts[ai], s.Questions[qi]
+	actor := att.ParticipantID
 	if err := s.refuseAmbient(actor, "dismissing a question"); err != nil {
 		return s, nil, nil, err
 	}
 	_, representative := s.representativeAttempt(cmd.ExecutionRequestID)
 	forwardedByRepresentative := representative && q.ToPerson && q.AddressedTo == actor &&
 		strings.HasPrefix(q.ID, ownerRelayPrefix)
-	if actor != q.AskedBy && !forwardedByRepresentative {
-		return s, nil, nil, fmt.Errorf("%w: only the asker or their forwarding representative can dismiss the question", ErrForbidden)
+	shownToRepresentative := s.isCurrentRepresentativeAttempt(ai) && q.internal() && q.AddressedTo == actor &&
+		q.Seq > 0 && q.Seq <= att.Snapshot.InboxUpTo
+	if actor != q.AskedBy && !forwardedByRepresentative && !shownToRepresentative {
+		return s, nil, nil, fmt.Errorf("%w: only the asker or the representative handling the question can dismiss it", ErrForbidden)
 	}
 	next := s.clone()
 	itemIndex := s.itemIndex(q.ItemID)
 	events := make([]Event, 0, 3)
 	if cmd.KeepQuestionID == "" {
 		events = append(events, endWait(&next, itemIndex, EventQuestionDismissed, cmd.CommandRef, cmd.Origin))
+		settleAskedAction(&next, q, "")
 	} else {
 		keep := s.questionIndex(cmd.KeepQuestionID)
 		item := s.Items[itemIndex]
@@ -393,6 +398,7 @@ func (s State) dismissByOwnerWord(cmd DismissQuestionInput) (State, []Event, []O
 		var ev Event
 		if x := next.Items[ii]; x.State == ItemWaiting && x.WaitReason == WaitQuestion {
 			ev = endWait(&next, ii, EventQuestionDismissed, cmd.CommandRef, cmd.Origin)
+			settleAskedAction(&next, q, "")
 		} else {
 			ev = newEvent(&next, EventQuestionDismissed, q.ItemID, cmd.CommandRef, cmd.Origin)
 		}

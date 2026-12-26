@@ -136,6 +136,8 @@ type PersonalRoleToolQuery struct {
 type PersonalRoleToolPermit struct {
 	Dispatch PermitRequest
 	Grant    orchv1.PersonalRoleGrant
+	// FileChanges reports that the computer announced it can change the owner's files and return them (D-240).
+	FileChanges bool
 }
 
 // PersonalRoleToolAuthority validates lease/fence, personal host route, and the frozen role grant.
@@ -145,10 +147,10 @@ type PersonalRoleToolAuthority interface {
 
 // PersonalRoleToolOrigin checks the accepted Messenger task against the current binding before each invocation.
 type PersonalRoleToolOrigin interface {
-	CheckPersonalRoleTool(context.Context, PersonalRoleToolPermit, string) (allowed bool, reason string, err error)
+	CheckPersonalRoleTool(context.Context, PersonalRoleToolPermit, string) (orchv1.PersonalRoleToolCheckResponse, error)
 }
 
 // PersonalRoleToolLink asks Orchestrator for a fresh role authorization; it never sends command data or authority identity.
 type PersonalRoleToolLink interface {
-	PersonalRoleTool(context.Context, string, int64, string, map[string]string) (allowed bool, reason string, err error)
+	PersonalRoleTool(context.Context, string, int64, string, map[string]string) (allowed bool, reason, ownerWords string, err error)
 }

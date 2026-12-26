@@ -30,6 +30,7 @@ type toolUse struct {
 	turn   uint64
 	name   string
 	result bool
+	parent string
 }
 
 // thread is one Claude Code session of the server: its process (at most one at a time), its turn and inputs, and the MCP handler
@@ -43,28 +44,31 @@ type thread struct {
 	// sendMu serializes turn reservation and stdin admission across all kinds of writes.
 	sendMu sync.Mutex
 
-	mu            sync.Mutex
-	spec          ports.ThreadSpec
-	cwd           string
-	handler       http.Handler
-	bearer        string
-	protected     bool
-	proc          *process
-	resumeMissing bool
-	activeTurn    string
-	turnSerial    uint64
-	turnStarted   bool
-	interrupted   bool
-	refusal       ports.ErrorKind // why the provider refuses the active turn (noteRefusal)
-	limitUntil    time.Time
-	failedInput   string // how an earlier input of the active turn failed; "" when none did
-	pending       []pendingInput
-	written       map[string]struct{}
-	toolUses      map[string]toolUse
-	searched      bool // the model has used the web search or the fetch of the CLI
-	toolChanged   chan struct{}
-	controls      map[string]pendingControl
-	usage         ports.AgentUsage
+	mu              sync.Mutex
+	spec            ports.ThreadSpec
+	cwd             string
+	handler         http.Handler
+	bearer          string
+	protected       bool
+	proc            *process
+	resumeMissing   bool
+	activeTurn      string
+	turnSerial      uint64
+	turnStarted     bool
+	interrupted     bool
+	refusal         ports.ErrorKind // why the provider refuses the active turn (noteRefusal)
+	limitUntil      time.Time
+	failedInput     string // how an earlier input of the active turn failed; "" when none did
+	pending         []pendingInput
+	written         map[string]struct{}
+	toolUses        map[string]toolUse
+	nativeApprovals map[string]nativeApproval
+	activeAgents    int
+	searched        bool // the model has used the web search or the fetch of the CLI
+	searchedTurn    string
+	toolChanged     chan struct{}
+	controls        map[string]pendingControl
+	usage           ports.AgentUsage
 }
 
 // newThread returns a thread with no process yet.
@@ -117,6 +121,8 @@ func (t *thread) journalCwd() string {
 // clearTurn ends the bookkeeping of the running turn; the caller holds mu.
 func (t *thread) clearTurn() {
 	t.activeTurn = ""
+	clear(t.nativeApprovals)
+	t.activeAgents = 0
 	t.turnStarted = false
 	t.interrupted = false
 	t.refusal, t.limitUntil, t.failedInput = "", time.Time{}, ""

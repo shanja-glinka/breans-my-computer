@@ -146,6 +146,18 @@ func TestWithHelperFilesIsHostOwnedWhateverTheReport(t *testing.T) {
 	if _, err := os.Stat(w.helperRunPath("attempt-1")); !os.IsNotExist(err) {
 		t.Fatalf("the record of the run is removed with its result: %v", err)
 	}
+	// The same report reaches the owner when the helper left no file, with a working folder and without one: a changed price list is done work.
+	for i, at := range []string{t.TempDir(), ""} {
+		attempt := "attempt-text-" + string(rune('a'+i))
+		if err := w.saveHelperRun(attempt, helperRun{Files: loopv1.HelperFilesMax, FileBytes: loopv1.HelperFileMaxBytes}); err != nil {
+			t.Fatal(err)
+		}
+		got, _ = w.withHelperFiles(t.Context(), attempt, at, plain, nil)
+		output.Reply = ""
+		if json.Unmarshal(got.Output, &output) != nil || output.Reply != plain.RawText || string(got.Files) != "[]" {
+			t.Fatalf("plain report without files: %s %s", got.Output, got.Files)
+		}
+	}
 	// A reply that is null or blank is a missing one: the files still go, under a reply Messenger accepts (IMPL-085 review N06).
 	for i, report := range []string{`{"reply":null}`, `{"reply":"  \n"}`} {
 		attempt := "attempt-null-" + string(rune('a'+i))
@@ -276,7 +288,7 @@ func TestHelperSkillCopyIsBoundToTheFilesThatWereRead(t *testing.T) {
 	if err := os.WriteFile(script, []byte("print(1)"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	local := NewLocalSkills(LocalSkillsConfig{Roots: func() ([]string, bool) { return []string{root}, true }})
+	local := localSkillsWithPermission(root)
 	found, _ := local.scan(context.Background())
 	var key string
 	for k := range found {

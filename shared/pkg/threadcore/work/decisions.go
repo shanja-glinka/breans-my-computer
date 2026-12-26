@@ -41,9 +41,18 @@ type Decision struct {
 	Text            string
 	SourceMessageID string `json:",omitempty"`
 	AtMs            int64
-	Inherited       bool  `json:",omitempty"`
-	Removed         bool  `json:",omitempty"`
-	RemovedAtMs     int64 `json:",omitempty"`
+	Inherited       bool     `json:",omitempty"`
+	Removed         bool     `json:",omitempty"`
+	RemovedAtMs     int64    `json:",omitempty"`
+	Kind            string   `json:",omitempty"`
+	Basis           string   `json:",omitempty"`
+	Key             string   `json:",omitempty"`
+	Quote           string   `json:",omitempty"`
+	SourceWorkID    string   `json:",omitempty"`
+	SourceTitle     string   `json:",omitempty"`
+	OwnerID         string   `json:",omitempty"`
+	Roots           []string `json:",omitempty"`
+	RemovedBy       string   `json:",omitempty"`
 }
 
 // DecisionDraft is an entry that is about to be added: its text and the message of the owner it names, or none.
@@ -84,10 +93,10 @@ func CleanDecisionText(text string) string {
 	return strings.TrimSpace(text)
 }
 
-// DecisionsUsage returns how many active entries the list has and how many bytes their texts take.
+// DecisionsUsage counts active ordinary decisions and the bytes their texts take.
 func DecisionsUsage(list []Decision) (count, bytes int) {
 	for _, d := range list {
-		if !d.Removed {
+		if d.Kind == "" && !d.Removed {
 			count++
 			bytes += len(d.Text)
 		}
@@ -105,11 +114,11 @@ func DecisionsNearlyFull(count, bytes int) bool {
 	return count*100 >= DecisionsNearlyFullPercent*MaxDecisions || bytes*100 >= DecisionsNearlyFullPercent*MaxDecisionsBytes
 }
 
-// ActiveDecisions returns the entries of the journal that were not removed, in the order they were recorded.
+// ActiveDecisions returns the active ordinary decisions in the order they were recorded.
 func (s State) ActiveDecisions() []Decision {
 	var out []Decision
 	for _, d := range s.Decisions {
-		if !d.Removed {
+		if d.Kind == "" && !d.Removed {
 			out = append(out, d)
 		}
 	}
@@ -238,7 +247,7 @@ func (s State) ReviseDecisions(cmd ReviseDecisionsInput) (State, []Event, []Outg
 	var removed []string
 	for _, id := range cmd.Remove {
 		i := slices.IndexFunc(next.Decisions, func(d Decision) bool { return d.ID == id })
-		if i < 0 || next.Decisions[i].Removed || slices.Contains(removed, id) {
+		if i < 0 || next.Decisions[i].Kind != "" || next.Decisions[i].Removed || slices.Contains(removed, id) {
 			return s, nil, nil, coded(ErrNotFound, CodeDecisionUnknown, "decision %q is not an active entry of the journal", id)
 		}
 		removed = append(removed, id)
@@ -249,7 +258,7 @@ func (s State) ReviseDecisions(cmd ReviseDecisionsInput) (State, []Event, []Outg
 		if err := s.checkDecisionDraft(draft); err != nil {
 			return s, nil, nil, err
 		}
-		if slices.ContainsFunc(next.Decisions, func(d Decision) bool { return !d.Removed && d.Text == draft.Text }) {
+		if slices.ContainsFunc(next.Decisions, func(d Decision) bool { return d.Kind == "" && !d.Removed && d.Text == draft.Text }) {
 			return s, nil, nil, coded(ErrConflict, CodeDecisionDuplicate, "an entry says %q already", draft.Text)
 		}
 		next.Decisions = append(next.Decisions, Decision{ID: nextDecisionID(next.Decisions), Text: draft.Text, SourceMessageID: draft.SourceMessageID, AtMs: cmd.NowMs})
@@ -267,7 +276,7 @@ func inheritDecisions(list []Decision, texts []string, nowMs int64) []Decision {
 	for _, raw := range texts {
 		text := CleanDecisionText(raw)
 		if !ValidDecisionText(text) || !DecisionsFit(count+1, bytes+len(text)) ||
-			slices.ContainsFunc(list, func(d Decision) bool { return !d.Removed && d.Text == text }) {
+			slices.ContainsFunc(list, func(d Decision) bool { return d.Kind == "" && !d.Removed && d.Text == text }) {
 			continue
 		}
 		list = append(slices.Clone(list), Decision{ID: nextDecisionID(list), Text: text, AtMs: nowMs, Inherited: true})

@@ -26,10 +26,13 @@ var errNoLiveLogin = errors.New("no provider login can serve the live conversati
 // errLiveLoginGone is the failure of a conversation whose login was removed, or whose generation changed.
 var errLiveLoginGone = errors.New("the provider login of the live conversation is gone")
 
-// liveRun is the login a live turn runs on: the route the registry gave, and the function that ends its count of running turns.
+// liveRun is the login a live turn runs on: the route the registry gave, and the function that ends its count of running turns. circle
+// tells a turn whose login was chosen among several, and which may go on to the next one, from a turn of an executor that always runs on
+// the computer's own login.
 type liveRun struct {
-	route LoginRoute
-	end   func()
+	route  LoginRoute
+	end    func()
+	circle bool
 }
 
 // WithLogins gives the live loop the provider logins of this computer (IMPL-084 D-192 §8): a new Codex conversation starts on the login the
@@ -78,11 +81,12 @@ func (l *AssistantLoops) chooseLive(s *loopSession, executor string, fresh bool)
 		// A turn carried off a login goes on round the circle of the conversation (IMPL-087 r3 N02): after the login it left, in the owner's
 		// order, never back to a login it already left, so A → B never comes back to A while C can run it.
 		route, ok = l.logins.SelectAfter(loopExecutorCodex, l.logins.Circle(liveCircleJob(s.key), loopExecutorCodex), l.liveCapable, now)
-	case !l.logins.Available(loopExecutorCodex, "", l.liveCapable, now):
-		// Every login waits: for its limit, a sign-in, a payment or an answer. A live turn is not started on the login whose limit ends first,
-		// as Select would choose for a turn of Work that waits for it: the provider would refuse it again at once. The input ends with the typed
-		// cause instead — when every login is limited, the limit with the earliest reset, which the chat shows as «limit until …» — and the next
-		// input after the reset runs as usual (D-192 item 13, IMPL-087 R4-02). Nothing is chosen, so no switch is recorded.
+	case !l.logins.Available(loopExecutorCodex, "", l.liveCapable, now) && !l.logins.AwaitsSignIn(loopExecutorCodex, l.liveCapable, now):
+		// Every login waits: for its limit, a payment, a confirmation or an answer. A live turn is not started on the login whose limit ends
+		// first, as Select would choose for a turn of Work that waits for it: the provider would refuse it again at once. The input ends with the
+		// typed cause instead — when every login is limited, the limit with the earliest reset, which the chat shows as «limit until …» — and the
+		// next input after the reset runs as usual (D-192 item 13, IMPL-087 R4-02). Nothing is chosen, so no switch is recorded. A login that
+		// waits for a sign-in is tried: the person signs in again outside Breans and then repeats the message (D-232 item 2).
 	default:
 		route, ok = l.logins.Select(loopExecutorCodex, l.liveCapable, now)
 	}
@@ -187,18 +191,30 @@ func serverKeyOf(key string, login providerlogins.Login, own bool) string {
 	return key + "\x00login\x00" + login.ID + "#" + strconv.FormatInt(login.Generation, 10)
 }
 
-// liveBegin counts the turn that just started on the login the session chose. It returns nothing and holds nothing: the count ends once,
-// in [AssistantLoops.liveEnded]. The caller holds s.mu.
-func (l *AssistantLoops) liveBegin(s *loopSession) {
-	if s.liveChoice == nil || l.logins == nil {
+// liveBegin counts the turn that just started on the login it runs on: the one the session chose, or the computer's own login for an
+// executor whose conversations have no circle (Claude), so that what the provider says of that login is known to every screen and to the
+// turns of Work (IMPL-129). It holds nothing: the count ends once, in [AssistantLoops.liveEnded]. The caller holds s.mu.
+func (l *AssistantLoops) liveBegin(s *loopSession, executor string) {
+	if l.logins == nil {
 		return
+	}
+	run := &liveRun{circle: s.liveChoice != nil}
+	if run.circle {
+		run.route = *s.liveChoice
+		// The trial of an unchecked login belongs to the turn from now on: its outcome releases it.
+		s.liveChoice.Trial = false
+	} else {
+		login, ok := l.logins.Default(executorOf(executor))
+		if !ok {
+			return
+		}
+		run.route = LoginRoute{Login: login}
 	}
 	if s.liveTurn != nil && s.liveTurn.end != nil {
 		s.liveTurn.end()
 	}
-	s.liveTurn = &liveRun{route: *s.liveChoice, end: l.logins.Begin(*s.liveChoice)}
-	// The trial of an unchecked login belongs to the turn from now on: its outcome releases it.
-	s.liveChoice.Trial = false
+	run.end = l.logins.Begin(run.route)
+	s.liveTurn = run
 }
 
 // liveTaken takes the running turn's login away from s, so that its outcome is recorded and its count ends once. The caller holds s.mu.
@@ -254,7 +270,7 @@ func (l *AssistantLoops) liveRequeue(s *loopSession, inputs []string, ev ports.A
 	run := s.liveTurn
 	now := l.cfg.Now()
 	outcome := liveOutcome(ev, now)
-	if l.logins == nil || run == nil || len(inputs) == 0 || !switchOutcome(outcome) {
+	if l.logins == nil || run == nil || !run.circle || len(inputs) == 0 || !switchOutcome(outcome) {
 		return false
 	}
 	if !untouched(s, inputs) {

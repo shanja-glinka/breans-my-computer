@@ -305,6 +305,7 @@ func (b *Bridge) Start(ctx context.Context, req work.Outgoing) (workstate.Execut
 	}
 	if framed {
 		body.Development = snap.Development
+		body.ProjectRead = snap.ProjectRead
 		body.Role, body.Context, body.Schema, body.SchemaKind = snap.Role, snap.Context, snap.Schema, snap.SchemaKind
 		if snap.SessionKey != "" {
 			// The session of the task (IMPL-072 A1): only a work whose Core announced it has a key, so an older Core never reads one.

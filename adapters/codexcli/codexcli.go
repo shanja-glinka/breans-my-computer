@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/producttools"
+
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/clisupport"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/models"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/hostworker/clipolicy"
@@ -297,7 +299,7 @@ func argsWith(turn ports.Turn, schemaPath string, overrides []string, ws *orch.W
 	for _, setting := range computerUseSettings(turn) {
 		common = append(common, "-c", setting)
 	}
-	if turn.AssistantMCPAddress != "" && turn.Tools == "none" {
+	if turn.AssistantMCPAddress != "" && turn.Tools == "none" || turn.Tools == producttools.FactsPolicy && turn.RichCheckAddress != "" {
 		common = append(common, "-c", webSearchSetting(true))
 	}
 	for _, setting := range assistantSettings(turn) {
@@ -611,7 +613,7 @@ func (e *Executor) run(ctx context.Context, turn ports.Turn, ws *orch.WorkspaceP
 		}
 		return ports.TurnResult{}, errors.Join(started, err)
 	}
-	result, err = Parse(out, events)
+	result, err = parseTurn(out, events, turn.Tools == producttools.FactsPolicy, turn.HelperReads)
 	if err != nil {
 		if refused := refusedBeforeWork(out); refused != nil {
 			err = errors.Join(err, refused)
@@ -734,28 +736,44 @@ func refusedBeforeWork(out []byte) error {
 // turn.completed carries per-turn usage. turn.failed or a stream without
 // turn.completed fails the turn; "error" events are reconnect notices.
 func Parse(out []byte, events chan<- ports.TurnEvent) (ports.TurnResult, error) {
+	return parseTurn(out, events, false, nil)
+}
+
+func parseTurn(out []byte, events chan<- ports.TurnEvent, facts bool, reads ports.HelperReads) (ports.TurnResult, error) {
 	var result ports.TurnResult
 	completed, lastError, begun := false, "", false
 	scanner := bufio.NewScanner(bytes.NewReader(out))
 	scanner.Buffer(make([]byte, 64<<10), 16<<20)
 	for scanner.Scan() {
 		line := bytes.TrimSpace(scanner.Bytes())
-		if len(line) == 0 || line[0] != '{' {
+		if len(line) == 0 {
 			continue
 		}
 		var ev event
-		if json.Unmarshal(line, &ev) != nil {
+		if line[0] != '{' || json.Unmarshal(line, &ev) != nil {
+			if reads != nil {
+				reads.Foreign()
+			}
 			continue
+		}
+		if reads != nil {
+			observeHelperEvent(reads, ev, line)
 		}
 		begun = begun || ev.Type == "turn.started"
 		// A turn.failed that no turn.started came before ends a turn that never began: it is no proof of a start (R10-01).
 		if events != nil && (ev.Type != "turn.failed" || begun) {
+			if facts && ev.Item != nil && ev.Item.Type == "web_search" {
+				events <- ports.TurnEvent{Type: "web_search"}
+			}
 			events <- ports.TurnEvent{Type: ev.Type}
 		}
 		switch ev.Type {
 		case "thread.started":
 			result.NativeHandle = ev.ThreadID
 		case "item.completed":
+			if ev.Item != nil && ev.Item.Type == "web_search" {
+				result.WebChecked = true
+			}
 			if ev.Item != nil && ev.Item.Type == "agent_message" {
 				result.RawText = ev.Item.Text
 			}
@@ -785,6 +803,9 @@ func Parse(out []byte, events chan<- ports.TurnEvent) (ports.TurnResult, error) 
 		return ports.TurnResult{}, classify(&Error{Kind: "incomplete_stream", Detail: clip(lastError, 300)}, lastError)
 	}
 	result.Output = json.RawMessage("null")
+	if reads != nil && begun && scanner.Err() == nil {
+		reads.Complete()
+	}
 	if text := strings.TrimSpace(result.RawText); json.Valid([]byte(text)) {
 		result.Output = json.RawMessage(text)
 	}
@@ -884,3 +905,6 @@ func turnOutputClass(raw []byte) (record, output bool) {
 		return false, false
 	}
 }
+
+// ReportsWebSearch marks an executor that reports its search calls without their arguments.
+func (*Executor) ReportsWebSearch() {}

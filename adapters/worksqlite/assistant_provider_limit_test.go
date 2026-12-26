@@ -35,9 +35,9 @@ func attemptOf(t *testing.T, st work.State, executionID string) work.Attempt {
 	return work.Attempt{}
 }
 
-// A terminal that carries the provider limit holds the whole work until the reset, as the core does for a turn of the Work: the
-// attempt is not a failure, and the attempt is not counted when its turn had no effect (IMPL-084 D-192, OQ-34).
-func TestProviderLimitTerminalHoldsTheWorkWithoutAFailure(t *testing.T) {
+// A terminal that carries the provider limit holds the whole work until the reset, as the core does for a turn of the Work (IMPL-084 D-192, OQ-34). A
+// turn whose process ended and that could write nowhere spends one attempt, and its task goes on by itself after the hold (D-245).
+func TestProviderLimitTerminalHoldsTheWorkAndGoesOnByItself(t *testing.T) {
 	f := openAssistantFixture(t)
 	input := f.accept(t, 1)
 	req := f.reserve(t, input)
@@ -58,11 +58,11 @@ func TestProviderLimitTerminalHoldsTheWorkWithoutAFailure(t *testing.T) {
 		t.Fatalf("hold after the limit = %+v, want the provider limit no later than %v", st.Hold, until)
 	}
 	a := attemptOf(t, st, req.ExecutionRequestID)
-	if a.Outcome == work.OutcomeFailed {
-		t.Fatalf("the attempt ended as failed, want limited or an unknown effect: %+v", a)
+	if a.Outcome != work.OutcomeFailed || a.FailureReason == "" {
+		t.Fatalf("a turn that could write nowhere ended as %+v, want a failure the task goes on after", a)
 	}
-	if it, _ := st.Item(a.ItemID); it.Attempts != mustItem(t, before, a.ItemID).Attempts {
-		t.Fatalf("the limit spent an attempt: %d -> %d", mustItem(t, before, a.ItemID).Attempts, it.Attempts)
+	if it, _ := st.Item(a.ItemID); it.State != work.ItemReady || it.Attempts != mustItem(t, before, a.ItemID).Attempts+1 {
+		t.Fatalf("the task does not go on after the hold: %+v", it)
 	}
 }
 

@@ -105,6 +105,16 @@ func UsesDesktop(argv []string) bool {
 	return accepted || attachment.IsDesktopSelectionCommand(argv)
 }
 
+// IsBreansDesktopCommand reports whether argv is a command of the desktop helper of Breans: the signed wrapper of a product role, an
+// observation, or the input of a search field. Such a command keeps the desktop scope of a protected turn; any other command of a role is
+// its author's own.
+func IsBreansDesktopCommand(argv []string) bool {
+	if _, signed := MatchManagedDesktopRole(argv); signed || IsDesktopObservationCommand(argv) {
+		return true
+	}
+	return len(argv) == 5 && argv[0] == "breans" && argv[1] == "desktop" && argv[2] == "search-input"
+}
+
 // IsDesktopObservationCommand accepts the exact argument-free Desktop observations available in protected roles.
 func IsDesktopObservationCommand(argv []string) bool {
 	if len(argv) != 2 || argv[0] != DesktopTool {

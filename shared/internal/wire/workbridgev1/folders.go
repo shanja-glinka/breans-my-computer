@@ -2,6 +2,7 @@ package workbridgev1
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -30,6 +31,10 @@ const (
 	CapabilityWorkFolderUIV1 = "work_folder_ui_v1"
 	// CapabilityWorkFolderDialogV1 is announced by a computer that can also open the system folder dialog of its desktop.
 	CapabilityWorkFolderDialogV1 = "work_folder_dialog_v1"
+	// CapabilityWorkFolderStackV1 is announced by a computer that can describe the stack of a requested folder.
+	CapabilityWorkFolderStackV1 = "work_folder_stack_v1"
+	// CapabilityWorkProjectBriefV1 identifies a computer that can describe a project without binding a work to it.
+	CapabilityWorkProjectBriefV1 = "work_project_brief_v1"
 	// CapabilityWorkBoxV1 is announced by a computer that can work in a box (IMPL-071 step P4): on a choose request with Box it makes a
 	// git worktree of the chosen repository on a new branch and binds the work to it. A computer without it gets no such request.
 	CapabilityWorkBoxV1 = "work_box_v1"
@@ -46,6 +51,12 @@ const (
 	// actions note_decision and revise_decisions of the schema coop3, shows the journal to every participant, writes it into the note and carries it into a
 	// work that continues the note. A computer without it keeps the cooperator prompt it had.
 	CapabilityWorkDecisionsV1 = "work_decisions_v1"
+	// CapabilityWorkProjectMemoryV1 is announced by a peer that supports continuing projects and their conditions (D-247, D-248).
+	CapabilityWorkProjectMemoryV1 = "work_project_memory_v1"
+	// CapabilityWorkEngineerV1 negotiates the engineer action contract and cooperator prompt.
+	CapabilityWorkEngineerV1 = "work_engineer_v1"
+	// CapabilityWorkOwnerSkillsV1 is announced by a computer that serves the participant catalog with owner_skills (D-251).
+	CapabilityWorkOwnerSkillsV1 = "work_owner_skills_v1"
 	// CapabilityWorkHandoffV1 is announced by a computer whose work core keeps the handoff of a task (IMPL-072, D-148): it knows the schemas v3 and
 	// coop4, records the handoff a turn leaves and shows it to the next turn of the task, to the task that fixes its result and to the next turn of
 	// the cooperator. A computer without it keeps the cooperator prompt it had.
@@ -136,6 +147,8 @@ const (
 	FolderKindResult = "result"
 	// FolderKindResultShot asks for the picture of the page the last successful check of the team looked at. It only reads.
 	FolderKindResultShot = "result_shot"
+	// FolderKindProject describes an existing project or remembers the folder the owner selected for a team request.
+	FolderKindProject = "project"
 )
 
 // Outcomes of a folder answer.
@@ -187,6 +200,8 @@ type FolderRequest struct {
 	Path   string `json:"path,omitempty"`
 	Mode   string `json:"mode,omitempty"`
 	Box    bool   `json:"box,omitempty"`
+	// WantStack asks for the stack from a computer that announced CapabilityWorkFolderStackV1.
+	WantStack bool `json:"wantStack,omitempty"`
 	// ContinueFrom is, with the kind choose and Box, the id of the work whose note the box starts from: the worktree is made on a new branch at
 	// the commit the note names for its branch, and the request is refused as note_branch_missing when the note names none that git confirms.
 	// It is sent only to a computer that announced CapabilityWorkNoteV1 (IMPL-071 step Z7).
@@ -194,6 +209,8 @@ type FolderRequest struct {
 	// StartFromCurrent is, with ContinueFrom, the owner's explicit word to start the box from the current branch of the repository when the branch
 	// of the note is missing: the note is still continued, only the starting point is the HEAD. It has no meaning without ContinueFrom.
 	StartFromCurrent bool `json:"startFromCurrent,omitempty"`
+	// Trial limits the run history of a project to the named trial work in its own copy.
+	Trial bool `json:"trial,omitempty"`
 }
 
 // MaxFolderNotes bounds the notes of earlier works a listing offers for its directory.
@@ -264,24 +281,100 @@ func ValidFolderNote(n FolderNote) bool {
 	return err == nil
 }
 
+// MaxStackNames bounds the number of technology names one folder reports.
+const MaxStackNames = 10
+
+// MaxStackRuns bounds the number of runners one folder reports.
+const MaxStackRuns = 10
+
+// MaxStackMissing bounds the number of missing programs one folder reports.
+const MaxStackMissing = 6
+
+// FolderStack describes a project in closed-list words for technologies, supported runners and what the computer lacks.
+type FolderStack struct {
+	Names []string `json:"names"`
+	Runs  []string `json:"runs"`
+	// Missing names the programs the project needs and the computer does not have, bubblewrap among them, or guard when the
+	// computer cannot keep the code of the project away from the files of the owner. A program that does not report it sends none.
+	Missing []string `json:"missing,omitempty"`
+}
+
+// NormalizeFolderStack drops unrecognized and duplicate words and bounds the lists. Nil denotes an unknown stack.
+func NormalizeFolderStack(stack *FolderStack) *FolderStack {
+	if stack == nil {
+		return nil
+	}
+	return &FolderStack{
+		Names:   stackWords(stack.Names, []string{"node", "go", "python", "django", "php", "laravel", "ruby", "rails", "rust", "java", "kotlin", "dotnet", "swift", "make", "just", "task", "static"}, MaxStackNames),
+		Runs:    stackWords(stack.Runs, []string{"npm", "pnpm", "yarn", "go", "python", "php", "make", "just", "task", "scripts", "bun", "cargo", "gradle", "maven", "dotnet", "ruby"}, MaxStackRuns),
+		Missing: stackWords(stack.Missing, []string{"node", "pnpm", "yarn", "go", "uv", "python", "poetry", "php", "composer", "make", "just", "task", "bubblewrap", "guard", "bun", "cargo", "java", "gradle", "maven", "dotnet", "ruby"}, MaxStackMissing),
+	}
+}
+
+func stackWords(words, allowed []string, limit int) []string {
+	out := make([]string, 0, min(len(words), limit))
+	for _, word := range words {
+		if slices.Contains(allowed, word) && !slices.Contains(out, word) {
+			out = append(out, word)
+			if len(out) == limit {
+				break
+			}
+		}
+	}
+	return out
+}
+
+// Description gives the team and its assistant the same bounded description of which parts can run and what the computer lacks.
+func (s *FolderStack) Description() string {
+	stack := NormalizeFolderStack(s)
+	if stack == nil {
+		return ""
+	}
+	names := stack.Names
+	if len(names) == 0 {
+		names = stack.Runs
+	}
+	var text string
+	switch {
+	case len(names) == 0:
+		text = "Project stack unrecognized. Read and edit files, and report which checks could be run."
+	case len(stack.Runs) == 0:
+		text = "Project stack: " + strings.Join(names, ", ") + ". This computer cannot run its checks or site through the built-in project tools. Skip project_run and project_look for these parts, verify by reading, and tell the owner what was left unrun."
+	default:
+		text = "Project stack: " + strings.Join(names, ", ") + ". Built-in project tools can run only the parts that use " + strings.Join(stack.Runs, ", ") + ". Verify the remaining parts by reading and tell the owner what was left unrun."
+	}
+	if len(stack.Missing) > 0 {
+		missing := slices.Clone(stack.Missing)
+		if i := slices.Index(missing, "guard"); i >= 0 {
+			missing[i] = "a working guard that keeps the project's code away from the owner's files"
+		}
+		text += " Missing on this computer: " + strings.Join(missing, ", ") + ". Do not try to run what needs it, and tell the owner that it is missing."
+	}
+	return text
+}
+
 // FolderEntry is one directory of a listing: Reason is empty when it may be the folder of the work and a reason of the work
 // core otherwise; Repo tells that it holds a git repository and Docs names the instruction files found at its root.
 type FolderEntry struct {
-	Name   string   `json:"name"`
-	Reason string   `json:"reason,omitempty"`
-	Repo   bool     `json:"repo,omitempty"`
-	Docs   []string `json:"docs,omitempty"`
+	// Stack describes the current folder when the request asked for it.
+	Stack  *FolderStack `json:"stack,omitempty"`
+	Name   string       `json:"name"`
+	Reason string       `json:"reason,omitempty"`
+	Repo   bool         `json:"repo,omitempty"`
+	Docs   []string     `json:"docs,omitempty"`
 }
 
 // FolderListing is the listing of a directory: Dir is the directory whose children are listed (its path, shown to the
 // owner and stored nowhere), Current describes Dir itself, Prefix is the start of a name the typed path ended with, and
 // Entries are the child directories, at most MaxFolderEntries; More tells that others matched.
 type FolderListing struct {
-	Dir     string        `json:"dir"`
-	Current FolderEntry   `json:"current"`
-	Prefix  string        `json:"prefix,omitempty"`
-	Entries []FolderEntry `json:"entries"`
-	More    bool          `json:"more,omitempty"`
+	// StackKnown records in Core that the request asked a capable program for the stack.
+	StackKnown bool          `json:"-"`
+	Dir        string        `json:"dir"`
+	Current    FolderEntry   `json:"current"`
+	Prefix     string        `json:"prefix,omitempty"`
+	Entries    []FolderEntry `json:"entries"`
+	More       bool          `json:"more,omitempty"`
 	// Notes are the notes of earlier works in Dir itself, newest first, at most MaxFolderNotes (IMPL-071 step Z7). A computer without
 	// CapabilityWorkNoteV1 sends none, and a listing without any is the listing of a folder with no note.
 	Notes []FolderNote `json:"notes,omitempty"`
@@ -296,11 +389,15 @@ type FolderBox struct {
 // FolderChoice is the folder a computer set for a work, described without its path: the display name Core keeps and the
 // mode. With Box the work is bound to a worktree of the folder, and Name is still the name of the folder the owner chose.
 type FolderChoice struct {
-	Name string     `json:"name"`
-	Mode string     `json:"mode"`
-	Repo bool       `json:"repo,omitempty"`
-	Docs []string   `json:"docs,omitempty"`
-	Box  *FolderBox `json:"box,omitempty"`
+	// RepositoryKey identifies the original repository directory on this computer without sending its path.
+	RepositoryKey string `json:"repositoryKey,omitempty"`
+	// Stack describes the chosen folder when the request asked for it.
+	Stack *FolderStack `json:"stack,omitempty"`
+	Name  string       `json:"name"`
+	Mode  string       `json:"mode"`
+	Repo  bool         `json:"repo,omitempty"`
+	Docs  []string     `json:"docs,omitempty"`
+	Box   *FolderBox   `json:"box,omitempty"`
 }
 
 // FolderAnswer is the computer's answer to the request ID of the work WorkID: ok with a Listing (list, create), a Folder
@@ -319,6 +416,8 @@ type FolderAnswer struct {
 	// Result and Shot answer the questions about the result of the work.
 	Result *ResultChanges `json:"result,omitempty"`
 	Shot   *ResultShot    `json:"shot,omitempty"`
+	// Project carries the facts of a project without its local path.
+	Project *ProjectBrief `json:"project,omitempty"`
 }
 
 // States of the terminal of a work as the preview of a box shows them (IMPL-071, D-143): none is no reserve, starting a shell that is
@@ -432,7 +531,7 @@ func folderText(s string, limit int) bool {
 	return len(s) <= limit && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 }
 
-// ValidFolderRequest checks the shape of one request: its ids are within MaxIDBytes, the kind is one of the five, only the
+// ValidFolderRequest checks the shape of one request: its ids are within MaxIDBytes, the kind is supported, only the
 // fields of the kind are set and each is within its bound. Box is valid only with the kind choose.
 func ValidFolderRequest(r FolderRequest) bool {
 	if r.ID == "" || len(r.ID) > MaxIDBytes || r.WorkID == "" || len(r.WorkID) > MaxIDBytes || !ValidFolderMode(r.Mode) {
@@ -442,7 +541,7 @@ func ValidFolderRequest(r FolderRequest) bool {
 		!folderText(r.Name, MaxFolderNameBytes) {
 		return false
 	}
-	if r.Box && r.Kind != FolderKindChoose {
+	if r.Box && r.Kind != FolderKindChoose || r.Trial && r.Kind != FolderKindProject {
 		return false
 	}
 	// A note to continue starts a box from its branch: it belongs to a choose of a box and to nothing else, and the word to start from the
@@ -461,6 +560,8 @@ func ValidFolderRequest(r FolderRequest) bool {
 		return r.Input == "" && r.Parent == "" && r.Name == "" && r.Path == ""
 	case FolderKindResult:
 		return r.Input == "" && r.Parent == "" && r.Name == "" && r.Mode == ""
+	case FolderKindProject:
+		return r.Input == "" && r.Parent == "" && r.Name == "" && r.Mode == "" && !r.WantStack && (!r.Trial || r.Path == "")
 	case FolderKindTools, FolderKindNote, FolderKindBox, FolderKindResultShot:
 		return r.Input == "" && r.Parent == "" && r.Name == "" && r.Path == "" && r.Mode == ""
 	}
@@ -573,6 +674,9 @@ func ValidFolderDisplayName(name string) bool {
 // ValidFolderChoice checks a chosen folder: a display name, never a path and without a control character, a mode that is read or
 // write, and a box branch of the form ValidBoxBranch.
 func ValidFolderChoice(c FolderChoice) bool {
+	if c.RepositoryKey != "" && (c.Box == nil || !validRepositoryKey(c.RepositoryKey)) {
+		return false
+	}
 	if c.Box != nil && !ValidBoxBranch(c.Box.Branch) {
 		return false
 	}
@@ -632,15 +736,15 @@ func validFolderToolList(l FolderToolList) bool {
 	return true
 }
 
-// ValidFolderAnswer checks the shape of one answer: ids within bounds; an ok answer carries exactly one of a listing, a
-// folder and a tool list, a refused one a reason word and none; and the encoded answer is within MaxFolderAnswerBytes.
+// ValidFolderAnswer checks the identifiers, the single payload or refusal and the encoded size of the answer.
 func ValidFolderAnswer(a FolderAnswer) bool {
 	if a.ID == "" || len(a.ID) > MaxIDBytes || a.WorkID == "" || len(a.WorkID) > MaxIDBytes {
 		return false
 	}
+	payloads := countSet(a.Listing != nil, a.Folder != nil, a.Tools != nil, a.Note != nil, a.Box != nil, a.Result != nil, a.Shot != nil, a.Project != nil)
 	switch a.Outcome {
 	case FolderOutcomeOK:
-		if a.Reason != "" || countSet(a.Listing != nil, a.Folder != nil, a.Tools != nil, a.Note != nil, a.Box != nil, a.Result != nil, a.Shot != nil) != 1 {
+		if a.Reason != "" || payloads != 1 {
 			return false
 		}
 		if a.Listing != nil && !ValidFolderListing(*a.Listing) {
@@ -658,18 +762,18 @@ func ValidFolderAnswer(a FolderAnswer) bool {
 		if a.Box != nil && !validFolderBoxPreview(*a.Box) {
 			return false
 		}
-		if a.Result != nil && !a.Result.valid() || a.Shot != nil && !a.Shot.valid() {
+		if a.Result != nil && !a.Result.valid() || a.Shot != nil && !a.Shot.valid() || a.Project != nil && !a.Project.valid() {
 			return false
 		}
 	case FolderOutcomeRefused:
-		if !ValidFolderReason(a.Reason) || a.Listing != nil || a.Folder != nil || a.Tools != nil || a.Note != nil || a.Box != nil || a.Result != nil || a.Shot != nil {
+		if !ValidFolderReason(a.Reason) || payloads != 0 {
 			return false
 		}
 	default:
 		return false
 	}
 	raw, err := json.Marshal(a)
-	return err == nil && len(raw) <= MaxFolderAnswerBytes
+	return err == nil && len(raw) <= MaxFolderAnswerBytes && (a.Project == nil || len(raw) <= MaxProjectBriefBytes)
 }
 
 // countSet counts the true values.
@@ -681,4 +785,11 @@ func countSet(set ...bool) int {
 		}
 	}
 	return n
+}
+
+// validRepositoryKey checks the opaque repository identity a computer may report with a box.
+func validRepositoryKey(key string) bool {
+	return len(key) == 32 && strings.IndexFunc(key, func(c rune) bool {
+		return (c < '0' || c > '9') && (c < 'a' || c > 'f')
+	}) < 0
 }

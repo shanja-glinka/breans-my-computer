@@ -36,7 +36,7 @@ func (b *Bridge) PollFolders(ctx context.Context, limit int) (workstate.FolderPo
 		}
 		out.Requests = append(out.Requests, workstate.FolderRequest{
 			ID: r.ID, WorkID: r.WorkID, Kind: r.Kind, Input: r.Input, Parent: r.Parent, Name: r.Name, Path: r.Path, Mode: r.Mode, Box: r.Box,
-			ContinueFrom: r.ContinueFrom, StartFromCurrent: r.StartFromCurrent,
+			ContinueFrom: r.ContinueFrom, StartFromCurrent: r.StartFromCurrent, WantStack: r.WantStack, Trial: r.Trial,
 		})
 	}
 	return out, nil
@@ -45,12 +45,13 @@ func (b *Bridge) PollFolders(ctx context.Context, limit int) (workstate.FolderPo
 // AnswerFolder delivers the answer to one folder request to Core. An answer that does not fit the contract is refused before any
 // call; the error never names a path.
 func (b *Bridge) AnswerFolder(ctx context.Context, a workstate.FolderAnswer) error {
-	body := workbridgev1.FolderAnswer{ID: a.ID, WorkID: a.WorkID, Outcome: a.Outcome, Reason: a.Reason}
+	body := workbridgev1.FolderAnswer{ID: a.ID, WorkID: a.WorkID, Outcome: a.Outcome, Reason: a.Reason, Project: a.Project}
 	if a.Listing != nil {
 		l := workbridgev1.FolderListing{
 			Dir: a.Listing.Dir, Current: wireEntry(a.Listing.Current), Prefix: a.Listing.Prefix, More: a.Listing.More,
 			Entries: make([]workbridgev1.FolderEntry, 0, len(a.Listing.Entries)),
 		}
+		l.Current.Stack = workbridgev1.NormalizeFolderStack(a.Listing.Current.Stack)
 		for _, e := range a.Listing.Entries {
 			l.Entries = append(l.Entries, wireEntry(e))
 		}
@@ -67,7 +68,7 @@ func (b *Bridge) AnswerFolder(ctx context.Context, a workstate.FolderAnswer) err
 		body.Listing = &l
 	}
 	if a.Folder != nil {
-		body.Folder = &workbridgev1.FolderChoice{Name: a.Folder.Name, Mode: a.Folder.Mode, Repo: a.Folder.Repo, Docs: a.Folder.Docs}
+		body.Folder = &workbridgev1.FolderChoice{Name: a.Folder.Name, Mode: a.Folder.Mode, Repo: a.Folder.Repo, RepositoryKey: a.Folder.RepositoryKey, Docs: a.Folder.Docs, Stack: workbridgev1.NormalizeFolderStack(a.Folder.Stack)}
 		if a.Folder.BoxBranch != "" {
 			body.Folder.Box = &workbridgev1.FolderBox{Branch: a.Folder.BoxBranch}
 		}

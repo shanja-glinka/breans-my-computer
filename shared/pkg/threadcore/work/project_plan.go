@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // A planner can group requests and order their execution. It cannot supply an
@@ -116,12 +117,9 @@ func projectProof(g ProjectGroup, evidence []string) bool {
 // at acceptance, since a role can have several holders and an assignment can
 // change between those two points.
 func (s State) projectExcludedAuthors(verification Item) []string {
-	if s.Project == nil {
-		return nil
-	}
 	j := s.Project.group(verification.ParentID)
 	if j < 0 {
-		return nil
+		return s.developmentReturnAuthors(verification)
 	}
 	group := s.Project.Groups[j]
 	if group.checkOnly() {
@@ -146,8 +144,17 @@ func (s State) projectExcludedAuthors(verification Item) []string {
 	} else if i := s.itemIndex(group.Board); i < 0 || len(verification.After) != len(s.Items[i].DependsOn)-1 {
 		return nil
 	}
+	return s.verificationAuthors(verification, group, flow, dev)
+}
+
+// verificationAuthors finds everyone who worked on the changes covered by the verification.
+func (s State) verificationAuthors(verification Item, group ProjectGroup, flow developmentFlow, dev bool) []string {
 	authored := make(map[string]bool)
 	for _, part := range s.Items {
+		if part.MergeOf != "" && (part.ParentID == group.Board || slices.Contains(group.Previous, part.ParentID)) {
+			authored[part.ID] = true
+			continue
+		}
 		if part.FixOf != "" && authored[part.ParentID] {
 			authored[part.ID] = true
 			continue
@@ -240,10 +247,13 @@ func (s State) projectAcceptance(board Item, g ProjectGroup) string {
 }
 
 func (s State) projectPartCheck(i int, cmd RecordResultInput) error {
+	it := s.Items[i]
+	if it.MergeOf != "" {
+		return s.checkProjectMergeSubmission(it, cmd)
+	}
 	if s.Project == nil {
 		return nil
 	}
-	it := s.Items[i]
 	group := s.Project.group(it.ParentID)
 	if group < 0 {
 		return nil
@@ -473,7 +483,8 @@ func (s *State) projectDecision(review ProjectReview, cmd RecordResultInput) err
 		b.Numbers = append(b.Numbers, n)
 		b.Reason += "\n" + e[4]
 	case "replan":
-		if len(e) != 4 || strings.TrimSpace(e[3]) == "" {
+		if len(e) != 4 || strings.TrimSpace(e[3]) == "" || !utf8.ValidString(e[3]) ||
+			len(e[3]) > MaxEvidenceBytes || strings.ContainsRune(e[3], 0) {
 			return projectError("replan requires group, priority and rationale")
 		}
 		group, err := strconv.Atoi(e[1])

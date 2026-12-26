@@ -141,6 +141,9 @@ const (
 	OpApplyTeam = "apply_team"
 	// OpMoreReview is the owner's word for one more round of fixes of a task whose review rounds are used up (IMPL-070).
 	OpMoreReview = "more_review"
+	// OpProjectCondition removes or restores a condition in the owner's project journal (D-248).
+	// Core sends it only to a computer announcing CapabilityWorkProjectMemoryV1.
+	OpProjectCondition = "project_condition"
 	// OpRetryItem is the owner's word to start a failed task again with a new series of attempts (IMPL-119, D-221 item 6). Core hands it out
 	// only to a computer that announces CapabilityWorkRetryV1.
 	OpRetryItem = "retry_item"

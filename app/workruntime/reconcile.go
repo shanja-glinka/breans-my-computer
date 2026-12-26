@@ -195,6 +195,9 @@ func checkAttempt(ctx context.Context, executor workstate.Executor, results *Rec
 	if rep.Status == workstate.ExecutionUnknownRequest {
 		rep = workstate.ExecutionReport{ExecutionRequestID: execID, Status: workstate.ExecutionUnknownEffect, Reason: reasonLostRequest}
 	}
+	if results.grace.waits(rep, stopping) {
+		return nil, nil
+	}
 	if err := recordReport(ctx, results, workID, rep); err != nil {
 		return nil, fmt.Errorf("record report of execution request %q: %w", execID, err)
 	}
@@ -969,6 +972,7 @@ type dispatchReply struct {
 	report    workstate.ExecutionReport
 	received  time.Time
 	open      bool
+	stopping  bool
 	succeeded bool
 }
 
@@ -1032,7 +1036,7 @@ func (d *Dispatch) fetchObservation(ctx context.Context, st work.State, pending 
 		r.outcome = dispatchSettled
 		return reply
 	}
-	reply.open = a.Outcome == work.OutcomeOpen
+	reply.open, reply.stopping = a.Outcome == work.OutcomeOpen, stopping
 	if pending[job.execID] {
 		r.outcome = dispatchWaitAck
 		r.waitAck = true
@@ -1108,6 +1112,11 @@ func (d *Dispatch) recordObservation(ctx context.Context, reply dispatchReply) d
 	}
 	if rep.Status == workstate.ExecutionUnknownRequest {
 		rep = workstate.ExecutionReport{ExecutionRequestID: job.execID, Status: workstate.ExecutionUnknownEffect, Reason: reasonLostRequest}
+	}
+	if d.uc.results.grace.waits(rep, reply.stopping) {
+		// The attempt stays open, so the next pass over the open attempts asks again.
+		r.outcome = dispatchSettled
+		return r
 	}
 	start := d.clk.Now()
 	ctx = workstate.WithResultCommitGuard(ctx, workstate.ResultCommitGuard{

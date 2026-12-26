@@ -334,6 +334,7 @@ func (s State) settleCoop(prev State, evs []Event, cmd SettleInput) (State, []Ev
 		r.overdueQuestions(prev, cmd.NowMs)
 		r.raiseUnclaimed(prev, cmd.NowMs)
 	}
+	r.wakeBoards(max(0, MaxWakesPerTick-tickSignalReserve-len(evs)))
 	r.stalledWaits()
 	r.openServing()
 	if !r.changed {
@@ -450,6 +451,10 @@ func (r *raiser) fromEvent(prev State, ev Event) {
 			r.raise(SignalContinueLimit, ev.ItemID, ev.Seq, n.signalTo(ev.ItemID), "")
 		}
 		r.contextPressure(ev)
+	case EventItemDelegated, EventQuestionAsked:
+		if ii >= 0 && n.ownCooperatorTask(n.Items[ii]) {
+			r.contextPressure(ev)
+		}
 	case EventResultSubmitted, EventReviewApproved, EventFixApproved:
 		if ii >= 0 {
 			r.partSubmitted(ii, ev.Seq)
@@ -737,7 +742,8 @@ func (r *raiser) contextPressure(ev Event) {
 	if ai < 0 {
 		return
 	}
-	if ii := n.itemIndex(ev.ItemID); ii >= 0 && n.Items[ii].State == ItemWaiting && n.Items[ii].WaitReason == WaitContextLimit {
+	ii := n.itemIndex(ev.ItemID)
+	if ii < 0 || n.Items[ii].State == ItemWaiting && n.Items[ii].WaitReason == WaitContextLimit {
 		return
 	}
 	a := n.Attempts[ai]
@@ -747,6 +753,15 @@ func (r *raiser) contextPressure(ev Event) {
 	}
 	u := n.sessionUsage(key, 0)
 	if !u.pressed() {
+		return
+	}
+	if it := &n.Items[ii]; n.ownCooperatorTask(*it) {
+		if !it.RenewSession && a.ParticipantID == it.AssigneeID && (a.Outcome == OutcomeContinued || a.Outcome == OutcomeSuspended) {
+			it.RenewSession = true
+			it.Revision++
+			r.evs = append(r.evs, newEvent(n, EventSessionRenewRequested, it.ID, r.ref, r.origin))
+			r.changed = true
+		}
 		return
 	}
 	mark := sessionMark(key)
@@ -870,8 +885,54 @@ func (r *raiser) partSubmitted(ii int, basis int64) {
 	if res := n.standingResult(ii); res != nil && res.SubmittedBy == p.ID {
 		// The author made the result itself and never accepts it (K124): the owner learns of it as a fact.
 		to = ""
+	} else if n.boardTakesNotice(ii) {
+		return
 	}
 	r.raise(SignalPartSubmitted, it.ID, basis, to, "")
+}
+
+// boardTakesNotice leaves ordinary sibling submissions to the board that already waits for them.
+func (s State) boardTakesNotice(ii int) bool {
+	part := s.Items[ii]
+	pi := s.itemIndex(part.ParentID)
+	if pi < 0 {
+		return false
+	}
+	board := s.Items[pi]
+	if board.kind() != ItemKindTask || board.State != ItemWaiting || board.WaitReason != WaitDependency ||
+		board.AssigneeID != part.AuthorID || !slices.Contains(board.DependsOn, part.ID) {
+		return false
+	}
+	for _, id := range board.DependsOn {
+		i := s.itemIndex(id)
+		if i < 0 {
+			return false
+		}
+		dep := s.Items[i]
+		if dep.State != ItemDone && (!openItem(dep) || dep.ParentID != board.ID || dep.AuthorID != board.AssigneeID || s.partNeedsNotice(i)) {
+			return false
+		}
+	}
+	return true
+}
+
+// wakeBoards releases the ready boards up to the command's wake budget. Further boards remain due.
+func (r *raiser) wakeBoards(budget int) {
+	n := r.next
+	for i := range n.Items {
+		if budget == 0 {
+			return
+		}
+		it := &n.Items[i]
+		if !n.boardWakeReady(*it) {
+			continue
+		}
+		it.State, it.WaitReason, it.WaitDetail = ItemReady, "", ""
+		it.Revision++
+		r.evs = append(r.evs, newEvent(n, EventDependencyReleased, it.ID, r.ref, r.origin))
+		r.changed = true
+		budget--
+	}
 }
 
 // readingParts raises SignalPartSubmitted again, with SignalDetailNextPart, for every part waiting for the acceptance of a
@@ -916,6 +977,9 @@ func (r *raiser) readingParts(prev State, evs []Event, nativeCoverage Acceptance
 		})
 		seen := n.seenLayers(a.ParticipantID)
 		for _, pi := range n.awaitingAcceptance(a.ParticipantID) {
+			if n.boardTakesNotice(pi) {
+				continue
+			}
 			entry, version := n.acceptancePacket(pi)
 			missing, _ := unseenParts(seen, entry, contextAcceptResultCap)
 			coverage := acceptanceCoverageForParticipant(nativeCoverage, a.ParticipantID)

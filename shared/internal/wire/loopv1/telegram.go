@@ -156,16 +156,6 @@ func (c TelegramCard) Valid(tool string) bool {
 	return false
 }
 
-// TelegramNeedsPress reports the writes that carry words, a file or a loss to another person. A reaction and a read mark do not: they hold no
-// text and are taken back.
-func TelegramNeedsPress(tool string) bool {
-	switch tool {
-	case ToolTelegramSend, ToolTelegramReply, ToolTelegramSendMedia, ToolTelegramForward, ToolTelegramEdit, ToolTelegramDelete:
-		return true
-	}
-	return false
-}
-
 // TelegramGrantRequest is what Messenger's store records for one Telegram write once the owner's authority is proved: the scope of the
 // turn, the action key that makes the grant idempotent, and the digest of the arguments the grant is bound to. The turn's first input is the
 // task the grant is recorded under and the attempt identity of its report (fence 1).

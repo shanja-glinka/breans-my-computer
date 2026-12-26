@@ -112,8 +112,8 @@ type assistantLane struct {
 }
 
 // newAssistantLane wires the intake and the dispatcher to the store and the lane client.
-func newAssistantLane(store *worksqlite.Store, client assistantHostClient, clk ports.Clock) *assistantLane {
-	dispatch := workruntime.NewAssistantDispatch(store, assistantBroker{client: client}).WithTeam(store)
+func newAssistantLane(store *worksqlite.Store, client assistantHostClient, runs workruntime.ProjectRuns, clk ports.Clock) *assistantLane {
+	dispatch := workruntime.NewAssistantDispatch(store, assistantBroker{client: client}).WithTeam(store).WithStack(newProjectKit().InspectStack).WithRuns(runs)
 	return &assistantLane{
 		store:    store,
 		dispatch: dispatch,
@@ -251,7 +251,8 @@ func assistantActsOf(store *worksqlite.Store, github workruntime.GitHubReader) w
 
 // openAssistantLane configures the lane of the store from WORKCORE_ASSISTANT_*. Without them the lane is off and nothing
 // changes. With them it reads the secret from the inherited descriptor and registers the lane; the secret is not kept.
-func openAssistantLane(store *worksqlite.Store, timeout time.Duration) error {
+// runs is what the computer ran for the works, nil when it is not known.
+func openAssistantLane(store *worksqlite.Store, timeout time.Duration, runs workruntime.ProjectRuns) error {
 	lane, err := config.LoadWorkCoreAssistant()
 	if err != nil {
 		return err
@@ -265,7 +266,7 @@ func openAssistantLane(store *worksqlite.Store, timeout time.Duration) error {
 	}
 	client := worklocalbroker.NewClient(lane.Socket, secret, timeout)
 	clear(secret)
-	assistantLanes.Store(store, newAssistantLane(store, client, clock.NewSystem()))
+	assistantLanes.Store(store, newAssistantLane(store, client, runs, clock.NewSystem()))
 	return nil
 }
 

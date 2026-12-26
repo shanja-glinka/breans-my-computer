@@ -97,7 +97,7 @@ func ReadPDF(data []byte) (doc *PDF, err error) {
 		if d.err != nil {
 			return nil, d.err
 		}
-		if err := t.run(content, pg.res, identityMatrix, 0); err != nil {
+		if err := t.run(&pdfContent{data: content}, pg.res, identityMatrix, 0); err != nil {
 			return nil, err
 		}
 		p := PDFPage{Number: i + 1, Text: t.finish(), Images: t.images, Unmapped: t.unmapped, Broken: bad || t.broken}

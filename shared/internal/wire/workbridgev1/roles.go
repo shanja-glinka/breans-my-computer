@@ -142,6 +142,9 @@ type AssemblyResponse struct {
 	// adds them to the composition it registers, and Core checks that composition against its policy. A Core that predates
 	// the field sends none, and the host registers the team alone.
 	Service []ServiceParticipant `json:"service,omitempty"`
+	// ToolsClassified says that the commands of the roles are complete and each names whether another person wrote it: the computer announced that it
+	// asks before it runs one ([CapabilityWorkRoleToolConsentV1]). Without it the commands of other people were left out (D-233 item 5).
+	ToolsClassified bool `json:"toolsClassified,omitempty"`
 }
 
 // ServiceLimits are the limits of the policy of the service participants that Core froze with the first registration
@@ -247,6 +250,10 @@ const (
 	// ActionAcceptPart is the action that closes an internal part the participant delegated or asked for, once its
 	// result is handed in (schemas v2 and coop1; D-118).
 	ActionAcceptPart = "accept_part"
+	// ActionStopPart stops the participant's own part and can post its replacement.
+	ActionStopPart = "stop_part"
+	// ActionReturnPart sends the shown result of the participant's own part back for correction.
+	ActionReturnPart = "return_part"
 	// ActionAssign is the action by which the cooperator names the executors of items of the work (schema coop1).
 	ActionAssign = "assign"
 	// ActionObstacle is the action by which the cooperator reports an obstacle it cannot clear (schema coop1).
@@ -391,11 +398,21 @@ type Action struct {
 	Sheet json.RawMessage `json:"sheet,omitempty"`
 	// Parts are the child items of delegate.
 	Parts []DelegatedPart `json:"parts,omitempty"`
+	// Understanding supplies the representative's note on the first delegation.
+	Understanding *ActionUnderstanding `json:"understanding,omitempty"`
+	// Audience chooses where the representative's inbox result goes.
+	Audience string `json:"audience,omitempty"`
 	// HandoverTo is the participant of propose_handover.
 	HandoverTo string `json:"handoverTo,omitempty"`
 	// Verdict and Remarks are the review_verdict.
 	Verdict string `json:"verdict,omitempty"`
 	Remarks string `json:"remarks,omitempty"`
+	// Reason is the correction requested by return_part.
+	Reason string `json:"reason,omitempty"`
+	// Criterion is the one-based Done when condition that a return addresses.
+	Criterion int `json:"criterion,omitempty"`
+	// OwnerQuote attributes a return to the owner's words in an accepted message.
+	OwnerQuote *ActionOwnerQuote `json:"ownerQuote,omitempty"`
 	// Messages are the messages to colleagues a v2 turn sends beside its action (at most MaxMessagesPerTurn); they
 	// are kept and the action is applied in one step.
 	Messages []Message `json:"messages,omitempty"`
@@ -410,6 +427,10 @@ type Action struct {
 	// ItemID is the part an accept_part closes (v2 and coop1), the item an obstacle concerns (coop1; empty for the
 	// work as a whole) or the item an observe is about (coop1). The text of an obstacle is Text.
 	ItemID string `json:"itemId,omitempty"`
+	// Accept names the shown parts accepted atomically before the action.
+	Accept []string `json:"accept,omitempty"`
+	// Decision records the engineering choices for a delegation to writing roles.
+	Decision *ActionCooperatorDecision `json:"decision,omitempty"`
 	// Assignments are the executors an assign names (coop1), at most MaxAssignmentsPerTurn, at least one for assign.
 	Assignments []Assignment `json:"assignments,omitempty"`
 	// SinceSeq is where the range of events of an observe starts: the events after it are observed, and none means from the
@@ -442,6 +463,37 @@ type Action struct {
 	// ProjectMode is how long a lead_project goes on: ProjectModeFinite or ProjectModeContinuous.
 	ProjectMode string `json:"projectMode,omitempty"`
 }
+
+// ActionOwnerQuote is an exact passage from an owner message grounding a return.
+type ActionOwnerQuote struct {
+	MessageID string `json:"messageId"`
+	Text      string `json:"text"`
+}
+
+// ActionCooperatorDecision carries the four answers for a delegation that changes the project.
+type ActionCooperatorDecision struct {
+	Breaks  string `json:"breaks"`
+	Verify  string `json:"verify"`
+	Simpler string `json:"simpler"`
+	Undo    string `json:"undo"`
+}
+
+// ActionUnderstanding carries the fields of the representative's note as the model writes them.
+type ActionUnderstanding struct {
+	Summary     string   `json:"summary"`
+	DoneWhen    []string `json:"doneWhen"`
+	Decided     string   `json:"decided,omitempty"`
+	FromProject []string `json:"fromProject,omitempty"`
+	NotHere     []string `json:"notHere,omitempty"`
+	Keep        []int    `json:"keep,omitempty"`
+}
+
+const (
+	// AudienceOwner sends an inbox result from the representative to the Work conversation.
+	AudienceOwner = "owner"
+	// AudienceTeam keeps an inbox result inside the Work.
+	AudienceTeam = "team"
+)
 
 // Modes of a lead_project.
 const (

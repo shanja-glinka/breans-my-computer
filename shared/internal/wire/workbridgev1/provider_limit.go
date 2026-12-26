@@ -16,6 +16,26 @@ import (
 // ErrHostOutdated.
 const ReasonProviderLimit = "provider_limit"
 
+// idleLimitSuffix ends the reason of a limit whose turn the host has proven idle: the provider refused its first request, so the turn changed
+// nothing (IMPL-129). Core and the Orchestrator pass the reason as it is, and the local core of the same computer reads the proof and keeps
+// the reason without it.
+const idleLimitSuffix = ":idle"
+
+// IdleProviderLimit returns the reason of a limit with the proof that its turn did nothing.
+func IdleProviderLimit(reason string) string { return reason + idleLimitSuffix }
+
+// SplitProviderLimit returns reason without the proof of an idle turn and whether it had one. The proof counts only behind a reason a host
+// writes, the limit alone or with its time in the canonical form: any other text keeps the limit and proves nothing. Another reason is returned
+// as it is.
+func SplitProviderLimit(reason string) (string, bool) {
+	limit, proven := strings.CutSuffix(reason, idleLimitSuffix)
+	at, limited := ParseProviderLimit(limit)
+	if !proven || !limited {
+		return reason, false
+	}
+	return limit, limit == ReasonProviderLimit || !at.IsZero()
+}
+
 // ParseProviderLimit reports whether reason is ReasonProviderLimit, with or without its time, and returns the time of the
 // reset when it is there in the canonical form. Any other text after the colon is no time: the limit stands and the
 // reset is unknown (zero), so the work is held for the deferral of its limits.

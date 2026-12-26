@@ -19,7 +19,7 @@ func TestCreationBuildsTheServiceParticipantsOfTheSwitch(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			resp := chatAssembly()
-			resp.Service = serviceAnswer()
+			resp.Service = serviceAnswerFixture()
 			c := newCreationRig(t, resp)
 			cr := creationAttempt(1)
 			cr.NoCooperation = tc.noCoop
@@ -51,7 +51,7 @@ func TestCreationBuildsTheServiceParticipantsOfTheSwitch(t *testing.T) {
 // that is registered already keeps the service participants it holds when a later revision names it again.
 func TestRegisterAssemblyKeepsTheServiceParticipantsOfARegisteredWork(t *testing.T) {
 	resp := developmentAssembly()
-	resp.Service = serviceAnswer()
+	resp.Service = serviceAnswerFixture()
 	uc, r, _, _, _ := assemblyRig(t, resp)
 	registerService(t, uc, r, "register-1", "asm-1")
 	if _, err := uc.Execute(context.Background(), RegisterAssemblyRequest{WorkID: testWorkID, CommandID: "register-2", OwnerID: "owner", Revision: "asm-1", NoService: true}); err != nil {

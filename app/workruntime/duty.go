@@ -131,5 +131,8 @@ func refuseReserved(ids ...string) error {
 	if slices.Contains(ids, DutyAuthorID) {
 		return ErrReservedID
 	}
+	if slices.Contains(ids, work.ComputerAuthorID) {
+		return fmt.Errorf("%w: the id %q is reserved for the agent of the computer", work.ErrInvalid, work.ComputerAuthorID)
+	}
 	return nil
 }

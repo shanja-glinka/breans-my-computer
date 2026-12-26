@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/workrole"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workv1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/ports/workstate"
@@ -34,6 +35,7 @@ type AssemblySource interface {
 // work on this computer. Workspace is the work folder path and may be empty. MaxParallel and MaxAttempts are the
 // limits of the work and default to DefaultMaxParallelPerParticipant and DefaultMaxAttempts when zero.
 type RegisterAssemblyRequest struct {
+	Trial     work.TeamTrial
 	WorkID    string
 	CommandID string
 	OwnerID   string
@@ -131,6 +133,9 @@ func (uc *RegisterAssembly) Execute(ctx context.Context, req RegisterAssemblyReq
 	if loadErr != nil && !errors.Is(loadErr, workstate.ErrUnknownWork) {
 		return CommandResult{}, fmt.Errorf("load work %q: %w", req.WorkID, loadErr)
 	}
+	if registered && (req.Trial.Active() && !sameTrial(req.Trial, st.Trial) || st.Trial.Active() && req.Workspace != "" && req.CommandID != creationCommandPrefix+req.WorkID) {
+		return CommandResult{}, fmt.Errorf("%w: a trial cannot change its copy", work.ErrForbidden)
+	}
 	if req.NoService && !registered {
 		asm.Service = nil
 	}
@@ -146,7 +151,8 @@ func (uc *RegisterAssembly) Execute(ctx context.Context, req RegisterAssemblyReq
 		case registered && st.Work.ConfigRevision == req.Revision:
 			for _, prior := range st.Work.Roles {
 				if prior.Key == w.Roles[i].Key {
-					w.Roles[i].DevelopmentStep = prior.DevelopmentStep
+					// Core may name more commands to a newer program, a check of the batch among them.
+					w.Roles[i].DevelopmentStep, w.Roles[i].BatchCheck = prior.DevelopmentStep, prior.BatchCheck
 					break
 				}
 			}
@@ -175,7 +181,7 @@ func (uc *RegisterAssembly) Execute(ctx context.Context, req RegisterAssemblyReq
 	}
 	res, err := uc.register.ExecuteWithFolder(ctx, RegisterWorkRequest{
 		CommandID: req.CommandID, Origin: threadcore.OriginHuman, Work: w, Reconfigure: true,
-		FolderToken: plan.token, FolderMode: plan.mode,
+		FolderToken: plan.token, FolderMode: plan.mode, Trial: req.Trial,
 	}, step)
 	if err != nil {
 		return res, uc.explain(ctx, req.WorkID, w, res, err)
@@ -183,8 +189,8 @@ func (uc *RegisterAssembly) Execute(ctx context.Context, req RegisterAssemblyReq
 	if uc.tools != nil {
 		// The registration is committed; a failure here is returned so the command is repeated, which replays the
 		// registration and stores the tools again.
-		if err := uc.tools.ReplaceRoleTools(ctx, req.WorkID, roleToolsOf(asm)); err != nil {
-			return res, fmt.Errorf("store the tools of the roles: %w", err)
+		if err := uc.storeTools(ctx, req.WorkID, asm); err != nil {
+			return res, err
 		}
 	}
 	if uc.names != nil {
@@ -195,10 +201,63 @@ func (uc *RegisterAssembly) Execute(ctx context.Context, req RegisterAssemblyReq
 	return res, nil
 }
 
+// storeTools keeps the tools of asm for the work, and the work for [RegisterAssembly.RefreshTools] when Core did not say who wrote them.
+func (uc *RegisterAssembly) storeTools(ctx context.Context, workID string, asm workbridgev1.AssemblyResponse) error {
+	tools, marks := roleToolsOf(asm)
+	if err := uc.tools.ReplaceRoleTools(ctx, workID, tools, marks...); err != nil {
+		return fmt.Errorf("store the tools of the roles: %w", err)
+	}
+	return uc.tools.SetRoleToolsStale(ctx, workID, !asm.ToolsClassified)
+}
+
+// RefreshTools reads the tools of the roles again for the works that were registered without Core saying who wrote them (D-233 item 5): Core withholds
+// the commands of other people from a program that cannot ask before it runs one, so after an update they come into the works that already run. A work
+// whose answer still says nothing, because Core has not heard of the new program yet, stays for the next pass.
+func (uc *RegisterAssembly) RefreshTools(ctx context.Context) error {
+	if uc.tools == nil {
+		return nil
+	}
+	works, err := uc.tools.StaleRoleTools(ctx, "")
+	if err != nil {
+		return err
+	}
+	for _, w := range works {
+		if err := uc.refreshTools(ctx, w); err != nil {
+			return fmt.Errorf("refresh the tools of work %q: %w", w.WorkID, err)
+		}
+	}
+	return nil
+}
+
+func (uc *RegisterAssembly) refreshTools(ctx context.Context, w workstate.WorkRevision) error {
+	asm, err := uc.assemblies.Assembly(ctx, w.WorkID, w.Revision)
+	if refused, ok := errors.AsType[*workstate.RefusedError](err); ok {
+		if refused.Reason != string(wire.CodeNotFound) {
+			return nil
+		}
+		// Core knows no such revision: the work keeps what it holds.
+		return uc.tools.SetRoleToolsStale(ctx, w.WorkID, false)
+	}
+	if err != nil {
+		return err
+	}
+	if asm.Revision != w.Revision || !asm.ToolsClassified {
+		return nil
+	}
+	uc.mu.Lock()
+	defer uc.mu.Unlock()
+	// A registration of another revision may have come meanwhile: it stored the tools of its own.
+	if now, err := uc.tools.StaleRoleTools(ctx, w.WorkID); err != nil || !slices.Contains(now, w) {
+		return err
+	}
+	return uc.storeTools(ctx, w.WorkID, asm)
+}
+
 // roleToolsOf returns the tools the assembly carries by role key, as the domain reads them. A role whose tools do not pass the
 // rules of form again is left without any: the host never keeps a tool the rules refuse (fail closed).
-func roleToolsOf(asm workbridgev1.AssemblyResponse) map[string][]workrole.Tool {
+func roleToolsOf(asm workbridgev1.AssemblyResponse) (map[string][]workrole.Tool, []workstate.RoleToolKey) {
 	out := map[string][]workrole.Tool{}
+	var marks []workstate.RoleToolKey
 	for _, r := range asm.Roles {
 		if len(r.Tools) == 0 {
 			continue
@@ -219,8 +278,13 @@ func roleToolsOf(asm workbridgev1.AssemblyResponse) map[string][]workrole.Tool {
 			continue
 		}
 		out[r.Key] = checked
+		for _, t := range r.Tools {
+			if t.Foreign == nil || *t.Foreign {
+				marks = append(marks, workstate.RoleToolKey{RoleKey: r.Key, Name: t.Name, Unclassified: t.Foreign == nil})
+			}
+		}
 	}
-	return out
+	return out, marks
 }
 
 // policyRevisionGuard reports whether revision predates the latest confirmed policy-only revision in the durable Work
@@ -297,7 +361,7 @@ func (uc *RegisterAssembly) replayLimits(ctx context.Context, req RegisterAssemb
 				}
 			}
 			in := work.RegisterWorkInput{CommandRef: req.CommandID, Origin: threadcore.OriginHuman, Work: candidate}
-			digest, err := fingerprint("RegisterWork", registrationPayload(in, plan.token, plan.mode))
+			digest, err := fingerprint("RegisterWork", registrationPayload(in, plan.token, plan.mode, req.Trial))
 			if err != nil {
 				return w, err
 			}
@@ -416,7 +480,7 @@ func workOfAssembly(asm workbridgev1.AssemblyResponse, req RegisterAssemblyReque
 	}
 	// A role with a check of the batch among the tools the host keeps gates the acceptance of the batches of its parts (IMPL-072 A7.1);
 	// a tool the rules of form refuse is not kept, so it gates nothing it could never pass.
-	kept := roleToolsOf(asm)
+	kept, _ := roleToolsOf(asm)
 	for _, r := range asm.Roles {
 		batch := slices.ContainsFunc(kept[r.Key], func(t workrole.Tool) bool { return t.ChecksBatch })
 		w.Roles = append(w.Roles, work.RoleSpec{Key: r.Key, ReviewBy: r.ReviewBy, Duty: r.Duty, TakeoverBy: r.TakeoverBy, BatchCheck: batch})

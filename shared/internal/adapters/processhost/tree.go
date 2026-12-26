@@ -3,6 +3,7 @@ package processhost
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +25,145 @@ type processTree struct {
 	known map[int]string
 	// hook, when set, also receives each signal (Config.Signal).
 	hook func(syscall.Signal)
+
+	sessionMarker string
+	sessionStart  [2]int64
+	sessionKnown  map[int]sessionIdentity
+	sessionEnd    chan struct{}
+	sessionEmpty  bool
+}
+
+type sessionProcess struct {
+	pid, parent int
+	owned       bool
+	identity    sessionIdentity
+}
+
+type sessionIdentity struct {
+	start [2]int64
+	inode uint64 //nolint:unused // Linux fills the procfs inode for identity comparisons. Darwin uses the start time alone.
+}
+
+func (s sessionIdentity) before(start [2]int64) bool {
+	return s.start[0] < start[0] || s.start[0] == start[0] && s.start[1] < start[1]
+}
+
+func newSessionTree(pid int, marker string) *processTree {
+	t := &processTree{
+		sessionMarker: groupEnv + "=" + marker,
+		sessionKnown:  make(map[int]sessionIdentity),
+		sessionEnd:    make(chan struct{}, 1),
+	}
+	// The leader cannot be reaped before Start calls Wait.
+	if p, _ := sessionProcessByPID(pid); p.pid == pid {
+		t.sessionKnown[pid] = p.identity
+		t.sessionStart = p.identity.start
+	}
+	return t
+}
+
+// observeSession records live descendants and marked processes, including earlier descendants that changed groups or parents.
+func (t *processTree) observeSession(ctx context.Context) ([]sessionProcess, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.sessionEmpty {
+		return nil, nil
+	}
+	processes, err := sessionProcesses(ctx)
+	if err != nil {
+		return nil, err
+	}
+	members := make(map[int]sessionIdentity)
+	for _, p := range processes {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if t.sessionKnown[p.pid] == p.identity || p.owned && !p.identity.before(t.sessionStart) && t.markedSessionProcess(p) {
+			members[p.pid] = p.identity
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for _, p := range processes {
+			parent, found := members[p.parent]
+			if _, member := members[p.pid]; member || !found || p.identity.before(parent.start) {
+				continue
+			}
+			members[p.pid] = p.identity
+			changed = true
+		}
+	}
+	t.sessionKnown = members
+	return slices.DeleteFunc(processes, func(p sessionProcess) bool { return members[p.pid] != p.identity }), nil
+}
+
+func (t *processTree) markedSessionProcess(p sessionProcess) bool {
+	env, err := readProcessEnv(p.pid)
+	if err != nil || !slices.Contains(env, t.sessionMarker) {
+		return false
+	}
+	current, err := sessionProcessByPID(p.pid)
+	return err == nil && current.owned && current.identity == p.identity
+}
+
+func (t *processTree) endSession(ctx context.Context, grace time.Duration) error {
+	select {
+	case t.sessionEnd <- struct{}{}:
+		defer func() { <-t.sessionEnd }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	t.mu.Lock()
+	proved := t.sessionEmpty
+	t.mu.Unlock()
+	if proved {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, grace+2*time.Second)
+	defer cancel()
+	killAt := time.Now().Add(grace)
+	signal := syscall.SIGTERM
+	signalled := make(map[int]sessionIdentity)
+	empty := false
+	var signalErr error
+	for {
+		alive, err := t.observeSession(ctx)
+		if err != nil {
+			return fmt.Errorf("verify session process cleanup: %w", errors.Join(err, signalErr))
+		}
+		if empty && len(alive) == 0 {
+			t.mu.Lock()
+			t.sessionEmpty = len(t.sessionKnown) == 0
+			proved := t.sessionEmpty
+			t.mu.Unlock()
+			if proved {
+				return nil
+			}
+		}
+		empty = len(alive) == 0
+		if signal == syscall.SIGTERM && !time.Now().Before(killAt) {
+			signal = syscall.SIGKILL
+			clear(signalled)
+		}
+		for _, p := range alive {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if !p.owned || signalled[p.pid] == p.identity {
+				continue
+			}
+			if err := signalSessionProcess(p, signal); err != nil {
+				signalErr = err
+			} else {
+				signalled[p.pid] = p.identity
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("cannot verify an empty session tree: %w", errors.Join(ctx.Err(), signalErr))
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 }
 
 func snapshot(ctx context.Context) ([]processSample, error) {

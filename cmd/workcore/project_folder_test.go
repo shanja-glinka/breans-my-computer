@@ -63,7 +63,7 @@ func newProjectRig(t *testing.T) *projectRig {
 
 func (r *projectRig) prepare(t *testing.T, workID string, wish workbridgev1.ProjectFolder) string {
 	t.Helper()
-	if err := r.folders.Prepare(t.Context(), workID, workbridgev1.WorkspaceWrite, wish); err != nil {
+	if err := r.folders.Prepare(t.Context(), workID, workbridgev1.WorkspaceWrite, wish, false); err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
 	path, mode, found, err := r.host.store.Folder(t.Context(), workID)
@@ -220,7 +220,7 @@ func TestAStoppedCopyIsFinished(t *testing.T) {
 	gitOut(t, repo, "worktree", "add", "-q", elsewhere, branch)
 	fresh := r.afterStop(t)
 	fresh.prepare(t, projectWork, first)
-	if err := fresh.folders.Prepare(t.Context(), secondWork, workbridgev1.WorkspaceWrite, again); err == nil {
+	if err := fresh.folders.Prepare(t.Context(), secondWork, workbridgev1.WorkspaceWrite, again, false); err == nil {
 		t.Fatal("a branch checked out in another place was taken")
 	}
 	if gitOut(t, elsewhere, "symbolic-ref", "--short", "HEAD") != branch || gitOut(t, elsewhere, "status", "--porcelain") != "" {
@@ -242,7 +242,7 @@ func TestAnUnfinishedProjectWithFilesIsLeftAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	wish := workbridgev1.ProjectFolder{Name: "Shop"}
-	if err := r.folders.Prepare(t.Context(), projectWork, workbridgev1.WorkspaceWrite, wish); err == nil {
+	if err := r.folders.Prepare(t.Context(), projectWork, workbridgev1.WorkspaceWrite, wish, false); err == nil {
 		t.Fatal("a place with files was used")
 	}
 	if text, err := os.ReadFile(note); err != nil || string(text) != "mine" {

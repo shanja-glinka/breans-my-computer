@@ -243,7 +243,7 @@ func TestOpenAssistantLaneReadsTheSecretFromItsDescriptor(t *testing.T) {
 	store := openLaneStore(t)
 	t.Setenv("WORKCORE_ASSISTANT_SOCKET", filepath.Join(t.TempDir(), "host.sock"))
 	t.Setenv("WORKCORE_ASSISTANT_SECRET_FD", strconv.Itoa(pipeWithSecret(t, make([]byte, worklocalbroker.SecretBytes))))
-	if err := openAssistantLane(store, time.Second); err != nil {
+	if err := openAssistantLane(store, time.Second, nil); err != nil {
 		t.Fatalf("open lane: %v", err)
 	}
 	if assistantLaneOf(store) == nil {
@@ -252,7 +252,7 @@ func TestOpenAssistantLaneReadsTheSecretFromItsDescriptor(t *testing.T) {
 
 	short := openLaneStore(t)
 	t.Setenv("WORKCORE_ASSISTANT_SECRET_FD", strconv.Itoa(pipeWithSecret(t, make([]byte, 5))))
-	if err := openAssistantLane(short, time.Second); err == nil || assistantLaneOf(short) != nil {
+	if err := openAssistantLane(short, time.Second, nil); err == nil || assistantLaneOf(short) != nil {
 		t.Fatalf("short secret: %v; want refused and no lane", err)
 	}
 }

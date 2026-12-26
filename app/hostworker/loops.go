@@ -67,6 +67,11 @@ const (
 
 // AssistantLoopsConfig wires the assistant sessions of a host.
 type AssistantLoopsConfig struct {
+	ComputerHome string
+	Devices      DeviceAccess
+	HandsServer  HandsServerFunc
+	HandsLost    func(executor, digest string)
+	ThreadFiles  func(ThreadRef, string) []string
 	// ProviderKeys only serves platform SDK commands billed to a user's own key.
 	ProviderKeys ports.ProviderKeySource
 	// Launcher and Server are the Codex backend (the executor of a manifest that names none, or "codex").
@@ -173,6 +178,9 @@ type AssistantLoops struct {
 	stageDispatch workStageDispatch
 	stageDropped  func()
 
+	// keepAwake holds the computer from sleep while a turn runs (WithKeepAwake); nil on a host that is nobody's own computer.
+	keepAwake func() (release func())
+
 	cfg AssistantLoopsConfig
 	ctx context.Context //nolint:containedctx // the runtime's lifetime, set by Start
 
@@ -222,20 +230,39 @@ func (l *AssistantLoops) backend(executor string) (AssistantBackend, error) {
 }
 
 type loopServer struct {
-	versions     LoginVersions
-	loginVersion string
+	skillDigest            string
+	handsProofMu           sync.Mutex
+	handsProven            bool
+	handsSession           *loopSession
+	hands                  bool
+	executor, binaryDigest string
+	versions               LoginVersions
+	loginVersion           string
 	// key is the executor and the principal the server runs for: one server per executor and principal, or per session with
 	// ServerPerSession.
 	key     string
 	srv     ports.AgentServer
 	release func() error
 	loaded  map[string]bool
+	// retired is set when the server left the pool because the provider refused the sign-in the program read when it started: the next turn starts a
+	// new program, which reads the sign-in as it is then, and this one ends with its last use. users counts the turns that run on the server or are
+	// about to start, from the moment it is handed out ([loopSession.holdServer]), and the reads of its history. Both are guarded by the mu of the loops.
+	retired bool
+	users   int
 	// gone is closed when the exit of the server has been handled: its release ran and its sessions were told. Nil for a server
 	// that no reader serves.
 	gone chan struct{}
 }
 
 type loopSession struct {
+	handsUpdate     bool
+	handsStopMu     sync.Mutex
+	handsLaunchMu   sync.Mutex
+	handsServers    []*loopServer
+	handsStopping   bool
+	handsEnding     string
+	handsEpoch      uint64
+	handsStopReason string
 	// attachmentDirs are used by the session goroutine and removed after the turn.
 	attachmentDirs []string
 	generatedImage []byte
@@ -260,6 +287,10 @@ type loopSession struct {
 	turnUsage  ports.AgentUsage
 	seen       map[string]bool
 	holdsSlot  bool
+	// letSleep ends the hold of the computer's sleep the turn of the slot has; nil when it has none.
+	letSleep func()
+	// slotOn is the server the turn of the slot runs on or is about to start on, guarded by the mu of the loops.
+	slotOn *loopServer
 	// resumed is set from the load of a kept thread into a new process to the end of its first turn there.
 	resumed bool
 	// expire are the threads the sweep chose to drop; dropAt is when the files of the dropped threads are tried again.
@@ -282,9 +313,11 @@ type loopSession struct {
 	replyRefused string
 	// sayTried names the turn in which the agent tried to say something this computer returned to it for a fix: whatever the turn ends
 	// with, it is no decision to stay quiet (D-219).
-	sayTried  string
-	refusedAt time.Time
-	tried     map[string]time.Time
+	sayTried string
+	// calledTurn names the last turn that called a tool of this host: with it the end of a program is no proof that the turn did nothing.
+	calledTurn string
+	refusedAt  time.Time
+	tried      map[string]time.Time
 }
 
 // loopEvent is one queued event of a session: a notice of the server, or the exit of the server named by gone (review R3-01).
@@ -295,6 +328,7 @@ type loopEvent struct {
 
 // loopState is what a session keeps on disk.
 type loopState struct {
+	handsState
 	Key            string `json:"key"`
 	ConversationID string `json:"conversationId"`
 	AgentID        string `json:"agentId"`
@@ -354,13 +388,22 @@ type loopState struct {
 	// OwnWordsThread is the thread that has read nothing but the owner's and the product's words. Any other thread, one kept from an older version
 	// included, counts as having read another person's (D-227 item 4), so the mark lives as long as the model session remembers.
 	OwnWordsThread string `json:"ownWordsThread,omitempty"`
+	// ForeignTurn names the most recent turn of this thread that received foreign words.
+	ForeignTurn string `json:"foreignTurn,omitempty"`
+	// ForeignServiceID identifies the only service that supplied foreign text in ForeignTurn.
+	ForeignServiceID string `json:"foreignServiceId,omitempty"`
 }
 
 // loopInput is one input the host holds.
 type loopInput struct {
-	Args loopv1.InputArgs `json:"args"`
+	// handsSteer is the active turn to which this pending delivery may grant a fresh owner word.
+	handsSteer string
+	Hands      *loopv1.HandsOutcome `json:"hands,omitempty"`
+	Args       loopv1.InputArgs     `json:"args"`
 	// Given is set, durably, before the input is sent to the thread (F2, F05).
 	Given bool `json:"given"`
+	// ForeignContext records that this delivery includes foreign words, even before the provider names the turn.
+	ForeignContext bool `json:"foreignContext,omitempty"`
 	// Check asks to find out whether the given input reached the agent before it may be given again.
 	Check    bool          `json:"check,omitempty"`
 	Status   string        `json:"status"`
@@ -402,6 +445,12 @@ func (l *AssistantLoops) WithStage(f func(context.Context, TurnStage)) *Assistan
 // WithStageDrops counts discarded stages. The callback must not wait for log output.
 func (l *AssistantLoops) WithStageDrops(count func()) *AssistantLoops {
 	l.stageDropped = count
+	return l
+}
+
+// WithKeepAwake holds the computer from sleep while a turn of the sessions runs. Call it before Start.
+func (l *AssistantLoops) WithKeepAwake(hold func() (release func())) *AssistantLoops {
+	l.keepAwake = hold
 	return l
 }
 
@@ -578,6 +627,16 @@ func (l *AssistantLoops) loadState(ctx context.Context) error {
 		// restart shows no turn unit (settleRecovered); without it there is no unit to wait for, and the turn is settled as before.
 		if st.ActiveTurn != "" {
 			writeChanged = true
+		}
+		if st.ActiveTurn != "" && (st.TurnHands || st.HandsStop != "") {
+			reason := st.HandsStop
+			if reason == "" {
+				reason = "turn_cut"
+			}
+			recovered := &loopSession{st: st}
+			l.settleCutHands(recovered, reason)
+			st = recovered.st
+			st.HandsStop = ""
 		}
 		if st.ActiveTurn != "" && l.cfg.TurnUnits != nil {
 			st.RecoveredLive = true
@@ -813,7 +872,14 @@ func (l *AssistantLoops) interrupt(ctx context.Context, principal string, args l
 		return loopv1.InvalidateWithdrawn
 	case s.st.ActiveTurn != "" && firstOf(s.st.TurnInputs) == args.CommandID && s.server != nil:
 		srv, thread, turn := s.server.srv, s.st.ThreadID, s.st.ActiveTurn
+		hands := s.st.Hands
 		s.mu.Unlock()
+		if hands {
+			if l.stopHands(ctx, s, handsOwnerStop) != nil {
+				return loopv1.InvalidateUnknown
+			}
+			return loopv1.InvalidateInterrupted
+		}
 		if err := srv.InterruptTurn(ctx, thread, turn); err != nil {
 			return loopv1.InvalidateUnknown
 		}
@@ -866,14 +932,38 @@ func (l *AssistantLoops) step(s *loopSession) {
 	}
 	lostEnd := s.st.ActiveTurn != "" && s.refusedTurn == s.st.ActiveTurn && now.Sub(s.refusedAt) > l.cfg.TurnEndWait
 	lostTurn := s.st.ActiveTurn
-	long := s.st.ActiveTurn != "" && s.interrupting != s.st.ActiveTurn && !s.st.TurnStarted.IsZero() && now.Sub(s.st.TurnStarted) > l.cfg.TurnMax
+	hands := s.st.Hands
+	turnMax := l.cfg.TurnMax
+	if hands {
+		turnMax = loopv1.HandsTurnMax
+	}
+	long := s.st.ActiveTurn != "" && s.interrupting != s.st.ActiveTurn && !s.st.TurnStarted.IsZero() && now.Sub(s.st.TurnStarted) > turnMax
 	var srv ports.AgentServer
 	thread, turn := s.st.ThreadID, s.st.ActiveTurn
-	if long && s.server != nil {
+	if long && !hands && s.server != nil {
 		s.interrupting, srv = turn, s.server.srv
 	}
+	retryStop := s.handsStopping && s.handsStopReason != loopv1.HandsAccessClosed
+	stopReason := s.handsStopReason
+	if !s.handsStopping {
+		stopReason = loopv1.HandsTurnLimit
+		if s.handsUpdate {
+			stopReason = loopv1.HandsProgramUpdated
+		}
+	}
 	s.mu.Unlock()
-	if lostEnd {
+	stopRequired := long && hands || retryStop
+	if stopRequired {
+		if stopReason == "" {
+			stopReason = loopv1.HandsTurnLimit
+		}
+		if err := l.stopHands(ctx, s, stopReason); err != nil {
+			l.cfg.Log.WarnContext(ctx, "computer work not proven stopped", slog.String("session", s.key), slog.Any("error", err))
+			return
+		}
+		l.applyEvents(s)
+	}
+	if lostEnd && !stopRequired {
 		// The server said the turn ended but its end notice never came: the turn is settled as lost.
 		l.finishTurn(s, ports.AgentEvent{Kind: ports.AgentTurnCompleted, ThreadID: thread, TurnID: lostTurn, Status: "lost"})
 	}
@@ -944,11 +1034,12 @@ func (l *AssistantLoops) settleRecovered(s *loopSession) {
 // A protected session waits for ProtectedIdle and until it holds no input at all: prune lets an input go only when its end was reported and every write it made was acknowledged. An
 // input that arrives during the close only joins the queue; this goroutine gives it to a new server after the close (IMPL-118).
 func (l *AssistantLoops) closeIdle(s *loopSession) {
-	if !l.cfg.ServerPerSession {
-		return
-	}
 	now := l.cfg.Now()
 	s.mu.Lock()
+	if !l.cfg.ServerPerSession && !s.st.Hands || s.handsStopping {
+		s.mu.Unlock()
+		return
+	}
 	busy, limit := s.st.ActiveTurn != "" || len(s.events) > 0 || hasOpenInput(s.st.Inputs), l.cfg.ServerIdle
 	if s.st.Protected {
 		busy, limit = busy || s.st.RecoveredLive || len(s.st.Inputs) > 0, l.cfg.ProtectedIdle
@@ -967,7 +1058,17 @@ func (l *AssistantLoops) closeIdle(s *loopSession) {
 
 // closeSessionServer releases the isolated unit before opening its replacement.
 func (l *AssistantLoops) closeSessionServer(s *loopSession, srv *loopServer) {
-	if err := srv.srv.Close(); err != nil {
+	var closeErr error
+	if srv.hands {
+		closeErr = l.closeHandsServer(l.ctx, s, srv)
+		if closeErr != nil {
+			l.cfg.Log.WarnContext(l.ctx, "computer server not proven stopped", slog.Any("error", closeErr))
+			return
+		}
+	} else {
+		closeErr = srv.srv.Close()
+	}
+	if err := closeErr; err != nil {
 		l.cfg.Log.WarnContext(l.ctx, "session loop server not closed", slog.String("session", s.key), slog.Any("error", err))
 		select {
 		case <-srv.srv.Done():
@@ -1084,7 +1185,7 @@ func (s *loopSession) needsPrior(id string) bool {
 func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 	s.mu.Lock()
 	now := l.cfg.Now()
-	if s.st.RecoveredLive {
+	if s.st.RecoveredLive || s.handsStopping || s.st.HandsStop != "" {
 		// The turn a restart found may still run its unit: nothing starts in this session until settleRecovered sees no live unit.
 		s.mu.Unlock()
 		return false
@@ -1102,6 +1203,11 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 		return false
 	}
 	args := in.Args
+	epoch := s.handsEpoch
+	if args.Manifest.Hands && !l.handsAvailable() {
+		s.mu.Unlock()
+		return l.writeFailure(s, in, loopWriteRefused{reason: loopv1.FallbackHostCapabilityMissing})
+	}
 	if !args.ExpiresAt.IsZero() && now.After(args.ExpiresAt) {
 		// The deadline is checked again right before a send, also after a recovery took the given mark back (review F06).
 		in.Status, in.Reason = loopv1.StatusUndelivered, "expired"
@@ -1136,6 +1242,19 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 	s.mu.Unlock()
 	setupStart := time.Now()
 	var setup loopSetup
+	if !running && args.Input.TelegramScope == "" {
+		l.mu.Lock()
+		local := l.skills
+		l.mu.Unlock()
+		if local != nil {
+			local.refresh(ctx, true)
+			if args.Manifest.Hands {
+				setup.local = local
+				setup.skills, _ = local.Visible()
+				setup.skillDigest = skillSetDigest(setup.skills)
+			}
+		}
+	}
 	rebound, err := l.chooseLive(s, args.Manifest.Executor, fresh)
 	loginDuration := time.Since(setupStart)
 	if rebound {
@@ -1144,7 +1263,12 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 	}
 	var srv *loopServer
 	if err == nil {
-		srv, err = l.serverForLogin(ctx, s, args.Manifest.Executor, false, &setup)
+		srv, err = l.serverForProfile(ctx, s, args.Manifest.Executor, false, &setup, args.Manifest.Hands)
+	}
+	if errors.Is(err, ErrHandsUnavailable) {
+		l.liveRelease(s)
+		l.dropSlot(s)
+		return l.writeFailure(s, in, loopWriteRefused{reason: loopv1.FallbackHostCapabilityMissing})
 	}
 	if errors.Is(err, errNoLiveLogin) {
 		l.liveRelease(s)
@@ -1314,7 +1438,7 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 		}
 	}
 	s.mu.Lock()
-	if in.Status != loopv1.StatusQueued || in.Check {
+	if in.Status != loopv1.StatusQueued || in.Check || s.handsEpoch != epoch || s.handsStopping {
 		s.mu.Unlock()
 		l.dropSlot(s)
 		return true
@@ -1328,7 +1452,12 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 		return true
 	}
 	previousGiven, previousThread := in.Given, in.ThreadID
+	previousContext, previousForeignTurn, previousService := in.ForeignContext, s.st.ForeignTurn, s.st.ForeignServiceID
 	in.Given, in.ThreadID = true, thread
+	in.ForeignContext = !args.Manifest.GenerateImages && args.Input.Foreign && (fresh || strings.TrimSpace(args.Input.CatchUp) != "")
+	if in.ForeignContext && s.st.ActiveTurn != "" {
+		s.st.ForeignTurn, s.st.ForeignServiceID = s.st.ActiveTurn, ""
+	}
 	if args.Input.Foreign {
 		s.st.OwnWordsThread = ""
 	}
@@ -1336,6 +1465,7 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 	if err := l.save(s); err != nil {
 		// The given mark is not on disk: nothing is sent (review F05).
 		in.Given, in.ThreadID = previousGiven, previousThread
+		in.ForeignContext, s.st.ForeignTurn, s.st.ForeignServiceID = previousContext, previousForeignTurn, previousService
 		s.mu.Unlock()
 		l.dropSlot(s)
 		return false
@@ -1360,6 +1490,9 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 		s.mu.Unlock()
 		l.dropSlot(s)
 		return true
+	}
+	if args.Manifest.Hands && handsWord(args.Input) != "" {
+		in.handsSteer = expected
 	}
 	s.mu.Unlock()
 	input := ports.TurnInput{ClientMessageID: id, Text: joinInput(text, attachments), Images: images, ImagePrompt: args.Input.ImagePrompt, Model: args.Manifest.Model, Effort: args.Manifest.Effort}
@@ -1416,10 +1549,22 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 		}
 		input.ProviderAPIKey = key
 	}
+	s.mu.Lock()
+	writes := len(in.Writes)
+	s.mu.Unlock()
 	turnStart := time.Now()
 	turn, err := srv.srv.StartTurn(callCtx, thread, input)
 	turnDuration := time.Since(turnStart)
 	input.ProviderAPIKey = ""
+	s.mu.Lock()
+	written := len(in.Writes) != writes
+	s.mu.Unlock()
+	if !fresh && thread == before && errors.Is(err, ports.ErrThreadNotFound) && (!written || l.sendAgain(s, in)) {
+		// The program has no such conversation any more and refused the message for it, so no turn began: the same input opens a new thread at
+		// the next step of this loop.
+		l.abandonResume(s, srv, in, err)
+		return true
+	}
 	if !fresh && srv.versions != nil && errors.Is(err, ports.ErrNotStarted) {
 		l.unGive(s, id)
 		l.closeSessionServer(s, srv)
@@ -1440,9 +1585,30 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 		return false
 	}
 	s.mu.Lock()
-	l.liveBegin(s)
+	l.liveBegin(s, args.Manifest.Executor)
 	s.st.ActiveTurn, s.st.TurnStarted, s.st.TurnInputs, s.st.TurnKind, s.st.TurnVisible, s.st.LastText = turn, l.cfg.Now(), []string{id}, args.Input.Kind, false, ""
 	s.st.TurnPending = 0
+	s.st.TurnHands, s.st.HandsRefused, s.handsEnding = false, "", ""
+	s.st.HandsWord, s.st.HandsWhy = "", ""
+	if args.Manifest.Hands {
+		s.st.HandsWord = handsWord(args.Input)
+	}
+	if s.st.HandsWord == "" {
+		s.st.HandsWhy = loopv1.HandsNotAsked
+	}
+	s.st.HandsOpen = args.Manifest.Hands && s.st.HandsWord != "" && l.cfg.Devices.Allowed(s.st.ConversationID)
+	s.st.HandsCut = false
+	if args.Manifest.Hands && epoch != s.handsEpoch {
+		s.st.HandsWord, s.st.HandsOpen = "", false
+		s.st.HandsStop = s.handsStopReason
+		if s.st.HandsStop == "" {
+			s.st.HandsStop = handsOwnerStop
+		}
+		s.events = append(s.events, loopEvent{Kind: ports.AgentTurnCompleted, ThreadID: thread, TurnID: turn, Status: "interrupted"})
+	}
+	if in.ForeignContext {
+		s.st.ForeignTurn, s.st.ForeignServiceID = turn, ""
+	}
 	s.turnUsage, s.seen = s.usage, map[string]bool{}
 	s.outputSeen = false
 	in.Status, in.TurnID, in.First = loopv1.StatusDelivered, turn, id
@@ -1466,9 +1632,16 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 		slog.Int64("turn_start_ms", turnDuration.Milliseconds()),
 	}
 	saveErr := l.save(s)
+	if saveErr != nil && srv.hands {
+		markHandsStop(s, handsOwnerStop)
+	}
 	s.mu.Unlock()
 	// A local SDK can reply before the first tool call has a durable turn to
 	// bind to. Release its queue only after the active turn is on disk.
+	if saveErr != nil && srv.hands {
+		_ = l.stopHands(ctx, s, handsOwnerStop)
+		return true
+	}
 	if ack, ok := srv.srv.(interface{ AcknowledgeTurn(string, string) error }); ok {
 		if saveErr != nil || ack.AcknowledgeTurn(thread, turn) != nil {
 			_ = srv.srv.InterruptTurn(ctx, thread, turn)
@@ -1621,6 +1794,9 @@ func (l *AssistantLoops) takeSlot(s *loopSession) bool {
 	}
 	l.active++
 	s.holdsSlot = true
+	if l.keepAwake != nil {
+		s.letSleep = l.keepAwake()
+	}
 	return true
 }
 
@@ -1630,29 +1806,88 @@ func (l *AssistantLoops) dropSlot(s *loopSession) {
 	release := s.holdsSlot && s.st.ActiveTurn == ""
 	if release {
 		s.holdsSlot = false
+		if s.letSleep != nil {
+			s.letSleep()
+			s.letSleep = nil
+		}
 	}
 	s.mu.Unlock()
 	if release {
 		l.mu.Lock()
 		l.active--
+		unused := s.holdServer(nil)
 		l.mu.Unlock()
+		l.closeUnused(s, unused)
 		l.pokeAll()
+	}
+}
+
+// holdServer counts the turn of the slot of s on srv from the moment srv is handed to it, until another server or dropSlot. It returns the server
+// this leaves without a use when that one has retired; the caller ends it with closeUnused. The caller holds the mu of the loops, under which a
+// server also leaves the pool.
+func (s *loopSession) holdServer(srv *loopServer) (unused *loopServer) {
+	if s.slotOn == srv {
+		return nil
+	}
+	if s.slotOn != nil {
+		unused = s.slotOn.endUse()
+	}
+	if srv != nil {
+		srv.users++
+	}
+	s.slotOn = srv
+	return unused
+}
+
+// endUse ends one use of the server and returns it when it has retired and nobody uses it any more. The caller holds the mu of the loops.
+func (srv *loopServer) endUse() *loopServer {
+	srv.users--
+	if srv.retired && srv.users == 0 {
+		return srv
+	}
+	return nil
+}
+
+// closeUnused ends a retired program after its last use; srv is nil when there is none.
+func (l *AssistantLoops) closeUnused(s *loopSession, srv *loopServer) {
+	if srv != nil {
+		l.closeSessionServer(s, srv)
 	}
 }
 
 // loopSetup measures a single attempt. It never lives in the session journal.
 type loopSetup struct {
+	local                         *LocalSkills
+	skills                        []localSkill
+	skillDigest                   string
 	reused                        bool
 	spec, launch, directory, open time.Duration
 }
 
 // serverForLogin returns the server with the choice of whose login it serves: the login the session chose for its next input, or with
 // fromState the login the state's thread runs on, which is how the history of a thread is read after a restart (IMPL-084 D-192 §8). A
-// conversation of the default login, and any state kept before the logins, keeps the key and the paths it had.
+// conversation of the default login, and any state kept before the logins, keeps the key and the paths it had. The server is in use from here on: by
+// the slot of s until dropSlot, or with fromState by the caller, who ends the use.
 func (l *AssistantLoops) serverForLogin(ctx context.Context, s *loopSession, executor string, fromState bool, setup *loopSetup) (*loopServer, error) {
 	s.mu.Lock()
-	principal := s.principal
+	hands := s.st.Hands
 	s.mu.Unlock()
+	return l.serverForProfile(ctx, s, executor, fromState, setup, hands)
+}
+
+// serverForProfile chooses a server for the profile of the current handout.
+func (l *AssistantLoops) serverForProfile(ctx context.Context, s *loopSession, executor string, fromState bool, setup *loopSetup, hands bool) (*loopServer, error) {
+	if hands {
+		s.handsLaunchMu.Lock()
+		defer s.handsLaunchMu.Unlock()
+	}
+	s.mu.Lock()
+	principal, epoch, stopped := s.principal, s.handsEpoch, s.handsStopping
+	betweenTurns := !fromState && s.st.ActiveTurn == ""
+	s.mu.Unlock()
+	if stopped && hands {
+		return nil, ports.ErrNotStarted
+	}
 	b, err := l.backend(executor)
 	if err != nil {
 		return nil, err
@@ -1662,6 +1897,12 @@ func (l *AssistantLoops) serverForLogin(ctx context.Context, s *loopSession, exe
 		return nil, err
 	}
 	key := serverKeyOf(executorOf(executor)+"\x00"+principal, login, own)
+	if hands {
+		if !l.handsAvailable() {
+			return nil, ErrHandsUnavailable
+		}
+		key += "\x00hands\x00" + s.key
+	}
 	// An SDK server holds the in-memory history and active turn of one conversation.
 	if l.cfg.ServerPerSession || wire.APIExecutor(executor) {
 		key += "\x00" + s.key
@@ -1677,9 +1918,32 @@ func (l *AssistantLoops) serverForLogin(ctx context.Context, s *loopSession, exe
 	}()
 	for {
 		l.mu.Lock()
-		if srv, ok := l.servers[key]; ok {
-			setup.reused = true
+		srv, ok := l.servers[key]
+		if ok && hands && betweenTurns && srv.skillDigest != setup.skillDigest {
 			l.mu.Unlock()
+			l.closeSessionServer(s, srv)
+			l.mu.Lock()
+			stillOpen := l.servers[key] == srv
+			l.mu.Unlock()
+			if stillOpen {
+				return nil, ErrHandsUnavailable
+			}
+			continue
+		}
+		if on := s.slotOn; on != nil && on.retired && on.key == key && !fromState {
+			// A turn that runs keeps the program it began on.
+			srv, ok = on, true
+		}
+		if ok {
+			var unused *loopServer
+			if fromState {
+				srv.users++
+			} else {
+				unused = s.holdServer(srv)
+			}
+			l.mu.Unlock()
+			l.closeUnused(s, unused)
+			setup.reused = true
 			s.mu.Lock()
 			s.server = srv
 			s.idleSince = l.cfg.Now()
@@ -1711,9 +1975,23 @@ func (l *AssistantLoops) serverForLogin(ctx context.Context, s *loopSession, exe
 	specStart := time.Now()
 	var spec ports.AgentServerSpec
 	var release func() error
-	if own {
+	switch {
+	case hands:
+		spec, release, err = l.cfg.HandsServer(ctx, executorOf(executor), principal, login, own)
+		spec.SkillRoots = nil
+		if err == nil && setup.local != nil && len(setup.skills) > 0 {
+			root, projectErr := setup.local.projectSkills(ctx, l.cfg.Root, executorOf(executor), setup.skills)
+			if projectErr != nil {
+				setup.skillDigest = ""
+				l.cfg.Log.WarnContext(ctx, "starting the conversation without local skills")
+			} else {
+				spec.SkillRoots = []string{root}
+				release = releaseSkills(root, release)
+			}
+		}
+	case own:
 		spec, release, err = l.loginServer(ctx, principal, login)
-	} else {
+	default:
 		spec, release, err = l.serverSpec(ctx, b, executor, principal, s.key)
 	}
 	if err != nil {
@@ -1721,6 +1999,16 @@ func (l *AssistantLoops) serverForLogin(ctx context.Context, s *loopSession, exe
 	}
 	setup.spec = time.Since(specStart)
 	spec.ToolCalls = l.toolCall
+	srv := &loopServer{
+		hands: hands, skillDigest: setup.skillDigest, executor: executorOf(executor), binaryDigest: spec.Executable.Digest,
+		versions: b.Versions, loginVersion: version, key: key, release: release, loaded: map[string]bool{}, gone: make(chan struct{}),
+	}
+	if hands {
+		srv.handsSession = s
+		spec.NativeCalls = func(ctx context.Context, call ports.NativeCall) ports.NativeVerdict {
+			return l.nativeCall(ctx, srv, call)
+		}
+	}
 	launchStart := time.Now()
 	started, err := b.Launcher.Launch(ctx, spec)
 	setup.launch = time.Since(launchStart)
@@ -1730,22 +2018,44 @@ func (l *AssistantLoops) serverForLogin(ctx context.Context, s *loopSession, exe
 		}
 		return nil, fmt.Errorf("loop server: %w", err)
 	}
-	srv := &loopServer{versions: b.Versions, loginVersion: version, key: key, srv: started, release: release, loaded: map[string]bool{}, gone: make(chan struct{})}
+	srv.srv = started
+	if hands {
+		s.mu.Lock()
+		s.handsServers = append(s.handsServers, srv)
+		stale := s.handsStopping || s.handsEpoch != epoch
+		s.mu.Unlock()
+		if stale {
+			_ = l.closeHandsServer(ctx, s, srv)
+			if release != nil {
+				_ = release()
+			}
+			return nil, ports.ErrNotStarted
+		}
+	}
 	l.mu.Lock()
 	l.launched = append(l.launched, srv)
-	if other, ok := l.servers[key]; ok {
+	other, taken := l.servers[key]
+	if !taken {
+		l.servers[key], other = srv, srv
+	}
+	var unused *loopServer
+	if fromState {
+		other.users++
+	} else {
+		unused = s.holdServer(other)
+	}
+	l.mu.Unlock()
+	if taken {
 		// Another session started it first: this one is closed, the first serves both.
-		l.mu.Unlock()
 		_ = started.Close()
 		if release != nil {
 			_ = release()
 		}
 		srv = other
 	} else {
-		l.servers[key] = srv
-		l.mu.Unlock()
 		l.readers.Go(func() { l.consume(srv) })
 	}
+	l.closeUnused(s, unused)
 	s.mu.Lock()
 	s.server = srv
 	s.idleSince = l.cfg.Now()
@@ -1781,7 +2091,7 @@ func (l *AssistantLoops) threadFor(ctx context.Context, s *loopSession, srv *loo
 	loaded := srv.loaded[thread]
 	l.mu.Unlock()
 	if !fresh && loaded {
-		return thread, joinInput(l.sinceLastTurn(s, args), args.Input.CatchUp, args.Input.Text), nil
+		return thread, joinInput(l.sinceLastTurn(s, args), l.handsNote(s, args), args.Input.CatchUp, args.Input.Text), nil
 	}
 	if err := confirm(); err != nil {
 		return "", "", err
@@ -1799,19 +2109,19 @@ func (l *AssistantLoops) threadFor(ctx context.Context, s *loopSession, srv *loo
 	setup.directory = time.Since(dirStart)
 	openStart := time.Now()
 	if !fresh {
-		err = l.resumeThread(ctx, s, srv, thread, l.threadSpec(dir, providerLoopManifest(args)))
+		err = l.resumeThread(ctx, s, srv, thread, l.threadSpec(l.handsDir(s.key, args.Manifest.Hands), providerLoopManifest(args)))
 		setup.open = time.Since(openStart)
 		if err != nil {
 			return "", "", err
 		}
-		return thread, joinInput(l.sinceLastTurn(s, args), args.Input.CatchUp, args.Input.Text), nil
+		return thread, joinInput(l.sinceLastTurn(s, args), l.handsNote(s, args), args.Input.CatchUp, args.Input.Text), nil
 	}
 	// The login is named before the thread starts: a login changed in between makes the thread look older than it is, never newer.
 	version, err := l.loginVersion(ctx, s.principalID())
 	if err != nil {
 		version = ""
 	}
-	id, err := srv.srv.StartThread(ctx, l.threadSpec(dir, providerLoopManifest(args)))
+	id, err := srv.srv.StartThread(ctx, l.threadSpec(l.handsDir(s.key, args.Manifest.Hands), providerLoopManifest(args)))
 	setup.open = time.Since(openStart)
 	if err != nil {
 		return "", "", err
@@ -1823,11 +2133,13 @@ func (l *AssistantLoops) threadFor(ctx context.Context, s *loopSession, srv *loo
 	s.st.ThreadID, s.st.Digest, s.st.Generation, s.st.Executor = id, args.Manifest.Digest, args.Manifest.Generation, executorOf(args.Manifest.Executor)
 	s.st.LoginID, s.st.LoginGeneration = s.liveStateLogin()
 	s.st.Protected = true
+	s.st.Hands = args.Manifest.Hands
 	s.st.Opened = false
 	s.st.ComputerSkills, s.st.OwnerCard = false, false
 	s.st.SkillReads = nil
 	s.st.SkillDelivered = nil
 	s.st.OwnWordsThread = id
+	s.st.ForeignTurn, s.st.ForeignServiceID = "", ""
 	if args.Manifest.WebSearch && wire.APIExecutor(args.Manifest.Executor) {
 		s.st.OwnWordsThread = "" // this provider searches the web inside its answer and does not say when
 	}
@@ -1846,7 +2158,7 @@ func (l *AssistantLoops) threadFor(ctx context.Context, s *loopSession, srv *loo
 		return id, args.Input.ImagePrompt, nil
 	}
 	bootstrap := strings.TrimPrefix(args.Input.Bootstrap, loopNewThreadMark)
-	return id, joinInput(strings.TrimSpace(bootstrap), args.Input.CatchUp, args.Input.Text), nil
+	return id, joinInput(strings.TrimSpace(bootstrap), l.handsNote(s, args), args.Input.CatchUp, args.Input.Text), nil
 }
 
 // sinceLastTurn is the note of an input that goes on in a kept thread, or after a long pause in a running process.
@@ -1928,7 +2240,7 @@ func (l *AssistantLoops) threadSpec(cwd string, m loopv1.Manifest) ports.ThreadS
 		Cwd: cwd, BaseInstructions: base, Model: m.Model, Effort: m.Effort,
 		Sandbox: "read-only", ApprovalPolicy: "never",
 		Config:       settings,
-		DynamicTools: tools,
+		DynamicTools: tools, Hands: m.Hands,
 	}
 }
 
@@ -1948,13 +2260,21 @@ func (l *AssistantLoops) consume(srv *loopServer) {
 		l.mu.Lock()
 		s := l.threads[ev.ThreadID]
 		l.mu.Unlock()
+		if srv.hands && ev.Kind == ports.AgentNativeUnasked {
+			s = srv.handsSession
+			l.breakHandsGate(srv)
+		}
 		if s == nil {
 			continue
 		}
 		s.mu.Lock()
-		if ev.Kind == ports.AgentToolCallStarted && webSearchTool(ev.Tool) && s.st.OwnWordsThread == ev.ThreadID {
-			// Marked before the event waits in the queue: the agent may act on what it found while the session is busy (D-227 item 4).
-			s.st.OwnWordsThread = ""
+		if ev.Kind == ports.AgentUserMessageCompleted && srv.hands && s.server == srv {
+			l.confirmHandsSteer(s, ev)
+		}
+		if ev.Kind == ports.AgentTurnCompleted && srv.hands && s.server == srv && ev.TurnID == s.st.ActiveTurn {
+			s.handsEnding = ev.TurnID
+		}
+		if ev.Kind == ports.AgentToolCallStarted && webSearchTool(ev.Tool) && s.st.ThreadID == ev.ThreadID && s.markForeignTurn(ev.TurnID) {
 			_ = l.save(s)
 		}
 		s.events = append(s.events, loopEvent{AgentEvent: ev})
@@ -1977,11 +2297,23 @@ func (l *AssistantLoops) applyEvents(s *loopSession) {
 			return
 		}
 		queued := s.events[0]
+		if s.handsStopping && (queued.Kind == ports.AgentTurnCompleted || queued.Kind == loopServerGone) {
+			s.mu.Unlock()
+			return
+		}
 		s.events = s.events[1:]
 		ev := queued.AgentEvent
 		if ev.Kind == loopServerGone {
 			current := s.server == queued.gone
 			s.mu.Unlock()
+			if queued.gone.hands {
+				if err := l.closeHandsServer(l.ctx, s, queued.gone); err != nil {
+					s.mu.Lock()
+					s.events = append([]loopEvent{queued}, s.events...)
+					s.mu.Unlock()
+					return
+				}
+			}
 			if current {
 				// Only the exit of the server the session uses now ends its turn; a replacement started since keeps its own.
 				l.serverLost(s)
@@ -2054,6 +2386,10 @@ func (l *AssistantLoops) finishTurn(s *loopSession, ev ports.AgentEvent) {
 	ctx := l.ctx
 	s.mu.Lock()
 	thread, turn, kind, text := s.st.ThreadID, s.st.ActiveTurn, s.st.TurnKind, strings.TrimSpace(s.st.LastText)
+	s.handsEnding = turn
+	if s.st.HandsStop != "" {
+		ev.Status = "interrupted"
+	}
 	visible := s.st.TurnVisible || s.st.TurnPending > 0
 	// The server refused a say or another visible action of this turn: if nothing else reached the person, the turn ends with that cause.
 	replyRefused := turn != "" && s.replyRefused == turn
@@ -2105,12 +2441,8 @@ func (l *AssistantLoops) finishTurn(s *loopSession, ev ports.AgentEvent) {
 		}
 	}
 	s.mu.Lock()
-	usage := loopv1.Usage{
-		IncludesImageGeneration: imageTurn,
-		InputTokens:             max(0, s.usage.InputTokens-s.turnUsage.InputTokens),
-		CachedInputTokens:       max(0, s.usage.CachedInputTokens-s.turnUsage.CachedInputTokens),
-		OutputTokens:            max(0, s.usage.OutputTokens-s.turnUsage.OutputTokens),
-	}
+	usage := s.turnSpent()
+	usage.IncludesImageGeneration = imageTurn
 	status, reason := loopv1.StatusDone, ""
 	switch ev.Status {
 	case "completed":
@@ -2141,26 +2473,44 @@ func (l *AssistantLoops) finishTurn(s *loopSession, ev ports.AgentEvent) {
 	}
 	// A turn the provider refused on its login before it did anything goes back to the queue whole, in its order, for the next login: the
 	// inputs steered into it too. A group reaction steers only the turn it froze, which is gone, so it ends undelivered as when its turn ends.
-	requeue := !imageTurn && reason == "turn_failed" && !visible && text == "" && l.liveRequeue(s, inputs, ev)
+	requeue := !s.st.TurnHands && !imageTurn && reason == "turn_failed" && !visible && text == "" && l.liveRequeue(s, inputs, ev)
 	// The circle of logins closed on a turn that did nothing (liveRequeue checked every input of it): nothing reached the person and no action
 	// started, so its inputs end undelivered with the typed cause, not with an unknown outcome. An unknown outcome would hold the next strict
 	// input of the pair until its deadline and keep the quota hold (IMPL-087 R4-06).
-	if !requeue && s.liveClosed == "" && !imageTurn && reason == "turn_failed" && !visible && text == "" && untouched(s, inputs) {
+	if !s.st.TurnHands && !requeue && s.liveClosed == "" && !imageTurn && reason == "turn_failed" && !visible && text == "" && untouched(s, inputs) {
 		s.liveClosed = refusedCode(ev, l.cfg.Now())
 	}
 	// The first turn of a kept thread failed before it did anything and not for the login: the same inputs open a new thread (D-227 item 1).
-	afresh := !requeue && s.resumed && s.liveClosed == "" && !imageTurn && reason == "turn_failed" && !visible && text == "" && untouched(s, inputs)
+	afresh := !s.st.TurnHands && !requeue && s.resumed && s.liveClosed == "" && !imageTurn && reason == "turn_failed" && !visible && text == "" && untouched(s, inputs)
 	requeue = requeue || afresh
 	exhausted := !requeue && s.liveClosed != ""
 	if exhausted {
 		status, reason = loopv1.StatusUndelivered, s.liveClosed
 	}
 	s.liveClosed = ""
+	// A turn that failed for another cause before it did anything leaves nothing to check either: its inputs end undelivered with the cause, as
+	// the inputs of a program that ended under its turn (endIdle).
+	idle := !s.st.TurnHands && !requeue && !exhausted && !imageTurn && reason == "turn_failed" && !visible && text == "" && s.calledTurn != turn && untouched(s, inputs)
+	crashed := idle && ev.ErrorKind == ports.ErrorKindProgramEnded
+	switch {
+	case crashed:
+		exhausted, status, reason = true, loopv1.StatusUndelivered, loopv1.UndeliveredCLICrashed
+	case idle:
+		exhausted, status, reason = true, loopv1.StatusUndelivered, loopv1.UndeliveredTurnFailed
+	}
+	cut := s.st.HandsStop
+	if cut == "" && s.st.TurnHands && ev.Status != "completed" {
+		cut = "turn_cut"
+	}
+	if cut != "" {
+		l.settleCutHands(s, cut)
+	}
 	for _, id := range inputs {
 		in := s.st.Inputs[id]
-		if in == nil {
+		if in == nil || cut != "" {
 			continue
 		}
+		s.handsOutcome(in)
 		if (requeue || exhausted) && in.Args.Input.SteerTurnID != "" {
 			in.Given, in.Status, in.Reason = false, loopv1.StatusUndelivered, loopv1.UndeliveredTurnEnded
 			continue
@@ -2188,7 +2538,7 @@ func (l *AssistantLoops) finishTurn(s *loopSession, ev ports.AgentEvent) {
 			}
 			continue
 		}
-		if id != first && !s.seen[id] {
+		if id != first && !s.seen[id] && !s.st.TurnHands {
 			in.Check = true
 			continue
 		}
@@ -2200,25 +2550,43 @@ func (l *AssistantLoops) finishTurn(s *loopSession, ev ports.AgentEvent) {
 	}
 	s.st.ActiveTurn, s.st.TurnStarted, s.st.TurnInputs, s.st.TurnKind, s.st.TurnVisible, s.st.LastText = "", time.Time{}, nil, "", false, ""
 	s.st.TurnPending = 0
+	s.st.HandsWord, s.st.HandsWhy = "", ""
+	s.st.TurnHands, s.st.HandsRefused, s.st.HandsStop = false, "", ""
 	s.refusedTurn = ""
 	s.replyRefused, s.sayTried = "", ""
 	s.resumed, s.st.LastTurn, s.st.Usage = false, l.cfg.Now(), s.usage
 	srv := s.server
-	if afresh {
+	if afresh || crashed {
 		l.dropThread(s)
 	}
 	_ = l.save(s)
 	run := s.liveTaken()
 	s.mu.Unlock()
-	if afresh {
+	switch {
+	case afresh:
 		l.cfg.Log.WarnContext(ctx, "kept thread failed its first turn", slog.String("session", key), slog.String("turn", turn))
 		l.replaceServer(s, srv)
+	case crashed:
+		// The program may have ended because of the thread itself: the next message opens a new one.
+		l.cfg.Log.WarnContext(ctx, "agent program ended before the turn did anything", slog.String("session", key), slog.String("turn", turn))
+		l.replaceServer(s, srv)
+	case idle:
+		l.cfg.Log.WarnContext(ctx, "turn failed before it did anything", slog.String("session", key), slog.String("turn", turn), slog.String("cause", ev.Error))
 	}
 	if !requeue {
 		l.liveEndCircle(key)
 	}
 	// The outcome of the turn reaches the registry, so a limit or a lost sign-in moves the next conversation to the next login.
-	l.liveEnded(run, key, turn, liveOutcome(ev, l.cfg.Now()))
+	outcome := liveOutcome(ev, l.cfg.Now())
+	if srv != nil && outcome.Kind == providerlogins.OutcomeNeedsLogin {
+		l.mu.Lock()
+		if l.servers[srv.key] == srv {
+			delete(l.servers, srv.key)
+		}
+		srv.retired = true
+		l.mu.Unlock()
+	}
+	l.liveEnded(run, key, turn, outcome)
 	l.dropSlot(s)
 	s.poke()
 }
@@ -2315,6 +2683,9 @@ const loopTurnLost = "lost"
 func (l *AssistantLoops) turnLost(s *loopSession) {
 	l.clearLoopAttachments(s)
 	s.mu.Lock()
+	if !l.finishLostHands(s) {
+		l.endIdle(s)
+	}
 	s.generatedImage = nil
 	for _, in := range s.st.Inputs {
 		if in.Given && !loopTerminal(in.Status) {
@@ -2328,11 +2699,42 @@ func (l *AssistantLoops) turnLost(s *loopSession) {
 	s.mu.Unlock()
 	l.liveEnded(run, s.key, turn, providerlogins.Outcome{Kind: providerlogins.OutcomeUnknown})
 	l.dropSlot(s)
+	s.pokeReports()
+}
+
+// endIdle ends the inputs of the running turn when its program ended before the turn did anything: no action began, every write of the turn
+// is closed and no text came. Every effect of a live turn goes through this host, so that is proven here: the inputs end undelivered with
+// the cause, the person can repeat the message at once, and the next one is not held behind an unknown outcome. Otherwise the inputs are
+// checked against the thread's own history. The thread of such a turn is not continued. The caller holds s.mu.
+func (l *AssistantLoops) endIdle(s *loopSession) {
+	inputs := s.st.TurnInputs
+	if len(inputs) == 0 || s.st.TurnVisible || s.st.TurnPending > 0 || s.st.LastText != "" || len(s.generatedImage) != 0 ||
+		s.calledTurn == s.st.ActiveTurn || !untouched(s, inputs) {
+		return
+	}
+	usage := s.turnSpent()
+	for i, id := range inputs {
+		in := s.st.Inputs[id]
+		in.Status, in.Reason = loopv1.StatusUndelivered, loopv1.UndeliveredCLICrashed
+		if i == 0 {
+			in.Usage = &usage // the provider counted it all the same
+		}
+		if in.Args.Input.SteerTurnID != "" {
+			in.Given, in.Reason = false, loopv1.UndeliveredTurnEnded
+		}
+		in.Stages.DoneMS = l.sinceTaken(in)
+		s.st.LastSeq = max(s.st.LastSeq, in.Args.Input.Seq)
+	}
+	l.retireThread(s)
+	s.st.ThreadID, s.st.Digest = "", ""
 }
 
 func (l *AssistantLoops) serverLost(s *loopSession) {
 	l.clearLoopAttachments(s)
 	s.mu.Lock()
+	if !l.finishLostHands(s) {
+		l.endIdle(s)
+	}
 	s.generatedImage = nil
 	s.server = nil
 	for _, in := range s.st.Inputs {
@@ -2347,6 +2749,15 @@ func (l *AssistantLoops) serverLost(s *loopSession) {
 	s.mu.Unlock()
 	l.liveEnded(run, s.key, turn, providerlogins.Outcome{Kind: providerlogins.OutcomeUnknown})
 	l.dropSlot(s)
+}
+
+// turnSpent is what the provider counted for the running turn so far. Caller holds s.mu.
+func (s *loopSession) turnSpent() loopv1.Usage {
+	return loopv1.Usage{
+		InputTokens:       max(0, s.usage.InputTokens-s.turnUsage.InputTokens),
+		CachedInputTokens: max(0, s.usage.CachedInputTokens-s.turnUsage.CachedInputTokens),
+		OutputTokens:      max(0, s.usage.OutputTokens-s.turnUsage.OutputTokens),
+	}
 }
 
 // took are the inputs of a turn the model was shown: the first and every steered one whose user message came back (review F04).
@@ -2375,7 +2786,11 @@ func (l *AssistantLoops) Close() error {
 	l.mu.Unlock()
 	errs := make([]error, 0, len(servers))
 	for _, srv := range servers {
-		errs = append(errs, srv.srv.Close())
+		if srv.hands {
+			errs = append(errs, l.closeHandsServer(context.Background(), srv.handsSession, srv))
+		} else {
+			errs = append(errs, srv.srv.Close())
+		}
 	}
 	l.readers.Wait()
 	for _, s := range sessions {
@@ -2402,7 +2817,7 @@ func (l *AssistantLoops) report(s *loopSession, id string) {
 	// The legacy journal key is the inbox ID. An extra field in a restored
 	// record cannot change which command this runtime reports.
 	thread, command, parent := in.ThreadID, in.Args.HostCommandID, in.Args.Trace
-	result := loopv1.InputResult{Status: status, Reason: in.Reason, ThreadID: thread, TurnID: in.TurnID, FirstOfTurn: in.First, Stages: in.Stages, Usage: in.Usage}
+	result := loopv1.InputResult{Status: status, Reason: in.Reason, ThreadID: thread, TurnID: in.TurnID, FirstOfTurn: in.First, Stages: in.Stages, Usage: in.Usage, Hands: in.Hands}
 	if in.Args.StrictOrder && status == loopv1.StatusQueued && !in.unsaved && in.ArgsDigest != "" {
 		// The receipt names the input only once it is saved: an input not on disk is held in memory and reports no receipt (IMPL-083 phase 5 R3-03).
 		result.Inbox = &loopv1.InboxReceipt{ArgsDigest: in.ArgsDigest, ReceiptID: "inbox-" + in.Args.HostCommandID}

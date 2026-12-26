@@ -219,6 +219,8 @@ type resultFacts struct {
 	conflict     []string
 	// secrets are the files that look like secrets in the commits of the copy the owner does not have.
 	secrets []string
+	// unfinished are the files of a merge into the copy the team has not decided yet.
+	unfinished []string
 	// hold is a word for a folder that takes nothing now; the rest of the facts stands beside it.
 	hold    string
 	version string
@@ -286,7 +288,10 @@ func (r *resultRun) facts(ctx context.Context) (f resultFacts, word string, err 
 	if f.secrets, err = r.savedSecrets(ctx, f.head, f.tip); err != nil {
 		return f, "", err
 	}
-	err = r.compute(ctx, &f)
+	if err = r.compute(ctx, &f); err != nil || !f.pending() {
+		return f, "", err
+	}
+	_, f.unfinished, err = r.openMerge(ctx, f.tip, r.p.BaseCommit, r.inTree(f.tree))
 	return f, "", err
 }
 
@@ -346,7 +351,9 @@ func (r *resultRun) compute(ctx context.Context, f *resultFacts) error {
 			return err
 		}
 	}
-	if f.last.kind == changeReturn {
+	if returned, err := r.returnedApart(ctx, *f); err != nil {
+		return err
+	} else if returned {
 		f.base = f.last.base
 		f.merged, f.conflict, err = r.mergeTrees(ctx, f.base, f.head, theirs)
 		return err
@@ -362,45 +369,65 @@ func (r *resultRun) compute(ctx context.Context, f *resultFacts) error {
 	return err
 }
 
+// returnedApart reports a return the copy does not know. When the version of the owner with that return was merged into the copy, git counts right by
+// itself: the merge already answered it.
+func (r *resultRun) returnedApart(ctx context.Context, f resultFacts) (bool, error) {
+	if f.last.kind != changeReturn {
+		return false, nil
+	}
+	known, err := r.g.IsAncestor(ctx, r.p.Folder, f.last.commit, f.tip)
+	return !known, err
+}
+
 // merge computes the tree of the merge of two commits, or the files both changed in the same places.
 func (r *resultRun) merge(ctx context.Context, ours, theirs string) (tree string, conflict []string, err error) {
-	out, code, err := r.code(ctx, r.p.Folder, nil, nil, 0, "merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", ours, theirs)
-	if err != nil {
-		return "", nil, err
+	out, err := r.mergeTree(ctx, ours, theirs)
+	if err != nil || !out.disputed {
+		return out.tree, nil, err
 	}
-	fields := strings.Split(out, "\x00")
-	if code > 1 || !hexName(line(fields[0])) {
-		return "", nil, ErrGit
+	var paths []string
+	for _, s := range out.stages {
+		paths = append(paths, s.path)
 	}
-	if code == 0 {
-		return line(fields[0]), nil, nil
-	}
-	for _, name := range fields[1:] {
-		if name != "" && !slices.Contains(conflict, name) {
-			conflict = append(conflict, name)
+	if len(paths) == 0 {
+		for _, m := range out.messages {
+			if m.disputes() {
+				paths = append(paths, m.paths...)
+			}
 		}
 	}
-	if len(conflict) == 0 {
-		return "", nil, ErrGit
+	for _, path := range paths {
+		if !slices.Contains(conflict, path) {
+			conflict = append(conflict, path)
+		}
 	}
 	return "", conflict, nil
 }
 
 // mergeTrees merges the contents of two commits from a base that is no ancestor of theirs. Three commits outside every branch carry them.
 func (r *resultRun) mergeTrees(ctx context.Context, base, ours, theirs string) (tree string, conflict []string, err error) {
+	a, b, err := r.sidesFrom(ctx, base, ours, theirs)
+	if err != nil {
+		return "", nil, err
+	}
+	return r.merge(ctx, a, b)
+}
+
+// sidesFrom makes the two commits mergeTrees merges.
+func (r *resultRun) sidesFrom(ctx context.Context, base, ours, theirs string) (a, b string, err error) {
 	names := make([]string, 0, 3)
 	for _, rev := range []string{base, ours, theirs} {
 		t, err := r.object(ctx, rev+"^{tree}")
 		if err != nil {
-			return "", nil, err
+			return "", "", err
 		}
 		c, err := r.commit(ctx, t, "side", true, names[:min(len(names), 1)]...)
 		if err != nil {
-			return "", nil, err
+			return "", "", err
 		}
 		names = append(names, c)
 	}
-	return r.merge(ctx, names[1], names[2])
+	return names[1], names[2], nil
 }
 
 // commit writes a commit object and moves no branch. A fixed one has no time of its own, so the same content gives the same object.
@@ -508,9 +535,9 @@ func copyFile(from, to string) error {
 	return os.WriteFile(to, data, 0o600) //nolint:gosec // a new file in the private directory the caller has just made
 }
 
-// operationOpen reports a merge, a rebase or another operation of git that is not finished in the work tree of gitDir.
+// operationOpen reports a merge, a rebase, a bisect or another operation of git that is not finished in the work tree of gitDir.
 func operationOpen(gitDir string) (bool, error) {
-	for _, name := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer"} {
+	for _, name := range []string{"MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer", "BISECT_LOG"} {
 		if _, err := os.Lstat(filepath.Join(gitDir, name)); err == nil {
 			return true, nil
 		} else if !errors.Is(err, fs.ErrNotExist) {
@@ -572,6 +599,11 @@ func (g *Git) result(ctx context.Context, p workstate.ResultPlace) (workstate.Re
 	switch {
 	case f.pending() && len(f.secrets) > 0:
 		v.State, v.Reason, v.Paths = work.ResultBlocked, work.ResultSecretFiles, f.secrets
+		if len(f.conflict) > 0 {
+			from, to = f.base, f.tree
+		}
+	case len(f.unfinished) > 0:
+		v.State, v.Reason, v.Paths = work.ResultBlocked, work.ResultCopyUnfinished, f.unfinished
 		if len(f.conflict) > 0 {
 			from, to = f.base, f.tree
 		}
@@ -673,6 +705,8 @@ func (g *Git) applyResult(ctx context.Context, p workstate.ResultPlace, version 
 		return workstate.ResultStep{Reason: work.ResultNothing}, nil
 	case len(f.secrets) > 0:
 		return workstate.ResultStep{Reason: work.ResultSecretFiles, Paths: f.secrets[:min(len(f.secrets), workstate.MaxResultPaths)]}, nil
+	case len(f.unfinished) > 0:
+		return workstate.ResultStep{Reason: work.ResultCopyUnfinished, Paths: f.unfinished[:min(len(f.unfinished), workstate.MaxResultPaths)]}, nil
 	case len(f.conflict) > 0:
 		return workstate.ResultStep{Reason: work.ResultConflict, Paths: f.conflict[:min(len(f.conflict), workstate.MaxResultPaths)]}, nil
 	}
@@ -789,6 +823,26 @@ func (r *resultRun) admits(ctx context.Context, f resultFacts, target string) (w
 	return workstate.ResultStep{}, nil
 }
 
+// SaveTrialCopy preserves unfinished changes on the verified trial branch before releasing its worktree.
+// The owner's checkout and its index are never updated.
+func (g *Git) SaveTrialCopy(ctx context.Context, p workstate.ResultPlace) error {
+	if p.Copy == "" || sameDir(p.Copy, p.Folder) {
+		return ErrGit
+	}
+	r, f, step, err := g.resultStep(ctx, p, func(resultFacts) bool { return false })
+	if err != nil {
+		return err
+	}
+	if step.Reason != "" || !f.dirty || len(f.left) != 0 || len(f.secrets) != 0 || len(f.unfinished) != 0 || f.ref == "refs/heads/"+p.Branch {
+		return ErrGit
+	}
+	if _, code, err := r.code(ctx, p.Copy, nil, nil, 0, "diff-index", "--quiet", "--cached", f.tip, "--"); err != nil || code != 0 {
+		return ErrGit
+	}
+	_, err = r.saveCopy(ctx, f)
+	return err
+}
+
 // saveCopy commits what the copy holds beside its last commit. The files stay as they are; the index comes first, so a stop between the two steps
 // leaves ordinary staged changes.
 func (r *resultRun) saveCopy(ctx context.Context, f resultFacts) (string, error) {
@@ -829,11 +883,7 @@ func (r *resultRun) forward(ctx context.Context, f resultFacts, commit string) (
 	} else if ref != f.ref || now != f.head {
 		return workstate.ResultStep{Reason: work.ResultChanged}, nil
 	}
-	long := *r.g
-	long.timeout = max(resultMergeTimeout, r.g.timeout)
-	slow := *r
-	slow.g = &long
-	_, code, err := slow.code(ctx, r.p.Folder, nil, nil, 0, "merge", "--ff-only", "--no-overwrite-ignore", "--no-autostash", "--no-verify", "--no-stat", "--quiet", commit)
+	code, err := r.fastForward(ctx, r.p.Folder, commit)
 	if err != nil {
 		return workstate.ResultStep{}, err
 	}
@@ -859,6 +909,16 @@ func (r *resultRun) forward(ctx context.Context, f resultFacts, commit string) (
 		return workstate.ResultStep{Reason: work.ResultGitRefused}, nil
 	}
 	return workstate.ResultStep{Reason: work.ResultLocalChanges, Paths: paths}, nil
+}
+
+// fastForward moves the branch checked out in dir and its files to the commit, or changes nothing. A large checkout takes its time.
+func (r *resultRun) fastForward(ctx context.Context, dir, commit string) (code int, err error) {
+	long := *r.g
+	long.timeout = max(resultMergeTimeout, r.g.timeout)
+	slow := *r
+	slow.g = &long
+	_, code, err = slow.code(ctx, dir, nil, nil, 0, "merge", "--ff-only", "--no-overwrite-ignore", "--no-autostash", "--no-verify", "--no-stat", "--quiet", commit)
+	return code, err
 }
 
 // inTheWay names the files of the owner that stopped git: changed and not saved, or new ones where the result has a file too.

@@ -2,6 +2,7 @@ package workruntime
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/ports/workstate"
@@ -18,6 +19,7 @@ import (
 // never a replay; the token is a keyed hash and the receipt holds no path. A request without a folder token and with
 // the folder mode none or empty fingerprints as it did before folders existed.
 type RegisterWorkRequest struct {
+	Trial       work.TeamTrial
 	CommandID   string
 	Origin      threadcore.Origin
 	Work        work.Work
@@ -97,7 +99,7 @@ func (uc *RegisterWork) execute(ctx context.Context, req RegisterWorkRequest, st
 		return CommandResult{}, err
 	}
 	in := work.RegisterWorkInput{CommandRef: req.CommandID, Origin: req.Origin, Work: req.Work}
-	payload := registrationPayload(in, req.FolderToken, req.FolderMode)
+	payload := registrationPayload(in, req.FolderToken, req.FolderMode, req.Trial)
 	p, err := bind("RegisterWork", payload, "", func(s work.State) (work.State, []work.Event, []work.Outgoing, error) {
 		var (
 			next work.State
@@ -121,6 +123,12 @@ func (uc *RegisterWork) execute(ctx context.Context, req RegisterWorkRequest, st
 		} else {
 			next, evs, outs, err = s.RegisterWork(in)
 		}
+		if err == nil && s.Work.ID == "" && req.Trial.Active() {
+			if step == nil || !validTrial(req.Trial, req.Work.ID) || req.Trial.AcceptedTree != "" {
+				return s, nil, nil, fmt.Errorf("%w: invalid team trial", work.ErrInvalid)
+			}
+			next.Trial = req.Trial
+		}
 		if err != nil || len(evs) == 0 || next.Work.LocalOnly {
 			return next, evs, outs, err
 		}
@@ -139,7 +147,13 @@ func (uc *RegisterWork) execute(ctx context.Context, req RegisterWorkRequest, st
 	return commitVia(ctx, apply, req.Work.ID, req.CommandID, p)
 }
 
-func registrationPayload(in work.RegisterWorkInput, folderToken, folderMode string) any {
+func registrationPayload(in work.RegisterWorkInput, folderToken, folderMode string, trial work.TeamTrial) any {
+	if trial.Active() {
+		return struct {
+			registerWithFolder
+			Trial work.TeamTrial
+		}{registerWithFolder{RegisterWorkInput: in, FolderToken: folderToken, FolderMode: folderMode}, trial}
+	}
 	if folderToken != "" || (folderMode != "" && folderMode != workbridgev1.WorkspaceNone) {
 		return registerWithFolder{RegisterWorkInput: in, FolderToken: folderToken, FolderMode: folderMode}
 	}

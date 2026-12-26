@@ -70,6 +70,17 @@ func (s *Store) SetHandoff(ctx context.Context, workID string) error {
 	return nil
 }
 
+// SetEngineer records the engineering contract Core confirmed for the Work.
+func (s *Store) SetEngineer(ctx context.Context, workID string) error {
+	if workID == "" {
+		return errors.New("worksqlite: work id is required")
+	}
+	if _, err := s.db.ExecContext(ctx, setEngineerSQL, workID); err != nil {
+		return fmt.Errorf("record the engineering contract of work %q: %w", workID, err)
+	}
+	return nil
+}
+
 // SetTaskSession records that Core announced work_task_session_v1 in the answer to the registration of the work: the turns of one participant on
 // one task go on in one native session on this computer (IMPL-072 A1, D-148). It only ever sets the flag.
 func (s *Store) SetTaskSession(ctx context.Context, workID string) error {

@@ -3,9 +3,13 @@ package workparticipantmcp
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workskillv1"
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
@@ -89,9 +93,25 @@ func roleToolSchema() map[string]any {
 
 func cancelSchema() map[string]any { return baseSchema(map[string]any{}) }
 
+// ownerSkillsArgs are the arguments of owner_skills, field for field a [orchestration.WorkOwnerSkillsCall].
+type ownerSkillsArgs struct {
+	RequestID string `json:"request_id"`
+	Action    string `json:"action"`
+	Words     string `json:"words,omitempty"`
+	Skill     string `json:"skill,omitempty"`
+}
+
+func ownerSkillsSchema() map[string]any {
+	return baseSchema(map[string]any{
+		"action": map[string]any{"type": "string", "enum": []string{"list", "read"}},
+		"words":  map[string]any{"type": "string", "maxLength": 512, "description": "For list: a few words of the task. Omit to see every skill when there are few."},
+		"skill":  map[string]any{"type": "string", "maxLength": 128, "description": "For read: the exact skill key from the list."},
+	}, "action")
+}
+
 func actionObjectSchema() map[string]any { return actionObjectSchemaWith(false) }
 
-// filesSchema is the optional "files" of a submit and an ask (IMPL-071 P7, stage 5): files to attach to the text of the action. An entry
+// filesSchema is the optional "files" of a submit, a review verdict and an ask (IMPL-071 P7, stage 5): files to attach to the text of the action. An entry
 // names a file by path (inside the work folder or the session of the turn) or by the id of a file that already belongs to the work; the
 // computer reads, measures and stores the file itself, so no size or digest is accepted from the agent.
 func filesSchema() map[string]any {
@@ -133,6 +153,12 @@ func actionObjectSchemaOf(opts orchestration.WorkToolOptions) map[string]any {
 		props["exchangeId"] = stringOrNull
 		// The memory of the tasks (IMPL-072 A2, D-148 item 3): renew_session names the task in itemId; session_policy chooses renew or pause.
 		props["onLimit"] = map[string]any{"type": []string{"string", "null"}, "enum": []any{"renew", "pause", nil}}
+		if opts.Engineer {
+			addEngineerActions(props)
+		}
+	}
+	if opts.Lead {
+		addLeadReturn(schema["properties"].(map[string]any))
 	}
 	if opts.OwnerQuestions {
 		props := schema["properties"].(map[string]any)
@@ -163,9 +189,57 @@ func actionObjectSchemaOf(opts orchestration.WorkToolOptions) map[string]any {
 		props["add"] = map[string]any{"type": []string{"array", "null"}, "items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"text"}, "properties": map[string]any{"text": map[string]any{"type": "string"}, "source": stringOrNull}}}
 	}
 	if files {
-		schema["properties"].(map[string]any)["files"] = filesSchema()
+		entry := filesSchema()
+		if opts.OwnerQuestions {
+			entry["description"] = strings.Replace(entry["description"].(string), "for submit and ask only", "for submit, review_verdict and ask only", 1)
+		}
+		schema["properties"].(map[string]any)["files"] = entry
 	}
 	return schema
+}
+
+// returnReasonSchema is the reason of a return, which goes to the participant that corrects the part.
+func returnReasonSchema() map[string]any {
+	return map[string]any{
+		"type": []string{"string", "null"}, "description": "Required for return_part. Explain what to fix and how to verify it.",
+	}
+}
+
+// addEngineerActions adds the actions of the engineering contract to the coop4 schema of the cooperator (D-244).
+func addEngineerActions(props map[string]any) {
+	action := props["action"].(map[string]any)
+	action["enum"] = append(action["enum"].([]string), workbridgev1.ActionStopPart, workbridgev1.ActionReturnPart)
+	props["accept"] = map[string]any{
+		"type": []string{"array", "null"}, "maxItems": 12, "uniqueItems": true,
+		"items":       map[string]any{"type": "string", "minLength": 1, "maxLength": workbridgev1.MaxIDBytes},
+		"description": "Accept the complete, current result packets for these part IDs before the action, in the same transaction. Use with delegate, submit, ask, obstacle, wait, continue, stop_part or return_part. Exclude the part being stopped or returned. Use accept_part for a single acceptance alone.",
+	}
+	props["decision"] = decisionSchema()
+	props["reason"] = returnReasonSchema()
+	props["itemId"] = map[string]any{
+		"type":        []string{"string", "null"},
+		"description": "For accept_part, stop_part or return_part, use the exact ID of a part you posted. For stop_part, state the reason in text (up to 400 characters) and optionally list one replacement in parts. For return_part, read the whole current packet first.",
+	}
+}
+
+// addLeadReturn adds return_part with its grounds to the schema of the representative (D-246), whatever kind the attempt was frozen with.
+func addLeadReturn(props map[string]any) {
+	action := props["action"].(map[string]any)
+	action["enum"] = append(slices.Clone(action["enum"].([]string)), workbridgev1.ActionReturnPart)
+	props["reason"] = returnReasonSchema()
+	props["itemId"] = map[string]any{
+		"type":        []string{"string", "null"},
+		"description": "For accept_part or return_part, use the exact ID of a part you posted. For return_part, read the whole current packet first, give the reason and one ground: criterion or ownerQuote.",
+	}
+	props["criterion"] = map[string]any{
+		"type": []string{"integer", "null"}, "minimum": 0,
+		"description": "For return_part: the number, from 1, of the Done when condition the result breaks. Omit when ownerQuote is the ground.",
+	}
+	props["ownerQuote"] = map[string]any{
+		"type": []string{"object", "null"}, "additionalProperties": false, "required": []string{"messageId", "text"},
+		"properties":  map[string]any{"messageId": map[string]any{"type": "string"}, "text": map[string]any{"type": "string"}},
+		"description": "For return_part: the owner's exact words the result breaks and the id of the message that has them. Omit when criterion is the ground.",
+	}
 }
 
 func actionObjectSchemaBase() map[string]any {
@@ -177,6 +251,11 @@ func actionObjectSchemaBase() map[string]any {
 			"action": map[string]any{"type": "string", "enum": []string{"submit", "ask", "delegate", "propose_handover", "accept_handover", "review_verdict", "continue", "wait", "answer", "accept_request", "accept_part", "assign", "obstacle", "observe", "status", "retask", "release_box"}},
 			"text":   stringOrNull, "evidence": map[string]any{"type": []string{"array", "null"}, "items": map[string]any{"type": "string"}},
 			"question": stringOrNull, "addressedTo": stringOrNull, "options": optionsSchema(), "sheet": sheetSchema(), "parts": map[string]any{"type": []string{"array", "null"}, "items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"goal", "assigneeId", "role"}, "properties": map[string]any{"goal": map[string]any{"type": "string"}, "assigneeId": map[string]any{"type": "string"}, "role": stringOrNull, "after": partAfterSchema(), "afterItems": partAfterItemsSchema()}}},
+			"understanding": understandingSchema(),
+			"audience": map[string]any{
+				"type": []string{"string", "null"}, "enum": []any{workbridgev1.AudienceOwner, workbridgev1.AudienceTeam, nil},
+				"description": fmt.Sprintf("Required when the representative submits an inbox task. Use owner for news the person should read in the Work conversation (at most %d bytes, without private team details), or team to keep it inside the Work. Omit for a direct reply to the person's own task.", work.MaxOwnerResultBytes),
+			},
 			"handoverTo": stringOrNull, "verdict": map[string]any{"type": []string{"string", "null"}, "enum": []any{"approved", "changes_requested", nil}}, "remarks": stringOrNull,
 			"condition": stringOrNull, "reconsiderAfterSeconds": intOrNull, "questionId": stringOrNull, "requestMessageId": stringOrNull, "itemId": stringOrNull,
 			"messages": map[string]any{"type": []string{"array", "null"}, "items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"to", "kind", "text", "replyTo", "questionId"}, "properties": map[string]any{"to": map[string]any{"type": "string"}, "kind": map[string]any{"type": "string", "enum": []string{"note", "request", "answer", "condition"}}, "text": map[string]any{"type": "string"}, "replyTo": stringOrNull, "questionId": stringOrNull}}},
@@ -187,10 +266,61 @@ func actionObjectSchemaBase() map[string]any {
 	}
 }
 
+// runeLimit encodes a character limit for fields whose Work bounds count characters.
+type runeLimit int
+
+// understandingSchema describes what the representative tells the person when first passing their task to the team.
+func understandingSchema() map[string]any {
+	ids := func(maximum int, description string) map[string]any {
+		return map[string]any{"type": "array", "maxItems": maximum, "description": description, "items": map[string]any{"type": "string", "pattern": "^pc-[0-9a-f]{16}$"}}
+	}
+	return map[string]any{
+		"type": []string{"object", "null"}, "additionalProperties": false, "required": []string{"summary", "doneWhen"},
+		"description": "Required on the representative's first delegation of the person's task. Write in the person's language. Each field is a single plain line with no line breaks or NUL and must not start with a Markdown marker (#, >, -, *, +, | or a backtick). Work can start without waiting for a reply.",
+		"properties": map[string]any{
+			"fromProject": ids(5, "Project condition IDs that apply to this task."),
+			"notHere":     ids(work.MaxProjectConditions, "All other offered project condition IDs."),
+			"keep":        map[string]any{"type": "array", "maxItems": 2, "description": "One-based numbers of doneWhen entries the owner requested for the project after a result.", "items": map[string]any{"type": "integer", "minimum": 1, "maximum": work.MaxUnderstandingConditions}},
+			"summary": map[string]any{
+				"type": "string", "minLength": 1, "maxLength": runeLimit(work.MaxUnderstandingSummaryRunes),
+				"description": fmt.Sprintf("What you understood the person wants, in their words. At most %d characters.", work.MaxUnderstandingSummaryRunes),
+			},
+			"doneWhen": map[string]any{
+				"type": "array", "minItems": 1, "maxItems": work.MaxUnderstandingConditions,
+				"items":       map[string]any{"type": "string", "minLength": 1, "maxLength": runeLimit(work.MaxUnderstandingConditionRunes)},
+				"description": fmt.Sprintf("What the person can check when the work is done. Give 1 to %d conditions, at most %d characters each.", work.MaxUnderstandingConditions, work.MaxUnderstandingConditionRunes),
+			},
+			"decided": map[string]any{
+				"type":        []string{"string", "null"},
+				"maxLength":   runeLimit(work.MaxUnderstandingDecidedRunes),
+				"description": fmt.Sprintf("What you decided on your own, at most %d characters. Leave empty or null if there was no decision.", work.MaxUnderstandingDecidedRunes),
+			},
+		},
+	}
+}
+
 // optionsSchema is the optional "options" of an ask (D-131): the answers the person can pick with a button. It is not in the
 // required list, so an action without it stays valid; the bounds are the ones of a question of the core (work.MaxQuestionOptions,
 // work.MaxOptionValueBytes; the label of at most work.MaxOptionLabelRunes characters is counted in characters, which this
 // validator does not do), which judges them again.
+// decisionSchema describes the four answers required before the first delegation to a writing role.
+func decisionSchema() map[string]any {
+	line := func(description string) map[string]any {
+		return map[string]any{"type": "string", "minLength": 1, "maxLength": runeLimit(200), "description": description}
+	}
+	return map[string]any{
+		"type": []string{"object", "null"}, "additionalProperties": false,
+		"required":    []string{"breaks", "verify", "simpler", "undo"},
+		"description": "For the cooperator's first delegation to a writing role on this task, give each answer on one line in the Work's language.",
+		"properties": map[string]any{
+			"breaks":  line("What could break?"),
+			"verify":  line("What will you check?"),
+			"simpler": line("Can you meet the goal more simply?"),
+			"undo":    line("How can the change be reverted?"),
+		},
+	}
+}
+
 func optionsSchema() map[string]any {
 	return map[string]any{
 		"type": []string{"array", "null"}, "maxItems": work.MaxQuestionOptions,
@@ -352,6 +482,9 @@ func validSchemaValue(value any, schema map[string]any) bool {
 			}
 		}
 	case []any:
+		if minimum, ok := schema["minItems"].(int); ok && len(typed) < minimum {
+			return false
+		}
 		if maximum, ok := schema["maxItems"].(int); ok && len(typed) > maximum {
 			return false
 		}
@@ -367,6 +500,9 @@ func validSchemaValue(value any, schema map[string]any) bool {
 			return false
 		}
 		if maximum, ok := schema["maxLength"].(int); ok && len(typed) > maximum {
+			return false
+		}
+		if maximum, ok := schema["maxLength"].(runeLimit); ok && utf8.RuneCountInString(typed) > int(maximum) {
 			return false
 		}
 	case json.Number:

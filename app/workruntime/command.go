@@ -47,8 +47,10 @@ type CommandResult struct {
 // as an error that errors.Is matches; a stale revision comes back as work.StaleRevisionError
 // that carries the current item.
 type Command struct {
+	trees TrialTrees
 	store workstate.Store
 	clock ports.Clock
+	facts *AttemptFacts
 }
 
 // NewCommand wires the scenario to the store of the works.
@@ -61,6 +63,13 @@ func NewCommand(store workstate.Store) *Command {
 // time (K122). Without a clock the command carries no time and no deadline is judged. It returns uc.
 func (uc *Command) WithClock(c ports.Clock) *Command {
 	uc.clock = c
+	return uc
+}
+
+// WithAttemptFacts gives the word of the owner about an interrupted attempt the proof of the end of its run (D-245). Without it the task goes on at
+// once. It returns uc.
+func (uc *Command) WithAttemptFacts(facts *AttemptFacts) *Command {
+	uc.facts = facts
 	return uc
 }
 
@@ -85,9 +94,24 @@ func (uc *Command) Execute(ctx context.Context, req CommandRequest) (CommandResu
 	if answer, ok := req.Op.(work.AnswerInput); ok && answer.SourceSheetID != "" && !req.fromSite {
 		return CommandResult{}, fmt.Errorf("%w: form provenance requires a Core command", work.ErrForbidden)
 	}
+	if found, ok := req.Op.(work.ReconcileInput); ok && uc.facts != nil {
+		// The word of the owner says what became of the action, never that the run is over: that is for the computer to prove (D-245).
+		evidence, err := uc.facts.reconciled(ctx, uc.store, req.WorkID, found.ExecutionRequestID)
+		if err != nil {
+			return CommandResult{}, err
+		}
+		found.RunEvidence = evidence
+		req.Op = found
+	}
 	p, err := prepareOpAt(req.Op, req.CommandID, req.Actor, req.Origin, uc.ownerOf(ctx, req), nowMs(uc.clock))
 	if err != nil {
 		return CommandResult{}, err
+	}
+	// Reconciliation of a late result can submit the final owner-facing
+	// report directly, without another agent turn to record the trial tree.
+	switch req.Op.(type) {
+	case work.AcceptResultInput, work.ReconcileInput:
+		p.transition = trialTree(ctx, uc.store, req.WorkID, uc.trees).wrap(p.transition)
 	}
 	return commit(ctx, uc.store, req.WorkID, req.CommandID, p)
 }

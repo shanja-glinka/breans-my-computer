@@ -276,6 +276,11 @@ type Result struct {
 	// complete_input or no_verified_contract (PC-A05); additive in v1.
 	ContinuationReason string `json:"continuationReason,omitempty"`
 	Channel            string `json:"channel,omitempty"`
+	// Facts is the report of the host on the public pages the turn read and the quotes it proved, passed through as the host wrote it;
+	// additive in v1 and absent for a turn without the facts policy.
+	Facts json.RawMessage `json:"facts,omitempty"`
+	// WebChecked records a web source consulted during this attempt.
+	WebChecked bool `json:"webChecked,omitempty"`
 }
 
 // JobStatus answers lookup by origin intent.
@@ -360,6 +365,10 @@ type TaskResult struct {
 	Summary string `json:"summary,omitempty"`
 	// Expression is the "expression" object of a Messenger chat turn (D-188), passed through as the model returned it.
 	Expression json.RawMessage `json:"expression,omitempty"`
+	// ReadForeign comes from the host's helper receipt, never the model's answer.
+	ReadForeign *bool `json:"readForeign,omitempty"`
+	// RanMS is how long the program of the agent worked, as its computer measured it; absent when it could not.
+	RanMS *int64 `json:"ranMs,omitempty"`
 	// ComputerEffect is required on the dedicated computer-effect route and omitted on ordinary results.
 	ComputerEffect *ComputerEffect `json:"computerEffect,omitempty"`
 }
@@ -370,7 +379,7 @@ func (r TaskResult) ValidateComputerEffect() error {
 	if r.TaskID == "" || r.JobID == "" || r.Source == "" || r.MessageID == "" || r.ComputerEffect == nil ||
 		r.Model != "" || r.ReportedModel != "" || r.Channel != "" || r.Error != nil || len(r.Usage) != 0 ||
 		r.Reply != "" || r.Format != "" || len(r.Files) != 0 || len(r.Memory) != 0 || len(r.Commission) != 0 ||
-		len(r.Assignments) != 0 || r.Summary != "" || len(r.Expression) != 0 {
+		len(r.Assignments) != 0 || r.Summary != "" || len(r.Expression) != 0 || r.ReadForeign != nil {
 		return ErrInvalidComputerEffect
 	}
 	return r.ComputerEffect.Validate()

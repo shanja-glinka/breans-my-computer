@@ -101,7 +101,7 @@ func workSettings(ws orch.WorkspaceProfile, deny []string, cliTmp string) map[st
 				allow = append(allow, mcpToolRule(server.Name, tool))
 			}
 		}
-		return map[string]any{"disableAllHooks": true, "permissions": map[string]any{"allow": allow}}
+		return map[string]any{"disableAllHooks": true, "permissions": map[string]any{"allow": allow, "deny": noFiles()}}
 	}
 	denied := dedupe(slices.Concat(ws.DenyPaths, deny))
 	allowRead := dedupe(slices.Concat([]string{ws.Folder, ws.Session, cliTmp}, ws.ReadRoots, ws.GitReads, systemReadRoots()))
@@ -161,6 +161,9 @@ func workSettings(ws orch.WorkspaceProfile, deny []string, cliTmp string) map[st
 			"allow":                               allow,
 			"deny":                                permDeny,
 			"blockReadsOutsideWorkingDirectories": true,
+			// The pictures of pages and the attachments of the turn lie in its session area. The file tools open an image only from a
+			// working directory, whatever the allow rules say; writing there needs an Edit rule, and there is none.
+			"additionalDirectories": []string{ws.Session},
 		},
 		"sandbox": map[string]any{
 			"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false, "autoAllowBashIfSandboxed": true,
@@ -254,7 +257,11 @@ func workSkillFiles(dir string, ws orch.WorkspaceProfile, deny []string, cliTmp 
 	if turn.ComputerHelpAddress != "" {
 		name := orch.ComputerHelpServerName(ws.MCP)
 		permissions := settingsValue["permissions"].(map[string]any)
-		permissions["allow"] = append(permissions["allow"].([]string), mcpToolRule(name, "computer_help"))
+		allow := append(permissions["allow"].([]string), mcpToolRule(name, "computer_help"))
+		if turn.HelperPages {
+			allow = append(allow, mcpToolRule(name, "page_look"))
+		}
+		permissions["allow"] = allow
 		configValue["mcpServers"].(map[string]any)[name] = computerHelpConfig(turn.ComputerHelpAddress, turn.ComputerHelpToken)
 	}
 	files := map[string]any{settings: settingsValue}

@@ -15,7 +15,6 @@ import (
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/hostv1"
-	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workskillv1"
 )
 
 // Transport is the signed machine client; platform/machinehttp.Client
@@ -248,7 +247,9 @@ func Envelope(in hostv1.DispatchEnvelope) ports.Envelope {
 		env.Payload.WorkTurnRef = &copied
 	}
 	if ref := in.WorkAttempt; ref != nil {
-		env.Payload.WorkAttempt = &workskillv1.AttemptRef{WorkID: ref.WorkID, ExecutionRequestID: ref.ExecutionRequestID}
+		// Whole: the marks beside the ids open the skills of the owner and the help of the computer (D-251, D-246).
+		copied := *ref
+		env.Payload.WorkAttempt = &copied
 	}
 	if s := in.WorkSession; s != nil && s.Valid() {
 		ws := *s

@@ -72,6 +72,15 @@ type FolderPolicy struct {
 // get around the rules. The check runs at registration and at every start of a run, because the disk can change
 // between them; the caller uses the returned path, never the one it passed.
 func CheckFolder(path string, pol FolderPolicy, others []string) (string, error) {
+	return checkFolder(path, pol, others, false)
+}
+
+// CheckDeskFolder also accepts folders inside the owner's cloud drive.
+func CheckDeskFolder(path string, pol FolderPolicy) (string, error) {
+	return checkFolder(path, pol, nil, true)
+}
+
+func checkFolder(path string, pol FolderPolicy, others []string, desk bool) (string, error) {
 	refuse := func(reason string) (string, error) { return "", &FolderError{Reason: reason} }
 	if path == "" || len(path) > maxFolderPathBytes || !utf8.ValidString(path) || strings.ContainsRune(path, 0) || !filepath.IsAbs(path) {
 		return refuse(FolderNotAbsolute)
@@ -100,7 +109,13 @@ func CheckFolder(path string, pol FolderPolicy, others []string) (string, error)
 			return refuse(FolderHome)
 		}
 	}
+	library := filepath.Join(pol.Home, "Library")
+	cloud := desk && pol.Home != "" && insideCloudDrive(library, realPath)
 	for _, p := range pol.Protected {
+		if cloud && filepath.Clean(p) == library {
+			cloud = false
+			continue
+		}
 		if overlapping(realPath, resolved(p)) != overlapNone {
 			return refuse(FolderProtected)
 		}
@@ -114,6 +129,24 @@ func CheckFolder(path string, pol FolderPolicy, others []string) (string, error)
 		return refuse(FolderNotOwned)
 	}
 	return realPath, nil
+}
+
+func insideCloudDrive(library, path string) bool {
+	rel, err := filepath.Rel(library, path)
+	if err != nil {
+		return false
+	}
+	parts := strings.Split(rel, string(filepath.Separator))
+	if len(parts) < 3 {
+		return false
+	}
+	switch parts[0] {
+	case "Mobile Documents":
+		return parts[1] == "com~apple~CloudDocs"
+	case "CloudStorage":
+		return parts[1] != ""
+	}
+	return false
 }
 
 // overlap tells how two directories relate.

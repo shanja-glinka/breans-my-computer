@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -116,9 +117,12 @@ func (r ManifestRole) Validate() error {
 	return nil
 }
 
-// Validate checks the bounded shape of the manifest's generations and role. A manifest without a role is valid as it stands.
+// Validate checks the manifest's generations, computer profile and role.
 func (m Manifest) Validate() error {
 	if m.BehaviorVersion < 0 || m.Generation < 0 || m.BindingGeneration < 0 {
+		return ErrInvalid
+	}
+	if m.Hands && (!ComputerToolProfile(m.ToolProfile) || m.Catalog == "") {
 		return ErrInvalid
 	}
 	if m.Role == nil {
@@ -158,10 +162,13 @@ const (
 	ToolProfileAssignmentText = "f3_text_v1"
 	// ToolProfileAssignmentComputer adds the computer helper to the Assignment tool catalogue.
 	ToolProfileAssignmentComputer = "f3_computer_v1"
-	// ToolProfileGroupText is the catalogue of a group turn: say, react, mood and the text reads. It holds no remember, assignments,
+	// ToolProfileGroupText is the catalogue of a group turn: say, react, mood and the text reads. It supports optional thought recording and no assignments,
 	// computer or assignment_notice tool (IMPL-083 phase 5 G3).
 	ToolProfileGroupText = "group_text_v1"
 )
+
+// ThoughtSchemaVersion identifies a remember tool that accepts conclusions (D-256).
+const ThoughtSchemaVersion = "2"
 
 // RequiredTools returns every tool required by a supported frozen catalogue
 // profile. An unknown profile returns nil.
@@ -208,9 +215,11 @@ func (m Manifest) completeCatalogue() bool {
 		// The summary and the skill tools are optional: an input frozen before them stays complete (IMPL-085).
 		optional := tool.Name == ToolGitHub && (m.ToolProfile == ToolProfileText || m.ToolProfile == ToolProfileComputer || m.ToolProfile == ToolProfileGroupText) || tool.Name == ToolSummary && SummaryToolAllowed(m.ToolProfile) || IsSkillTool(tool.Name) && SkillToolProfile(m.ToolProfile)
 		optional = optional || tool.Name == ToolGenerateImage && GenerationToolProfile(m.ToolProfile) || tool.Name == ToolTeamWork && TeamWorkToolProfile(m.ToolProfile)
-		optional = optional || (tool.Name == ToolCalendar || tool.Name == ToolMail) && CalendarToolProfile(m.ToolProfile)
+		optional = optional || (tool.Name == ToolCalendar || tool.Name == ToolMail || tool.Name == ToolService) && CalendarToolProfile(m.ToolProfile)
 		optional = optional || tool.Name == ToolSearchChat && SearchChatToolProfile(m.ToolProfile)
 		optional = optional || tool.Name == ToolPersonCard && PersonCardToolProfile(m.ToolProfile)
+		optional = optional || m.ToolProfile == ToolProfileGroupText && tool.Name == ToolRemember && tool.SchemaVersion == ThoughtSchemaVersion
+		optional = optional || tool.Name == ToolBreans && BreansToolProfile(m.ToolProfile)
 		if (!optional && !slices.Contains(want, tool.Name)) || tool.Description == "" || tool.SchemaVersion == "" || len(tool.InputSchema) == 0 || names[tool.Name] {
 			return false
 		}
@@ -272,7 +281,8 @@ func (r InputRequest) ValidateFormat() error {
 	if err := r.Input.checkAssignment(kind, r.Manifest); err != nil {
 		return err
 	}
-	if !r.Input.steerTurnValid(r.Manifest) || !r.Input.imageValid(r.Manifest) {
+	if !r.Input.steerTurnValid(r.Manifest) || !r.Input.imageValid(r.Manifest) ||
+		r.Input.HandsOff != "" && r.Input.HandsOff != HandsNotAsked {
 		return ErrInvalid
 	}
 	return CheckInput(kind, r.Manifest, r.Input.Basis)
@@ -283,7 +293,8 @@ func (a InputArgs) ValidateFormat(kind string) error {
 	if err := a.Input.checkAssignment(kind, a.Manifest); err != nil {
 		return err
 	}
-	if !a.Input.steerTurnValid(a.Manifest) || !a.Input.imageValid(a.Manifest) {
+	if !a.Input.steerTurnValid(a.Manifest) || !a.Input.imageValid(a.Manifest) ||
+		a.Input.HandsOff != "" && a.Input.HandsOff != HandsNotAsked {
 		return ErrInvalid
 	}
 	if err := CheckInput(kind, a.Manifest, a.Input.Basis); err != nil {
@@ -362,17 +373,23 @@ const (
 	ComputerOpStart = "start"
 	// ComputerOpStatus asks for the state of the helper run that an earlier start named.
 	ComputerOpStatus = "status"
+	// ComputerOpContinue starts another leg of an existing job with the owner's new goal.
+	ComputerOpContinue = "continue"
+	// ComputerOpStop asks to stop an existing job.
+	ComputerOpStop = "stop"
 )
 
 // ComputerTaskArgs are the arguments of the [ToolComputerTask] tool: exactly one operation, with only its own fields.
 type ComputerTaskArgs struct {
-	// Op is [ComputerOpStart] or [ComputerOpStatus].
+	// Op is one of [ComputerOpStart], [ComputerOpStatus], [ComputerOpContinue] or [ComputerOpStop].
 	Op string `json:"op"`
-	// Goal is the text of the goal a start hands over; empty for status.
+	// Goal is the text that a start or continuation hands over.
 	Goal string `json:"goal,omitempty"`
+	// Title is the optional owner-facing title of a newly started job.
+	Title string `json:"title,omitempty"`
 	// Constraints are the bounds the owner set for the goal; empty for status.
 	Constraints string `json:"constraints,omitempty"`
-	// HelperTaskID names the helper run a status asks about; empty for start.
+	// HelperTaskID names the helper or job that status, continue or stop acts on.
 	HelperTaskID string `json:"helperTaskId,omitempty"`
 	// Skills are the refs of the skills a start runs by, each one the turn read with skill_read in this session (D-195 item 12).
 	Skills []string `json:"skills,omitempty"`
@@ -383,6 +400,50 @@ type ComputerTaskArgs struct {
 
 // MaxComputerTaskSkills bounds the skills one computer task runs by.
 const MaxComputerTaskSkills = 4
+
+const (
+	// ComputerJobTitleMaxRunes bounds an owner-facing title.
+	ComputerJobTitleMaxRunes = 60
+	// ComputerJobsActivePerHost bounds the jobs one owner may run on one computer.
+	ComputerJobsActivePerHost = 2
+	// ComputerJobLegsMax bounds the number of legs before the owner has to intervene.
+	ComputerJobLegsMax = 12
+	// ComputerJobRunBudget bounds the accumulated execution time between owner decisions.
+	ComputerJobRunBudget = 4 * time.Hour
+	// ComputerJobLegDeadline bounds the lifetime of an individual leg including time queued.
+	ComputerJobLegDeadline = 24 * time.Hour
+	// ComputerJobWaitMax bounds the wait for a provider limit or the computer.
+	ComputerJobWaitMax = 8 * 24 * time.Hour
+	// ComputerJobRetention bounds how long a job's folder can be continued after its last leg.
+	ComputerJobRetention = 14 * 24 * time.Hour
+	// ReasonJobOtherComputer reports that the operation was offered on another computer.
+	ReasonJobOtherComputer = "job_other_computer"
+	// ReasonJobRunning reports that a job already has an active leg.
+	ReasonJobRunning = "job_running"
+)
+
+// HelperForeign treats missing evidence from an older computer or server as a foreign read.
+func HelperForeign(mark *bool) bool {
+	return mark == nil || *mark
+}
+
+// ComputerJobRunReport carries host evidence outside the model output of a helper run.
+type ComputerJobRunReport struct {
+	// ReadForeign is the host's evidence for one helper run. A missing mark never proves a clean run.
+	ReadForeign *bool `json:"readForeign,omitempty"`
+	// RanMS excludes time queued and spent delivering results. Nil means the runtime could not be measured.
+	RanMS *int64 `json:"ranMs,omitempty"`
+}
+
+// JobTitle returns the explicit title or the first 60 characters of the goal.
+func (a ComputerTaskArgs) JobTitle() string {
+	title := strings.TrimSpace(a.Title)
+	if title == "" {
+		title = strings.TrimSpace(a.Goal)
+	}
+	runes := []rune(title)
+	return string(runes[:min(len(runes), ComputerJobTitleMaxRunes)])
+}
 
 // The bounds of the files a helper with a working folder returns to the owner's chat (IMPL-085): the defaults of the files of an agent
 // result (conversation.DefaultResultFiles and DefaultResultFileBytes). The computer keeps a file past them and the owner is told where.
@@ -445,8 +506,9 @@ func (a *ComputerTaskArgs) UnmarshalJSON(raw []byte) error {
 		}
 		switch {
 		case name == "op":
-		case value.Op == ComputerOpStart && (name == "goal" || name == "constraints" || name == "skills" || name == "skillReads"):
-		case value.Op == ComputerOpStatus && name == "helperTaskId":
+		case value.Op == ComputerOpStart && (name == "goal" || name == "title" || name == "constraints" || name == "skills" || name == "skillReads"):
+		case value.Op == ComputerOpContinue && (name == "goal" || name == "helperTaskId"):
+		case (value.Op == ComputerOpStatus || value.Op == ComputerOpStop) && name == "helperTaskId":
 		default:
 			return ErrInvalid
 		}
@@ -460,19 +522,19 @@ func (a *ComputerTaskArgs) UnmarshalJSON(raw []byte) error {
 
 // Validate reports ErrInvalid unless the arguments carry exactly one operation with only its own fields.
 func (a ComputerTaskArgs) Validate() error {
-	switch a.Op {
-	case ComputerOpStart:
-		if a.Goal == "" || a.HelperTaskID != "" || a.validSkills() != nil {
+	if a.Op == ComputerOpStart {
+		if a.Goal == "" || a.HelperTaskID != "" || utf8.RuneCountInString(a.Title) > ComputerJobTitleMaxRunes || a.validSkills() != nil {
 			return ErrInvalid
 		}
-	case ComputerOpStatus:
-		if a.HelperTaskID == "" || a.Goal != "" || a.Constraints != "" || len(a.Skills) != 0 || len(a.SkillReads) != 0 {
-			return ErrInvalid
-		}
-	default:
+		return nil
+	}
+	if a.HelperTaskID == "" || a.Title != "" || a.Constraints != "" || len(a.Skills) != 0 || len(a.SkillReads) != 0 {
 		return ErrInvalid
 	}
-	return nil
+	if (a.Op == ComputerOpContinue && a.Goal != "") || ((a.Op == ComputerOpStatus || a.Op == ComputerOpStop) && a.Goal == "") {
+		return nil
+	}
+	return ErrInvalid
 }
 
 // validSkills checks the skills of a start: at most [MaxComputerTaskSkills] distinct well-formed refs, and at most one proof for each of
@@ -509,6 +571,8 @@ const (
 	HelperPending = "pending"
 	// HelperUnknown means the external effect of the helper run may have happened, and its outcome is not known.
 	HelperUnknown = "unknown"
+	// HelperDelivering means the job finished computing and is still delivering its result.
+	HelperDelivering = "delivering"
 	// HelperCompleted means the helper run finished and its summary is attached.
 	HelperCompleted = "completed"
 	// HelperFailed means the helper run finished without a result; the receipt's reason says why.
@@ -544,7 +608,7 @@ func (r ActReceipt) ValidateHelper() error {
 		return ErrInvalid
 	}
 	switch r.HelperStatus {
-	case HelperPending:
+	case HelperPending, HelperDelivering:
 		if r.Summary == "" && r.Reason == "" && r.BarrierReason == "" {
 			return nil
 		}

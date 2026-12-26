@@ -66,33 +66,77 @@ func loopTools() []ports.DynamicTool {
 // person does not go on in a thread that knows the card of the owner or their computer.
 func loopThreadFresh(state loopState, args loopv1.InputArgs) bool {
 	return state.ThreadID == "" || state.Digest != args.Manifest.Digest || state.Generation != args.Manifest.Generation ||
-		state.Erased != args.Input.Erased || !state.Protected || executorOf(state.Executor) != executorOf(args.Manifest.Executor) ||
+		state.Hands != args.Manifest.Hands || state.Erased != args.Input.Erased || !state.Protected || executorOf(state.Executor) != executorOf(args.Manifest.Executor) ||
 		strings.HasPrefix(args.Input.Bootstrap, loopNewThreadMark) || state.ComputerSkills && args.Input.TelegramScope != "" || state.OwnerCard && args.Input.WithoutCard
 }
 
 // toolCall serves one dynamic tool call of a thread: say is checked here first; every call goes to Messenger under the action key
 // of the server's thread, turn and call ids, so a repeat applies nothing twice.
 func (l *AssistantLoops) toolCall(ctx context.Context, call ports.ToolCall) ports.ToolResult {
-	out := l.serveTool(ctx, call)
-	if !out.Foreign {
-		return out
-	}
 	l.mu.Lock()
 	s := l.threads[call.ThreadID]
 	l.mu.Unlock()
-	if s == nil {
+	if s != nil {
+		s.mu.Lock()
+		s.calledTurn = call.TurnID
+		if call.SearchedNow && s.st.ThreadID == call.ThreadID {
+			s.markForeignTurn(call.TurnID)
+			if err := l.save(s); err != nil {
+				s.mu.Unlock()
+				return ports.ToolResult{Text: "This computer could not keep its notes. Try again."}
+			}
+		}
+		s.mu.Unlock()
+	}
+	var serviceID string
+	out := l.serveTool(ctx, call, &serviceID)
+	ownFiles := out.Success && (call.Tool == loopv1.ToolComputerTask || call.Tool == loopv1.ToolReadAttachment)
+	if (!out.Foreign && !ownFiles) || s == nil {
 		return out
 	}
 	// The mark is on the disk before the model reads the words: a restart must not forget it (D-227 item 4).
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.st.OwnWordsThread != "" {
-		s.st.OwnWordsThread = ""
-		if err := l.save(s); err != nil {
-			return ports.ToolResult{Text: "This computer could not keep its notes, so the answer is not shown. Try again."}
-		}
+	if s.st.ThreadID != call.ThreadID || s.st.ActiveTurn != call.TurnID {
+		return ports.ToolResult{Text: "This turn is over; nothing was done."}
+	}
+	if ownFiles {
+		s.st.OwnFilesTurn = call.TurnID
+	}
+	if out.Foreign {
+		s.markForeignSource(call.TurnID, serviceID)
+	}
+	if out.Foreign && call.Tool != loopv1.ToolComputerTask {
+		// A helper tells what its own commands saw on this computer, as the output of a native call does: the owner's word still stands.
+		s.st.HandsWord, s.st.HandsWhy, s.st.HandsOpen = "", loopv1.HandsForeignText, false
+	}
+	if err := l.save(s); err != nil {
+		return ports.ToolResult{Text: "This computer could not keep its notes, so the answer is not shown. Try again."}
 	}
 	return out
+}
+
+// markForeignTurn records a read for the session and for the current turn. The caller holds s.mu.
+func (s *loopSession) markForeignTurn(turn string) bool {
+	return s.markForeignSource(turn, "")
+}
+
+// markForeignSource keeps a connection only while it is the sole source of foreign data in this turn. The caller holds s.mu.
+func (s *loopSession) markForeignSource(turn, serviceID string) bool {
+	changed := s.st.OwnWordsThread != ""
+	s.st.OwnWordsThread = ""
+	if turn == "" || s.st.ActiveTurn != "" && s.st.ActiveTurn != turn {
+		return changed
+	}
+	if s.st.ForeignTurn != turn {
+		s.st.ForeignTurn, s.st.ForeignServiceID = turn, serviceID
+		return true
+	}
+	if s.st.ForeignServiceID != "" && s.st.ForeignServiceID != serviceID {
+		s.st.ForeignServiceID = ""
+		return true
+	}
+	return changed
 }
 
 // webSearchTool reports the hosted web search of a provider, by the names Codex and Claude give it.
@@ -111,7 +155,7 @@ func foreignTool(tool string) bool {
 }
 
 // serveTool serves one call; toolCall keeps what its answer makes of the thread.
-func (l *AssistantLoops) serveTool(ctx context.Context, call ports.ToolCall) ports.ToolResult {
+func (l *AssistantLoops) serveTool(ctx context.Context, call ports.ToolCall, serviceID *string) ports.ToolResult {
 	l.mu.Lock()
 	s := l.threads[call.ThreadID]
 	l.mu.Unlock()
@@ -122,7 +166,7 @@ func (l *AssistantLoops) serveTool(ctx context.Context, call ports.ToolCall) por
 	case loopv1.ToolGitHub, loopv1.ToolSay, loopv1.ToolReact, loopv1.ToolMood, loopv1.ToolRemember, loopv1.ToolAssignments,
 		loopv1.ToolRichCheck, loopv1.ToolListResources, loopv1.ToolReadMessage, loopv1.ToolReadAttachment, loopv1.ToolComputerTask,
 		loopv1.ToolAssignmentNotice, loopv1.ToolSkillsSearch, loopv1.ToolSkillRead, loopv1.ToolGenerateImage, loopv1.ToolTeamWork, loopv1.ToolCalendar, loopv1.ToolMail, loopv1.ToolSearchChat,
-		loopv1.ToolPersonCard:
+		loopv1.ToolPersonCard, loopv1.ToolBreans, loopv1.ToolService:
 	default:
 		if !loopv1.IsTelegramTool(call.Tool) {
 			return ports.ToolResult{Text: "Unknown tool."}
@@ -160,7 +204,7 @@ func (l *AssistantLoops) serveTool(ctx context.Context, call ports.ToolCall) por
 	first := s.st.Inputs[firstOf(inputs)]
 	extended := loopv1.IsReadText(call.Tool) || call.Tool == loopv1.ToolRichCheck || call.Tool == loopv1.ToolComputerTask || call.Tool == loopv1.ToolAssignmentNotice ||
 		loopv1.IsTelegramTool(call.Tool) || loopv1.IsSkillTool(call.Tool) || call.Tool == loopv1.ToolGenerateImage || call.Tool == loopv1.ToolTeamWork || call.Tool == loopv1.ToolCalendar || call.Tool == loopv1.ToolMail ||
-		call.Tool == loopv1.ToolSearchChat
+		call.Tool == loopv1.ToolSearchChat || call.Tool == loopv1.ToolBreans || call.Tool == loopv1.ToolService
 	if extended && (first == nil || l.cfg.System && (call.Tool == loopv1.ToolComputerTask || loopv1.IsTelegramTool(call.Tool)) ||
 		!slices.ContainsFunc(first.Args.Manifest.Tools, func(t loopv1.ManifestTool) bool { return t.Name == call.Tool })) {
 		s.mu.Unlock()
@@ -176,6 +220,10 @@ func (l *AssistantLoops) serveTool(ctx context.Context, call ports.ToolCall) por
 		}
 	}
 	scope := run.peer
+	if scope != "" && call.Tool == loopv1.ToolService {
+		s.mu.Unlock()
+		return ports.ToolResult{Text: "Connected services are unavailable during a Telegram correspondence."}
+	}
 	if refusal := telegramScopeRefusal(call, scope); refusal != "" {
 		s.mu.Unlock()
 		return ports.ToolResult{Text: refusal}
@@ -250,14 +298,17 @@ func (l *AssistantLoops) serveTool(ctx context.Context, call ports.ToolCall) por
 		}
 		span.SetAttributes(attribute.String("helper_task_id", receipt.HelperTaskID), attribute.String("helper_status", receipt.HelperStatus),
 			attribute.String("result_message_id", receipt.MessageID), attribute.String("refusal_code", receipt.Code))
-		out := helperToolResult(receipt)
-		out.Foreign = receipt.HelperStatus == loopv1.HelperCompleted // it tells what the pages and the files say
-		return out
+		return helperToolResult(receipt)
 	}
 	if call.Tool == loopv1.ToolAssignments && !l.cfg.System && namesTelegramPeer(req.Arguments) {
 		req.TelegramAccount = l.telegram.Account(ctx)
 	}
-	receipt, err := l.actTurn(ctx, s, req)
+	var receipt loopv1.ActReceipt
+	if call.Tool == loopv1.ToolService {
+		receipt, err = l.serviceTurn(ctx, s, req)
+	} else {
+		receipt, err = l.actTurn(ctx, s, req)
+	}
 	refused := actRefused(err)
 	// A refusal receipt is a definite refusal too (reply_not_visible, for example): Messenger answered and applied nothing (IMPL-087 R4-04).
 	// The model still reads the receipt's own text below, which says how to fix the call.
@@ -303,6 +354,9 @@ func (l *AssistantLoops) serveTool(ctx context.Context, call ports.ToolCall) por
 	if text == "" {
 		text = receipt.Status
 	}
+	if applied && call.Tool == loopv1.ToolService {
+		*serviceID = receipt.ForeignServiceID
+	}
 	return ports.ToolResult{Success: applied, Text: text, Foreign: receipt.Foreign}
 }
 
@@ -315,15 +369,32 @@ func (s *loopSession) toolRequest(call ports.ToolCall, inputs []string) (loopv1.
 	}
 	foreign := call.Searched || s.st.OwnWordsThread == "" || s.st.OwnWordsThread != s.st.ThreadID
 	req.ReadForeign = &foreign
+	first := s.st.Inputs[firstOf(inputs)]
+	foreignContext := call.SearchedNow
+	if first != nil {
+		manifest := first.Args.Manifest
+		foreignContext = foreignContext || wire.APIExecutor(manifest.Executor) && manifest.WebSearch ||
+			first.ForeignContext && first.ThreadID == call.ThreadID && (first.TurnID == "" || first.TurnID == call.TurnID)
+	}
+	foreignNow := foreignContext || call.TurnID != "" && s.st.ForeignTurn == call.TurnID
+	req.ReadForeignNow = &foreignNow
+	if req.Tool == loopv1.ToolService {
+		if foreignNow && !foreignContext {
+			req.ForeignServiceID = s.st.ForeignServiceID
+		}
+		req.ReadOwnFiles = s.st.TurnHands || call.TurnID != "" && s.st.OwnFilesTurn == call.TurnID
+	}
+	if req.Tool == loopv1.ToolAssignments {
+		req.OwnWord = s.st.HandsWord != ""
+	}
 	if origin := s.st.Inputs[loopActionOrigin(req.Kind, inputs)]; origin != nil {
 		req.Trace = origin.Args.Trace
 	}
 	if req.Tool == loopv1.ToolComputerTask {
-		in := s.st.Inputs[firstOf(inputs)]
-		if in == nil {
+		if first == nil {
 			return loopv1.ActRequest{}, loopv1.ErrInvalid
 		}
-		if err := req.BindHelperTextLimits(in.Args.Manifest); err != nil {
+		if err := req.BindHelperTextLimits(first.Args.Manifest); err != nil {
 			return loopv1.ActRequest{}, err
 		}
 	}
@@ -423,7 +494,11 @@ func helperToolResult(receipt loopv1.ActReceipt) ports.ToolResult {
 		Barrier  string   `json:"barrierReason,omitempty"`
 		Receipts []string `json:"receiptIds,omitempty"`
 	}{receipt.HelperTaskID, receipt.HelperStatus, summary, receipt.Code, receipt.Reason, receipt.MessageID, receipt.Position, receipt.BarrierReason, receipt.ReceiptIDs})
-	return ports.ToolResult{Success: receipt.Status == loopv1.ActApplied, Text: string(out)}
+	report := receipt.HelperStatus == loopv1.HelperCompleted || receipt.HelperStatus == loopv1.HelperDelivering
+	return ports.ToolResult{
+		Success: receipt.Status == loopv1.ActApplied, Text: string(out),
+		Foreign: receipt.Foreign || report && loopv1.HelperForeign(receipt.HelperReadForeign),
+	}
 }
 
 func (l *AssistantLoops) textRead(ctx context.Context, req loopv1.ActRequest, call ports.ToolCall) ports.ToolResult {
@@ -496,6 +571,41 @@ func actRefused(err error) bool {
 	return false
 }
 
+// serviceActive binds every transport retry and poll to the uninterrupted turn that created its key.
+func (l *AssistantLoops) serviceActive(req loopv1.ActRequest) bool {
+	l.mu.Lock()
+	s := l.sessions[req.SessionID]
+	l.mu.Unlock()
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	turn := s.st.ActiveTurn
+	return turn != "" && strings.HasPrefix(req.ActionKey, loopv1.ActionKey(s.st.ThreadID, turn, "")) &&
+		s.interrupting != turn && s.handsEnding != turn && !s.handsStopping && s.st.HandsStop == ""
+}
+
+// serviceTurn keeps the original authority and key while Messenger is waiting for the connected service.
+func (l *AssistantLoops) serviceTurn(ctx context.Context, s *loopSession, req loopv1.ActRequest) (loopv1.ActReceipt, error) {
+	ctx, cancel := context.WithTimeout(ctx, 75*time.Second)
+	defer cancel()
+	for {
+		receipt, err := l.actTurn(ctx, s, req)
+		if !l.serviceActive(req) {
+			return loopv1.ActReceipt{}, context.Canceled
+		}
+		if err != nil || receipt.Status != loopv1.ActWorking {
+			return receipt, err
+		}
+		select {
+		case <-ctx.Done():
+			return loopv1.ActReceipt{}, ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
 // actTurn sends one action of the active turn of s. An action of a turn carried to the next login (IMPL-087 liveRequeue) can reach Messenger
 // before the report that names its new turn: Messenger then knows the earlier turn and refuses the action as forbidden. The report is sent
 // again and the action repeated under the same key a few times, as for a turn Messenger does not know yet (IMPL-087 live r3).
@@ -549,6 +659,9 @@ func (l *AssistantLoops) act(ctx context.Context, req loopv1.ActRequest) (loopv1
 func (l *AssistantLoops) actOnce(ctx context.Context, req loopv1.ActRequest) (loopv1.ActReceipt, error) {
 	var last error
 	for attempt := range loopActTries {
+		if req.Tool == loopv1.ToolService && !l.serviceActive(req) {
+			return loopv1.ActReceipt{}, context.Canceled
+		}
 		if err := ctx.Err(); err != nil {
 			last = errors.Join(last, err)
 			break

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/projectdeps"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/workrole"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workv1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/projectjobs"
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
@@ -31,6 +32,18 @@ func IsProjectCommand(command string) bool {
 	return len(words) >= 3 && words[0] == "workcore" && words[1] == "project"
 }
 
+// ProjectToolExecutor is a [ToolExecutor] that runs some commands of the roles of Breans as "workcore project" too: the ones a role
+// written before that program calls the project by.
+type ProjectToolExecutor interface {
+	RunsProject(tool workrole.Tool) bool
+}
+
+// runsProject reports a tool whose run is a job of the project.
+func runsProject(exec ToolExecutor, tool workrole.Tool) bool {
+	known, ok := exec.(ProjectToolExecutor)
+	return IsProjectCommand(tool.Command) || ok && known.RunsProject(tool)
+}
+
 // The details of the hold of an attempt the dependencies of its copy concern. The site knows the two words; the cause after the
 // second one is of the closed list of package projectdeps.
 const (
@@ -52,7 +65,7 @@ func (uc *BoxResources) PrepareFolder(ctx context.Context, workID string) (waiti
 		return false, ""
 	}
 	st, err := uc.state(ctx, workID)
-	if err != nil || st.Resource == nil || st.Resource.State != work.ResourceActive || !isProjectWorkBox(st.Resource.Facts) {
+	if err != nil || st.Trial.Active() || st.Resource == nil || st.Resource.State != work.ResourceActive || !isProjectWorkBox(st.Resource.Facts) {
 		return false, ""
 	}
 	waiting, detail = uc.prepareCopy(ctx, workID, st.Resource.Facts.Path)

@@ -45,13 +45,17 @@ func creationOf(attempt int64) workbridgev1.Creation {
 func TestPollCreationsUsesTheSignedHostRoute(t *testing.T) {
 	named := creationOf(2)
 	named.OwnerID = "owner-7"
+	named.ProjectFolder = &workbridgev1.ProjectFolder{
+		TrialOf: "11111111-1111-4111-8111-111111111111", TrialDraft: "22222222-2222-4222-8222-222222222222",
+		TrialSource: "33333333-3333-4333-8333-333333333333", TrialAttempt: 2,
+	}
 	p := &creationPoster{creations: workbridgev1.CreationsResponse{Header: wire.V1(), Creations: []workbridgev1.Creation{creationOf(1), named}}}
 	c, err := NewHostCreations(p, "host-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, err := c.PollCreations(context.Background(), 4)
-	if err != nil || len(got) != 2 || got[1].WorkID != "work-1" || got[1].Attempt != 2 || got[1].AssemblyRevisionID != "asm-1" || got[1].ContainerID != "c-1" || got[1].OwnerID != "owner-7" || got[0].OwnerID != "" {
+	if err != nil || len(got) != 2 || got[1].WorkID != "work-1" || got[1].Attempt != 2 || got[1].AssemblyRevisionID != "asm-1" || got[1].ContainerID != "c-1" || got[1].ProjectFolder != *named.ProjectFolder || got[1].OwnerID != "owner-7" || got[0].OwnerID != "" {
 		t.Fatalf("creations = %+v err = %v", got, err)
 	}
 	if p.path != "/internal/v1/hosts/host-1/work:creations" || p.route != hostv1.RouteClass {
@@ -157,6 +161,7 @@ func TestPollCreationsCarriesTheCapabilitiesOfCore(t *testing.T) {
 		t.Fatal(err)
 	}
 	withCaps := creationOf(2)
+	withCaps.WantStack = true
 	withCaps.CapabilitiesKnown, withCaps.Capabilities = true, []string{"workspace.write"}
 	withCaps.LoginKnown, withCaps.RequiredProviders, withCaps.LoggedInProviders = true, []string{"claude", "codex"}, []string{"claude"}
 	emptyKnown := creationOf(3)
@@ -165,6 +170,9 @@ func TestPollCreationsCarriesTheCapabilitiesOfCore(t *testing.T) {
 	got, err := c.PollCreations(context.Background(), 4)
 	if err != nil || len(got) != 3 {
 		t.Fatalf("creations = %+v err = %v", got, err)
+	}
+	if got[0].WantStack || !got[1].WantStack {
+		t.Fatalf("folder stack request was not preserved: %+v", got)
 	}
 	if got[0].LoginKnown || len(got[0].RequiredProviders) != 0 || len(got[0].LoggedInProviders) != 0 {
 		t.Fatalf("an old answer has a login reading: %+v", got[0])

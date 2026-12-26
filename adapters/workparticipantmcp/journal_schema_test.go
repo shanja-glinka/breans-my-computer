@@ -15,11 +15,8 @@ import (
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 )
 
-// The digests of the JSON of work_prepare as it was before the journal of decisions (IMPL-071, D-147), without and with the files. An attempt of the schema v1,
-// v2, coop1 or coop2 is offered the tool byte for byte as it was.
 const (
-	// The digests moved once, when the optional "sheet" of an ask (D-183) joined the properties of an action, as the optional "options" of
-	// D-131 had before them: an old Core reads a question without the field and shows no window, so the field needs no announcement.
+	// prepareDigestBeforeTheJournal and prepareDigestBeforeTheJournalFiles pin the plain schemas without the owner fields of D-230.
 	prepareDigestBeforeTheJournal      = "109d103ce2b536922846f2b6c76285fca51aa5fa06d155847677960e375dd196"
 	prepareDigestBeforeTheJournalFiles = "614d834f9fccf48fb03817081cfc11924bdad87770201f14cde10131e766e538"
 )
@@ -34,8 +31,7 @@ func digestOf(t *testing.T, schema map[string]any) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// TestThePrepareToolOfAnOlderSchemaIsTheOneOfBeforeTheJournal: without the journal the schema of work_prepare is byte for byte the one of before it, and with the
-// files too; the journal adds its two actions and its fields to a schema that asks for it.
+// TestThePrepareToolOfAnOlderSchemaIsTheOneOfBeforeTheJournal checks that the owner fields extend the older schemas and that the journal is opt-in.
 func TestThePrepareToolOfAnOlderSchemaIsTheOneOfBeforeTheJournal(t *testing.T) {
 	for name, tc := range map[string]struct {
 		schema map[string]any
@@ -46,6 +42,12 @@ func TestThePrepareToolOfAnOlderSchemaIsTheOneOfBeforeTheJournal(t *testing.T) {
 		"files":              {prepareSchemaWith(true), prepareDigestBeforeTheJournalFiles},
 		"files, by the form": {prepareSchemaFor(true, false), prepareDigestBeforeTheJournalFiles},
 	} {
+		properties := tc.schema["properties"].(map[string]any)["action"].(map[string]any)["properties"].(map[string]any)
+		if properties["understanding"] == nil || properties["audience"] == nil {
+			t.Errorf("%s: the schema lacks the owner fields", name)
+		}
+		delete(properties, "understanding")
+		delete(properties, "audience")
 		if got := digestOf(t, tc.schema); got != tc.want {
 			t.Errorf("%s: the digest of the schema is %s, it was %s before the journal", name, got, tc.want)
 		}

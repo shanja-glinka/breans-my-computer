@@ -30,8 +30,9 @@ func (uc *Workspace) snapshotProjectResult(ctx context.Context, before work.Stat
 	}
 	unlock := uc.resources.lock(repoOf(before))
 	defer unlock()
+	check := uc.laneMerge(ctx, before, original)
 	admit := func(ctx context.Context) error {
-		return uc.admitProjectSnapshot(ctx, before, original, current, at)
+		return uc.admitProjectSnapshot(ctx, before, original, current, at, check)
 	}
 	if err := admit(ctx); err != nil {
 		return snapshotFailure(err)
@@ -44,10 +45,10 @@ func (uc *Workspace) snapshotProjectResult(ctx context.Context, before work.Stat
 	if err := uc.projects.SnapshotProjectBox(ctx, input, admit); err != nil {
 		return snapshotFailure(projectDiskError(err))
 	}
-	return acceptTree{snapshot: true}
+	return acceptTree{snapshot: true, mergeCheck: check}
 }
 
-func (uc *Workspace) admitProjectSnapshot(ctx context.Context, before work.State, original skillMetadata, current func() bool, at int64) error {
+func (uc *Workspace) admitProjectSnapshot(ctx context.Context, before work.State, original skillMetadata, current func() bool, at int64, check *work.ProjectMergeCheck) error {
 	if ctx.Err() != nil || current != nil && !current() {
 		return projectFolderError("project_attempt_unavailable")
 	}
@@ -76,6 +77,7 @@ func (uc *Workspace) admitProjectSnapshot(ctx context.Context, before work.State
 		return err
 	}
 	coverage := skillAcceptanceCoverage(session, st, actor, attempt.ExecutionRequestID)
+	coverage.MergeCheck = check
 	ref := skillCommandRef(meta.Pending.RequestID, attempt.ExecutionRequestID)
 	if _, _, _, err := applyActionWithCoverage(st, ref, attempt.ExecutionRequestID, meta.Pending.Action, at, coverage); err != nil {
 		return projectFolderError("project_submission_unavailable")

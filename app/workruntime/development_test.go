@@ -13,7 +13,7 @@ import (
 
 func developmentResponse() workbridgev1.AssemblyResponse {
 	resp := developmentAssembly()
-	resp.Service = serviceAnswer()
+	resp.Service = serviceAnswerFixture()
 	resp.Roles[1].DevelopmentStep = work.DevelopmentBuild
 	resp.Roles[1].TakeoverBy = "senior"
 	resp.Roles = append(resp.Roles,

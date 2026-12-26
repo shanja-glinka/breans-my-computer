@@ -119,11 +119,21 @@ type AcceptancePageCoverage struct {
 	// accepted only on the version its checks passed on; without a fixed version it is not accepted.
 	TreeFixed  bool
 	TreeDigest string
+	// Trees binds a separately fixed tree to each part in a combined acceptance.
+	Trees map[string]AcceptanceTree
 	// Delivery is a successful check of the project's external delivery performed by the host.
 	Delivery                *ProjectDeliveryProof
 	ProjectVersion          *ProjectVersionCheck
 	DeliveryReviewBasis     *ProjectDeliveryBasis
 	DeliveryReviewWatermark string
+	// MergeCheck is what the computer found in the files of a task that combines two finished parts.
+	MergeCheck *ProjectMergeCheck
+}
+
+// AcceptanceTree records whether the host fixed a part's tree and the version it found.
+type AcceptanceTree struct {
+	Fixed  bool
+	Digest string
 }
 
 // NativeReadPage is the result of one typed page. Exactly one of Participants, Tasks, Sources, Source, or ResultPacket is populated.

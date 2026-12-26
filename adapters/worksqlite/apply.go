@@ -154,6 +154,9 @@ func (s *Store) applyInTx(
 	if found {
 		return replayStep(stored, fingerprint, current, registered)
 	}
+	if err := readProjectConditions(ctx, tx, current); err != nil {
+		return step{}, err
+	}
 	next, events, outgoing, runErr := fn(current)
 	if runErr != nil {
 		return s.refusalStep(ctx, tx, workID, commandID, fingerprint, current, registered, runErr)

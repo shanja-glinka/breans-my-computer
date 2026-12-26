@@ -51,8 +51,16 @@ const PoolSetupAgentID = "system:cooperator"
 // container; only the agent id tells the two apart.
 const RoleAuthorAgentID = "system:role-author"
 
+// GuideAuthorAgentID identifies the system actor that proposes a teaching edit.
+const GuideAuthorAgentID = "system:guide-author"
+
+// GuideReaderAgentID identifies the system actor that simulates reading teaching text.
+const GuideReaderAgentID = "system:guide-reader"
+
 // IsSetupAgentID reports whether id is a pseudo-agent whose turn is funded as a pool-setup turn.
-func IsSetupAgentID(id string) bool { return id == PoolSetupAgentID || id == RoleAuthorAgentID }
+func IsSetupAgentID(id string) bool {
+	return id == PoolSetupAgentID || id == RoleAuthorAgentID || id == GuideAuthorAgentID || id == GuideReaderAgentID
+}
 
 // ScopePoolDraft is the funding scope kind of a cooperator turn; it is paired with [OriginPoolDraft].
 const ScopePoolDraft = "pool_draft"
@@ -116,6 +124,10 @@ var (
 	ErrOwnKeyLimit = fmt.Errorf("%w: own provider key limit is exhausted", ErrDenied)
 	// ErrOwnComputerUnavailable: no chosen own computer is online for the run.
 	ErrOwnComputerUnavailable = fmt.Errorf("%w: own computer is not available", ErrNoResource)
+	// ErrOwnComputerOffline reports an eligible Messenger computer that is offline.
+	ErrOwnComputerOffline = fmt.Errorf("%w: own computer is offline", ErrOwnComputerUnavailable)
+	// ErrGroupOwnerOnly refuses a group member's turn on the owner's computer.
+	ErrGroupOwnerOnly = fmt.Errorf("%w: the group computer only answers its owner", ErrNoResource)
 	// ErrOwnComputerRejected: the computer is online but its CLI binding was
 	// refused (no allowance group, a blocked or unsupported CLI version).
 	ErrOwnComputerRejected = fmt.Errorf("%w: own computer binding is rejected", ErrNoResource)
@@ -138,13 +150,17 @@ const HostInputByteLimit = "input_byte_limit"
 // Safe user-facing refusal reasons for thread admission, failed executions
 // and blocked Messenger tasks.
 const (
-	ReasonResourceUnavailable    = "resource_unavailable"
-	ReasonOwnKeyMissing          = "own_key_missing"
-	ReasonOwnKeyLimit            = "own_key_limit"
+	ReasonResourceUnavailable = "resource_unavailable"
+	ReasonOwnKeyMissing       = "own_key_missing"
+	ReasonOwnKeyLimit         = "own_key_limit"
+	// ReasonOwnComputerOffline identifies an eligible Messenger computer that is offline.
+	ReasonOwnComputerOffline     = "own_computer_offline"
 	ReasonOwnComputerUnavailable = "own_computer_unavailable"
 	ReasonOwnComputerRejected    = "own_computer_rejected"
 	// ReasonOwnComputerConsent: the owner has not confirmed «use my sign-in» for the computer (D-165).
 	ReasonOwnComputerConsent = "own_computer_consent"
+	// ReasonGroupOwnerOnly identifies a group turn that only the owner may ask for on the owner's computer.
+	ReasonGroupOwnerOnly = "group_owner_only"
 	// ReasonInputTooLarge: the message with its context and attachments is
 	// larger than the agent's technical input bound; not a quota refusal.
 	ReasonInputTooLarge = "input_too_large"
@@ -170,6 +186,10 @@ func RefusalReason(err error) string {
 		return ReasonOwnKeyMissing
 	case errors.Is(err, ErrOwnKeyLimit):
 		return ReasonOwnKeyLimit
+	case errors.Is(err, ErrGroupOwnerOnly):
+		return ReasonGroupOwnerOnly
+	case errors.Is(err, ErrOwnComputerOffline):
+		return ReasonOwnComputerOffline
 	case errors.Is(err, ErrOwnComputerUnavailable):
 		return ReasonOwnComputerUnavailable
 	case errors.Is(err, ErrOwnComputerRejected):

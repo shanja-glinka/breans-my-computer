@@ -2,14 +2,81 @@ package workruntime
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"image"
 	"image/color"
 	"image/png"
 	"maps"
 	"testing"
+	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/attachment"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/workrole"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workskillv1"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/ports/workstate"
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
+
+type selectionConsentExec struct {
+	ToolExecutor
+	runs int
+}
+
+func (e *selectionConsentExec) RunImageOutput(context.Context, string, workrole.Tool, map[string]string, time.Duration) (ToolImageRun, error) {
+	e.runs++
+	return ToolImageRun{ExitCode: 1}, nil
+}
+
+func (*selectionConsentExec) WriteDesktopSelection(context.Context, string, string, []byte) error {
+	return errors.New("test image capture did not produce a file")
+}
+
+func TestDesktopSelectionChecksTheCaptureCommandsForeignConsent(t *testing.T) {
+	// The computer-vision skill provides the exact capture wrapper accepted by the desktop command guard.
+	const captureCommand = `node -e 'eval(require("zlib").brotliDecompressSync(Buffer.from("GxADIIzUYk2Z7uSnundaq1e6kxx/ojpdho4pBYgqhWXgnLoZDkCjg/ph0WQVdjxYpTodbIevhyOzXZruEsQihDylkwMWGCSTeUYQ73UkVronq/RrzGxyhCO0NIH95nK+YeAVeFnYuWg9+REGvMPa3z/MLCpFZIqclT7beVY3T4Uy2GFWfmfsfx6iMItlaayMIlznuAobMINhtwzasY6xrxCCwP0Bu0DWhdlnXheFMKAt10PEwtaqduC6pkFIKc0fkfPKZIAiOPYIACV6Wwsd9PaQ3Y8oftjoqxsnzBGv2KCxfFdUkmtSnbO2n9v7ehJRKw+DuhyzqGVcU3379nZx4oc67Y/763U6aMGCgB8+w28BWEprqbiNtuLKMhG0mj55QHGr/gLhejttj+7xsnW25s7cmsdRgTsAm8FbW904eduUvwNOUFYm1QKhNxIfSRqm7u6phEazTZH5EAgsPx+tooPQ0HJyPoJeAmaKLix7GUrg4TkCSYZsqzA082QaO3sxTMD0iSPjdK6OM01aOGFFLGB3GuyNdMrD0Aw=","base64")).toString())' {window} breans-managed-desktop-v1`
+	capture := workrole.Tool{Name: "desktop_image", Command: captureCommand, ImageOutputVersion: workrole.ToolImageOutputVersionPNGBase64V1}
+	stored := workstate.StoredTool{WorkID: "work", OwnerID: "owner", RoleKey: "assistant", Tool: capture, Digest: capture.Fingerprint(), Foreign: new(true)}
+	share := workstate.StoredTool{Tool: workrole.Tool{
+		Name: attachment.DesktopSelectionTool, Command: "workcore doc desktop-selection {window} {x} {y} {width} {height}", ChangesState: true,
+	}}
+	exec := &selectionConsentExec{}
+	var decision string
+	var lookups int
+	uc := RoleToolCalls{tools: newMemTools(), exec: exec, audience: telegramWriteAudience{personal: true}}
+	uc.WithRoleCommandConsent(commandConsentFunc(func(body workbridgev1.RoleCommandBody) (workbridgev1.RoleCommandResponse, error) {
+		lookups++
+		if body.Digest != capture.Fingerprint() {
+			t.Errorf("unexpected capture consent subject: %+v", body)
+		}
+		if decision == "offline" {
+			return workbridgev1.RoleCommandResponse{}, errors.New("offline")
+		}
+		return workbridgev1.RoleCommandResponse{Foreign: true, Decision: decision}, nil
+	}))
+	dir := t.TempDir()
+	args := map[string]string{"window": "7", "x": "250", "y": "200", "width": "500", "height": "600"}
+	for i, tc := range []struct {
+		decision, code, outcome string
+		runs                    int
+	}{
+		{workbridgev1.RoleCommandPending, workskillv1.CodeToolRefused, toolOutcomeRefused, 0},
+		{workbridgev1.RoleCommandRefused, workskillv1.CodeToolRefused, toolOutcomeRefused, 0},
+		{"offline", workskillv1.CodeToolUnavailable, toolOutcomeNotStarted, 0},
+		{workbridgev1.RoleCommandAllowed, workskillv1.CodeToolUnavailable, toolOutcomeFailed, 1},
+	} {
+		decision = tc.decision
+		var recorded string
+		out, err := uc.shareDesktopSelection(t.Context(), telegramWriteState(), attemptRole{CanShareView: true}, share, []workstate.StoredTool{stored}, dir, dir, args, func(outcome string) error {
+			recorded = outcome
+			return nil
+		})
+		if err != nil || out.Code != tc.code || exec.runs != tc.runs || recorded != tc.outcome || lookups != i+1 {
+			t.Fatalf("decision %q: response %+v, %v, runs %d, lookups %d, journal %q", decision, out, err, exec.runs, lookups, recorded)
+		}
+	}
+}
 
 func TestDesktopSelectionReturnsOnlyTheChosenWindowPixels(t *testing.T) {
 	args := map[string]string{"window": "7", "x": "250", "y": "200", "width": "500", "height": "600"}

@@ -42,3 +42,23 @@ func TestOnlyAHelperOfAPersonalConversationIsMarked(t *testing.T) {
 		t.Error("a run of a role is marked")
 	}
 }
+
+func TestFileChangeOwnerWordsAreConfinedToTheAuthorizedCommand(t *testing.T) {
+	const words = "private request\nwith a second line"
+	unbound := WithFileChange(t.Context(), "run-1", words)
+	argv := []string{"workcore", "file", "change", "changes.json"}
+	if slices.Contains(toolEnv(unbound, argv...), roletoolexec.EnvOwnerWords+"="+words) {
+		t.Fatal("an unbound command received the owner's words")
+	}
+	parent := &orchv1.LoopParent{TaskID: "task-1", Workspace: true}
+	bound, refusal := BindSkillCall(unbound, `workcore "file" 'change' {changes}`, parent)
+	if refusal != "" || !slices.Contains(toolEnv(bound, argv...), roletoolexec.EnvOwnerWords+"="+words) ||
+		!slices.Contains(toolEnv(bound, argv...), roletoolexec.EnvRun+"=run-1") {
+		t.Fatal("the authorized file-change command did not receive its run and the owner's exact words")
+	}
+	for _, other := range [][]string{{"workcore", "file", "read", "folder", "file"}, {"workcore", "page", "read", "url"}, {"sh", "file", "change"}} {
+		if slices.Contains(toolEnv(bound, other...), roletoolexec.EnvOwnerWords+"="+words) {
+			t.Fatalf("%q received private words", other[:3])
+		}
+	}
+}

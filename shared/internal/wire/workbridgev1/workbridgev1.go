@@ -90,7 +90,9 @@ func (b RegisterBody) Validate() error {
 type SubmitBody struct {
 	// Development requests the Development action format for this frozen attempt.
 	// Core verifies the registered assembly and chooses the contract for its pinned role.
-	Development        bool   `json:"development,omitempty"`
+	Development bool `json:"development,omitempty"`
+	// ProjectRead asks for read-only access to the project copy on the cooperator's own task.
+	ProjectRead        bool   `json:"projectRead,omitempty"`
 	ExecutionRequestID string `json:"executionRequestId"`
 	WorkID             string `json:"workId"`
 	ConfigRevision     string `json:"configRevision"`

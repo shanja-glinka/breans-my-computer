@@ -165,8 +165,11 @@ func wakeStalledWait(next *State, m OutMessage, ref string, origin threadcore.Or
 
 // checkOutMessage checks the fields of one message of a turn that depend on the sender and the participants only.
 func (s State) checkOutMessage(sender string, m OutMessage) error {
-	if m.ID == "" || strings.HasPrefix(m.ID, OwnerProgressIDPrefix) || m.To == "" || m.Text == "" {
+	if m.ID == "" || m.To == "" || m.Text == "" {
 		return fmt.Errorf("%w: a message needs an id, a recipient and a text", ErrInvalid)
+	}
+	if strings.HasPrefix(m.ID, OwnerProgressIDPrefix) || strings.HasPrefix(m.ID, UnderstandingIDPrefix) {
+		return fmt.Errorf("%w: the message id has a reserved prefix", ErrInvalid)
 	}
 	if len(m.Text) > MaxMessageBytes {
 		return fmt.Errorf("%w: a message is longer than %d bytes", ErrInvalid, MaxMessageBytes)

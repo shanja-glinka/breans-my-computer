@@ -14,12 +14,15 @@ import (
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/contextstate"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/loopv1"
 )
 
 // resultReceipt is the result body with its continuation provenance.
 type resultReceipt struct {
 	ports.TurnResult
 	contextstate.ResultProvenance
+	// ComputerJobRunReport records helper reads and any measured runtime.
+	loopv1.ComputerJobRunReport
 }
 
 // sessionRoot is the per-binding directory holding the canonical workspace,
@@ -258,6 +261,9 @@ func (w *Worker) sweepAllRestored(ctx context.Context) {
 			}
 			continue
 		}
+		if strings.HasPrefix(entry.Name(), jobRootPrefix) {
+			continue // the folder of a job holds no copy of a native session, and [Worker.sweepJobs] alone removes it
+		}
 		if entry.IsDir() && strings.HasPrefix(entry.Name(), taskRootPrefix) {
 			// The root of a task session (IMPL-072 A1) is kept for the next turn of its task, and goes after its retention.
 			w.sweepTaskRoot(ctx, path, time.Now(), listed, pending)
@@ -321,6 +327,9 @@ func (w *Worker) markUnproven(ctx context.Context, env ports.Envelope, turn port
 	case w.taskSessionOf(env) != nil:
 		// The root of a task session stays after its turn; the sweep removes it only after the stop of its last turn is proven (IMPL-072).
 		dir = w.sessionRoot(env)
+	case jobOf(env) != nil:
+		// The folder of a job stays for its next leg, which starts only after the stop of this one is proven (D-238).
+		dir = w.jobRoot(env)
 	default:
 		return nil
 	}

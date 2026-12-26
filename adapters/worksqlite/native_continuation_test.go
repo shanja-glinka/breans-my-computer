@@ -22,7 +22,10 @@ func TestANativeCompletionKeepsTheFactsOfItsRun(t *testing.T) {
 				t.Fatalf("the turn runs without a session of its task: %+v", a.Snapshot)
 			}
 			if prepare {
-				if got := r.prepare(t, "delegate-1", workbridgev1.Action{Action: workbridgev1.ActionDelegate, Parts: []workbridgev1.DelegatedPart{{AssigneeID: "bob", Goal: "delegated primary task"}}}); got.Status != "pending" {
+				if got := r.prepare(t, "delegate-1", workbridgev1.Action{
+					Action: workbridgev1.ActionDelegate, Parts: []workbridgev1.DelegatedPart{{AssigneeID: "bob", Goal: "delegated primary task"}},
+					Understanding: &workbridgev1.ActionUnderstanding{Summary: "I will pass this task to the team.", DoneWhen: []string{"The requested work is complete."}},
+				}); got.Status != "pending" {
 					t.Fatalf("prepare %+v", got)
 				}
 			}

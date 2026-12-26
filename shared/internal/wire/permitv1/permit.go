@@ -183,6 +183,9 @@ type ReserveMessengerRequest struct {
 	// OwnerComputerOnly marks a scheduled commission task (D-158 item 6): it runs on the owner's computer only, so it is
 	// reserved as an own-computer run and holds no ordinary credits; absent for every other task.
 	OwnerComputerOnly bool                   `json:"ownerComputerOnly,omitempty"`
+	SystemOnly        bool                   `json:"systemOnly,omitempty"`
+	PersonalChat      bool                   `json:"personalChat,omitempty"`
+	GroupChat         bool                   `json:"groupChat,omitempty"`
 	PlatformSchedule  *wire.PlatformSchedule `json:"platformSchedule,omitempty"`
 }
 

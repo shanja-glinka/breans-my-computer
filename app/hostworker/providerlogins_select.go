@@ -271,6 +271,11 @@ func (l loginRoutes) Available(executor, except string, compatible func(provider
 	return providerlogins.Available(l.reg.Snapshot(), executor, except, compatible, now)
 }
 
+// AwaitsSignIn reports whether a compatible login of executor waits only for the person's new sign-in, from the registry as it stands.
+func (l loginRoutes) AwaitsSignIn(executor string, compatible func(providerlogins.Login) bool, now time.Time) bool {
+	return providerlogins.AwaitsSignIn(l.reg.Snapshot(), executor, compatible, now)
+}
+
 // ResetAt is the earliest time a turn of executor can start again, from the compatible logins of the registry as it stands.
 func (l loginRoutes) ResetAt(executor string, compatible func(providerlogins.Login) bool, now time.Time) time.Time {
 	return providerlogins.ResetAt(l.reg.Snapshot(), executor, compatible, now)

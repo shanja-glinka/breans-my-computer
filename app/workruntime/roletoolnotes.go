@@ -64,6 +64,11 @@ func roleToolsText(tools []workstate.StoredTool) string {
 		state := "refused by the owner: it does not run"
 		if t.State == workstate.ToolAllowed {
 			state = "allowed"
+			if t.Foreign == nil {
+				state = "permission checked before use"
+			} else if *t.Foreign {
+				state = "another person wrote it; it runs only after the owner turns it on; continue without it if it is refused"
+			}
 		}
 		kind := "reads only"
 		if t.Tool.ChangesState {
@@ -71,7 +76,11 @@ func roleToolsText(tools []workstate.StoredTool) string {
 		}
 		fmt.Fprintf(&b, "- %s (%s; %s)\n  What it does: %s\n  When to use: %s\n", t.Tool.Name, kind, state, t.Tool.Purpose, t.Tool.WhenToUse)
 		if t.Tool.ChecksResult {
-			b.WriteString("  A check of your result: the computer runs it itself when you hand in. While it fails, the result comes back to you with its output instead of going on, so run it yourself and make it pass before you hand in.\n")
+			if t.Foreign != nil && !*t.Foreign {
+				b.WriteString("  A check of your result: the computer runs it itself when you hand in. While it fails, the result comes back to you with its output instead of going on, so run it yourself and make it pass before you hand in.\n")
+			} else {
+				b.WriteString("  A check of your result: if permitted, the computer runs it when you hand in. A failed check can return the result to you with its output.\n")
+			}
 		}
 		if t.Tool.ChecksBatch {
 			b.WriteString("  A check of the whole batch: the computer runs it itself once, on the fixed version of the tree, when every part delegated in one step is handed in and through its own checks and reviews. Its outcome reaches the cooperator; a failure does not make the batch ready for acceptance.\n")

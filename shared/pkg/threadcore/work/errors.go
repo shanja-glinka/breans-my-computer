@@ -52,6 +52,21 @@ const (
 	// (IMPL-070, D-126): the board of tasks is the cooperator's.
 	CodePostViaCooperator = "post_via_cooperator"
 
+	// CodePartNotYours refuses control of a part outside the current actor's authority.
+	CodePartNotYours = "part_not_yours"
+	// CodeReturnProjectBoard directs project changes to replan.
+	CodeReturnProjectBoard = "return_project_board"
+	// CodeReturnSpent means the representative already returned a part of this request since the owner's last word.
+	CodeReturnSpent = "return_spent"
+	// CodeReturnWithoutGround means the return lacked a verified condition or owner quote.
+	CodeReturnWithoutGround = "return_without_ground"
+	// CodeQuestionOpen means the representative has an unanswered question shown in this turn.
+	CodeQuestionOpen = "question_open"
+	// CodeReturnRoundsUsed refuses a return after the part's fix and take-over budget has run out.
+	CodeReturnRoundsUsed = "return_rounds_used"
+	// CodeDecisionRequired refuses the first delegation to a writing role without an engineering decision.
+	CodeDecisionRequired = "decision_required"
+
 	// CodeCoopUnavailable is the code of ErrForbidden for a record of the cooperation in a work whose Core did not announce
 	// the protocol (Work.Coop is false, K117): its journal would hold what that Core cannot read.
 	CodeCoopUnavailable = "coop_unavailable"
@@ -144,6 +159,10 @@ const (
 	// CodeWorkStopped refuses a command that would give a stopped work something to do: the owner stopped the whole work (StopWork), so
 	// it takes no message, no clarification and no exchange any more; its history stays.
 	CodeWorkStopped = "work_stopped"
+	// CodeProjectConditionsUnsorted refuses a delegation that did not classify every offered project condition.
+	CodeProjectConditionsUnsorted = "project_conditions_unsorted"
+	// CodeConditionNeedsOwnerWords refuses a preference without a qualifying message from the owner.
+	CodeConditionNeedsOwnerWords = "condition_needs_owner_words"
 )
 
 // refusalHint returns the fixed sentence the next turn of a model shows after the code of a refusal of its previous action
@@ -151,6 +170,10 @@ const (
 // platform, never a text of the refusal: the text names what the model wrote.
 func refusalHint(code string) string {
 	switch code {
+	case CodeProjectConditionsUnsorted:
+		return "Put every offered project condition in fromProject or notHere."
+	case CodeConditionNeedsOwnerWords:
+		return "Remember conditions only from the owner's own words about revising a previous result."
 	case CodeDevelopmentPacket:
 		return "Check the Development stage in the Work data. Use its hand-in format and existing results. Do not repeat a change, publish or bypass an unfinished check."
 	case CodeNativeCompletionMissing:
@@ -163,6 +186,20 @@ func refusalHint(code string) string {
 		return "The representative hands a part only to the cooperator of the work."
 	case CodePostViaCooperator:
 		return "Only the cooperator posts a task to a role; name a participant of the work instead."
+	case CodePartNotYours:
+		return "You can stop or return only a part you posted yourself."
+	case CodeReturnProjectBoard:
+		return "Use replan to change the course of a project board."
+	case CodeReturnSpent:
+		return "You already returned a part of this request. Ask the owner whether to fix it again, accept as is, or stop."
+	case CodeReturnWithoutGround:
+		return "Name a numbered Done when condition or quote the owner's exact words and provide their message id."
+	case CodeQuestionOpen:
+		return "Answer the participant, relay the question to the owner, or dismiss it before submitting."
+	case CodeReturnRoundsUsed:
+		return "This part used all its rounds of changes. Accept it with the gap named, stop it with a replacement, or send the representative one question for the owner."
+	case CodeDecisionRequired:
+		return "Before you hand out the first change on this board, fill decision: breaks, verify, simpler, undo — one line each, in the owner's language."
 	case CodeCoopUnavailable:
 		return "This work records no status, condition or observation."
 	case CodeCoopLimit:
@@ -214,6 +251,10 @@ func refusalHint(code string) string {
 	case CodeResultNotShown:
 		return "accept_part waits until the whole result of the part was shown to you: read it under the parts you may accept " +
 			"(take continue for the next part of a long result), then accept the part."
+	case CodeOwnerMessageRouted:
+		return "Answer the owner on the assignment created for their message. Submit this inbox turn with audience=team."
+	case CodeAlreadyTold:
+		return "The owner already received these words. Submit with audience=team."
 	}
 	return ""
 }

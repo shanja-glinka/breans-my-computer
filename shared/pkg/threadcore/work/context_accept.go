@@ -43,16 +43,22 @@ const CodeResultNotShown = "result_not_shown"
 // They are the parts SignalPartSubmitted tells it about.
 func (s State) awaitingAcceptance(self string) []int {
 	var out []int
-	for i, it := range s.Items {
-		if !it.internalPart() || it.State != ItemSubmitted || it.AuthorID != self || !s.reviewClear(i) {
-			continue
+	for i := range s.Items {
+		if s.partAwaitsAcceptance(i, self) {
+			out = append(out, i)
 		}
-		if r := s.standingResult(i); r == nil || r.SubmittedBy == self {
-			continue
-		}
-		out = append(out, i)
 	}
 	return out
+}
+
+// partAwaitsAcceptance checks the specific part without looking up other pending acceptances.
+func (s State) partAwaitsAcceptance(ii int, actor string) bool {
+	it := s.Items[ii]
+	if !it.internalPart() || it.State != ItemSubmitted || it.AuthorID != actor || !s.reviewClear(ii) {
+		return false
+	}
+	r := s.standingResult(ii)
+	return r != nil && r.SubmittedBy != actor
 }
 
 // acceptResult returns the canonical acceptance packet of the part at position ii. Its stable source identity names the
@@ -311,6 +317,15 @@ func acceptanceCoverageForParticipant(coverage AcceptancePageCoverage, participa
 	return coverage
 }
 
+// forPart selects the tree attached to this part, including a failed or missing check.
+func (coverage AcceptancePageCoverage) forPart(itemID string) AcceptancePageCoverage {
+	if coverage.Trees != nil {
+		tree := coverage.Trees[itemID]
+		coverage.TreeFixed, coverage.TreeDigest = tree.Fixed, tree.Digest
+	}
+	return coverage
+}
+
 // acceptBlock is one part of the section of acceptance: the lines that introduce the packet and the text of the whole
 // packet, or the page of that text this turn shows, each written as the section writes an entry.
 type acceptBlock struct {
@@ -326,8 +341,14 @@ type acceptBlock struct {
 // after a turn that read only some pages (readingParts), so the next page has a turn. The packets the participant was not
 // shown whole come first;
 // a part that does not fit is counted in a mark and comes in a next turn. Nothing is written when no part waits.
-func (c *contextBuilder) acceptSection(s State, self string) {
+func (c *contextBuilder) acceptSection(s State, it Item) {
+	self := it.AssigneeID
 	pending := s.awaitingAcceptance(self)
+	if s.Project != nil && !it.serving() {
+		pending = slices.DeleteFunc(pending, func(i int) bool {
+			return s.Items[i].ParentID != it.ID
+		})
+	}
 	if len(pending) == 0 {
 		return
 	}
@@ -538,7 +559,7 @@ func (s State) pictureItems() []int {
 			continue
 		}
 		root := s.Items[s.assignmentRoot(i)]
-		in[i] = it.ParentID == "" || it.AssigneeID == coop || s.inCooperatorSubtree(i) || isHumanRoot(root)
+		in[i] = it.ParentID == "" || it.AssigneeID == coop || s.inCooperatorSubtree(i) || isAnswerRoot(root)
 	}
 	var out []int
 	for i, it := range s.Items {

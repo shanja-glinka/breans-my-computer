@@ -148,6 +148,8 @@ type ExecutionReport struct {
 	// checks is compared with the version the checks passed on (IMPL-072 A7.5).
 	TreeFixed  bool   `json:"-"`
 	TreeDigest string `json:"-"`
+	// Facts are what the computer itself knows of a run that ended without a result, set the same way (D-245).
+	Facts *work.Evidence `json:"-"`
 }
 
 // ErrNotAccepted is returned by [Executor.Start] when the executor holds the execute request and has not

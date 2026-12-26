@@ -39,6 +39,7 @@ type outRig struct {
 	ws              *orch.WorkspaceProfile
 	env             ports.Envelope
 	store           *hostfiles.Store
+	transfer        *hostworker.WorkFileTransfer
 }
 
 func newOutRig(t *testing.T) *outRig {
@@ -52,7 +53,7 @@ func newOutRig(t *testing.T) *outRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &outRig{folder: t.TempDir(), session: t.TempDir(), store: store}
+	r := &outRig{folder: t.TempDir(), session: t.TempDir(), store: store, transfer: transfer}
 	r.files = hostworker.NewWorkTurnFiles(transfer, nil, slog.New(slog.DiscardHandler))
 	r.ws = &orch.WorkspaceProfile{Mode: workbridgev1.WorkspaceWrite, Folder: r.folder, Session: r.session}
 	r.env = ports.Envelope{AttemptID: "att-1"}

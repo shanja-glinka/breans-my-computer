@@ -26,9 +26,24 @@ const (
 	ExchangeAudienceUnconfirmed = "access_unconfirmed"
 )
 
+// TrialRef binds the decision requested by the computer to the exact trial creation.
+type TrialRef struct {
+	Draft   string `json:"draft"`
+	Source  string `json:"source"`
+	Attempt int32  `json:"attempt"`
+}
+
+const (
+	// TrialKept permits a separate owner command to transfer the result.
+	TrialKept = "kept"
+	// TrialRetired releases a removed team's copy or a superseded attempt without transferring it.
+	TrialRetired = "retired"
+)
+
 // ExchangeAudienceBody names the works whose audience the computer asks for: one or two distinct ids of works of the signing host's owner.
 type ExchangeAudienceBody struct {
-	WorkIDs []string `json:"workIds"`
+	Trial   *TrialRef `json:"trial,omitempty"`
+	WorkIDs []string  `json:"workIds"`
 }
 
 // HostExchangeAudienceRequest is the host request of HostExchangeAudiencePathFormat.
@@ -47,6 +62,7 @@ type ExchangeAudienceRequest struct {
 // ExchangeAudience is the answer of Core for one work: its outcome and, for an allowed one, the version of the conversation whose members Messenger
 // read (it grows with every change of the conversation, its members included), so a later answer can be told from an earlier one.
 type ExchangeAudience struct {
+	TrialDecision        string `json:"trialDecision,omitempty"`
 	WorkID               string `json:"workId"`
 	Outcome              string `json:"outcome"`
 	Version              int64  `json:"version,omitempty"`
@@ -62,6 +78,9 @@ type ExchangeAudienceResponse struct {
 // ValidExchangeAudienceBody reports whether the body names one or two distinct non-empty work ids within MaxIDBytes.
 func ValidExchangeAudienceBody(b ExchangeAudienceBody) bool {
 	if len(b.WorkIDs) == 0 || len(b.WorkIDs) > MaxExchangeAudienceWorks {
+		return false
+	}
+	if ref := b.Trial; ref != nil && (len(b.WorkIDs) != 1 || ref.Attempt < 1 || !ValidNoteWorkID(ref.Draft) || !ValidNoteWorkID(ref.Source)) {
 		return false
 	}
 	for i, id := range b.WorkIDs {

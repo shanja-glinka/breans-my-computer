@@ -29,6 +29,8 @@ var (
 	ErrVersionConflict = errors.New("agent changed; reload before editing")
 	// ErrNameTaken reports that another agent or pool already uses the name.
 	ErrNameTaken = errors.New("name is already taken")
+	// ErrOwnedAgentLimit reports that the operation reached its owned-assistant limit.
+	ErrOwnedAgentLimit = errors.New("owned assistant limit reached")
 
 	// ErrBehaviorNotFound reports that the agent has no behaviour of the
 	// requested version.

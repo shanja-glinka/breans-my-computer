@@ -21,11 +21,15 @@ const CapabilityPersonalRoleToolsV1 = "personal_role_tools_v1"
 // CapabilityPersonalRoleImageOutputV1 marks a host that returns declared PNG role-tool output as typed personal-role MCP image content.
 const CapabilityPersonalRoleImageOutputV1 = "personal_role_image_output_v1"
 
+// CapabilityFileChanges marks a program that changes files in the owner's folders, keeps the previous versions and syncs the cards of
+// the changes (D-240).
+const CapabilityFileChanges = "file_changes_v1"
+
 // CapabilityWorkEnableV1 marks a program that can turn Work on by an owner's command from the site and start itself again with it
 // (IMPL-119, D-221 item 6). A program that predates it is never handed the command.
 const CapabilityWorkEnableV1 = "work_enable_v1"
 
-// CapabilityWorkEnablingV1 marks a program that recorded the owner's choice «Работа on» and waits for a safe moment to start itself again.
+// CapabilityWorkEnablingV1 marks a program waiting for a safe restart after its owner enabled Work.
 const CapabilityWorkEnablingV1 = "work_enabling_v1"
 
 // What a personal computer can do for a Work now, judged once by the Orchestrator ([JudgeWork]). An empty word is not known: the
@@ -144,27 +148,34 @@ func ValidCapabilities(names []string) bool {
 }
 
 // MaxAnnouncedCapabilities bounds the public Work capability lists: the grantable capabilities and the Work protocol markers.
-// Internal delivery and resume-across-models markers are filtered from those lists.
+// Internal delivery, resume, owner skill and folder negotiation markers are filtered from those lists.
 const MaxAnnouncedCapabilities = workbridgev1.MaxCapabilities + len([...]string{
 	workbridgev1.CapabilityWorkAuthorV1, workbridgev1.CapabilityWorkCoop, workbridgev1.CapabilityWorkCore, workbridgev1.CapabilityWorkCoreEnabled,
 	workbridgev1.CapabilityWorkFolderUIV1, workbridgev1.CapabilityWorkFolderDialogV1, workbridgev1.CapabilityWorkRoleToolsV1, workbridgev1.CapabilityWorkRoleImageOutputV1,
-	workbridgev1.CapabilityWorkImageGenerationV1,
+	workbridgev1.CapabilityWorkImageGenerationV1, workbridgev1.CapabilityWorkRoleToolConsentV1,
 	workbridgev1.CapabilityWorkStagesV2, workbridgev1.CapabilityWorkBoxV1, workfilesv1.CapabilityWorkFilesV1, workbridgev1.CapabilityWorkShellV1,
 	workbridgev1.CapabilityWorkReplyV1, workbridgev1.CapabilityWorkNoteV1, workbridgev1.CapabilityWorkResourcesV1, workbridgev1.CapabilityWorkDecisionsV1,
+	workbridgev1.CapabilityWorkProjectMemoryV1,
 	workbridgev1.CapabilityWorkHandoffV1, workbridgev1.CapabilityWorkTaskSessionV1, workbridgev1.CapabilityWorkSessionSettingsV1,
 	workbridgev1.CapabilityWorkStopV1, workbridgev1.CapabilityWorkDueDutyV1, workbridgev1.CapabilityWorkNativeDutyFenceV1, workbridgev1.CapabilityWorkResumeOnlyV1,
+	workbridgev1.CapabilityWorkEngineerV1,
 	workbridgev1.CapabilityWorkNativeCoordinationV1,
-	CapabilityPersonalRoleToolsV1, CapabilityPersonalRoleImageOutputV1,
+	CapabilityPersonalRoleToolsV1, CapabilityPersonalRoleImageOutputV1, CapabilityFileChanges,
 })
 
 // AnnouncedCapabilities returns the capabilities among an executor's announced features, in the order announced. A set
 // that is malformed or beyond its bound announces nothing: the machine's capabilities are then unknown, so nothing is
 // granted (fail closed).
 func AnnouncedCapabilities(features []string) []string {
-	var resumeAcrossModels, workRetry, projectFolder, workResult, dueDuty, nativeDutyFence, nativeCoordination, sourceSheet, imageGeneration bool
+	var folderStack, resumeAcrossModels, workRetry, projectFolder, workResult, dueDuty, nativeDutyFence, nativeCoordination, sourceSheet, imageGeneration bool
 	var caps []string
+	var roleToolConsent bool
 	author, coop, core, enabled, folderUI, folderDialog, roleTools, roleImageOutput, stagesV2, box, files, shell, reply, note, resources, decisions := false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false
 	handoff, taskSession, sessionSettings, stopWork, resumeOnly, personalRoleTools, personalRoleImageOutput := false, false, false, false, false, false, false
+	var engineer bool
+	var projectMemory, projectBrief bool
+	var ownerSkills bool
+	var fileChanges, computerAnswer bool
 	for _, f := range features {
 		switch {
 		case f == workbridgev1.CapabilityWorkAuthorV1:
@@ -190,10 +201,16 @@ func AnnouncedCapabilities(features []string) []string {
 		case f == workbridgev1.CapabilityWorkFolderDialogV1:
 			// The computer can also open the system folder dialog of its desktop; announced beside the marker above.
 			folderDialog = true
+		case f == workbridgev1.CapabilityWorkFolderStackV1:
+			folderStack = true
+		case f == workbridgev1.CapabilityWorkProjectBriefV1:
+			projectBrief = true
 		case f == workbridgev1.CapabilityWorkRoleToolsV1:
 			// The computer can store the tools of the roles, ask its owner to allow one and run an allowed one (IMPL-070 B5a,
 			// D-129): a marker of the host, no capability a role or a grant can name.
 			roleTools = true
+		case f == workbridgev1.CapabilityWorkRoleToolConsentV1:
+			roleToolConsent = true
 		case f == workbridgev1.CapabilityWorkRoleImageOutputV1:
 			// The selected executor and the live local Work core can return a role-tool image as typed MCP content.
 			roleImageOutput = true
@@ -223,6 +240,8 @@ func AnnouncedCapabilities(features []string) []string {
 			// The work core keeps the note of every work in its folder and can continue a note (IMPL-071 Z7): a marker of the host, no
 			// capability a role or a grant can name.
 			note = true
+		case f == workbridgev1.CapabilityWorkProjectMemoryV1:
+			projectMemory = true
 		case f == workbridgev1.CapabilityWorkResourcesV1:
 			// The work core keeps the copy of a project as a resource of the work (IMPL-071, D-143): a marker of the host, no capability a role
 			// or a grant can name.
@@ -231,6 +250,11 @@ func AnnouncedCapabilities(features []string) []string {
 			// The work core keeps the journal of the decisions of a work (IMPL-071, D-147): a marker of the host, no capability a role or a grant can
 			// name.
 			decisions = true
+		case f == workbridgev1.CapabilityWorkEngineerV1:
+			engineer = true
+		case f == workbridgev1.CapabilityWorkOwnerSkillsV1:
+			// The computer lists and reads the owner's own CLI skills for a role of a personal Work (D-251).
+			ownerSkills = true
 		case f == workbridgev1.CapabilityWorkHandoffV1:
 			// The work core keeps the handoff of a task (IMPL-072, D-148): a marker of the host, no capability a role or a grant can name.
 			handoff = true
@@ -257,6 +281,9 @@ func AnnouncedCapabilities(features []string) []string {
 		case f == workbridgev1.CapabilityWorkRetryV1:
 			// The work core starts a failed task again on retry_item (IMPL-119): a marker of the host, read by the delivery of commands.
 			workRetry = true
+		case f == workbridgev1.CapabilityWorkComputerAnswerV1:
+			// The work core gives its lead the answer of the computer's agent (D-241): a marker of the host, read by the delivery of commands.
+			computerAnswer = true
 		case f == workbridgev1.CapabilityWorkProjectFolderV1:
 			// The work core prepares the project folder of a new work (IMPL-122, D-224): a marker of the host, read by the creation of works.
 			projectFolder = true
@@ -272,6 +299,9 @@ func AnnouncedCapabilities(features []string) []string {
 		case f == CapabilityPersonalRoleImageOutputV1:
 			// The host can turn explicitly declared PNG role-tool output into typed personal-role MCP image content.
 			personalRoleImageOutput = true
+		case f == CapabilityFileChanges:
+			// The computer can change files in the folders its owner allowed to change, and keeps what is needed to return them.
+			fileChanges = true
 		case capabilityNamespace(f):
 			caps = append(caps, f)
 		}
@@ -297,8 +327,17 @@ func AnnouncedCapabilities(features []string) []string {
 	if folderDialog {
 		caps = append(caps, workbridgev1.CapabilityWorkFolderDialogV1)
 	}
+	if folderStack {
+		caps = append(caps, workbridgev1.CapabilityWorkFolderStackV1)
+	}
+	if projectBrief {
+		caps = append(caps, workbridgev1.CapabilityWorkProjectBriefV1)
+	}
 	if roleTools {
 		caps = append(caps, workbridgev1.CapabilityWorkRoleToolsV1)
+	}
+	if roleTools && roleToolConsent {
+		caps = append(caps, workbridgev1.CapabilityWorkRoleToolConsentV1)
 	}
 	if roleImageOutput && roleTools {
 		caps = append(caps, workbridgev1.CapabilityWorkRoleImageOutputV1)
@@ -327,8 +366,14 @@ func AnnouncedCapabilities(features []string) []string {
 	if note {
 		caps = append(caps, workbridgev1.CapabilityWorkNoteV1)
 	}
+	if projectMemory {
+		caps = append(caps, workbridgev1.CapabilityWorkProjectMemoryV1)
+	}
 	if decisions {
 		caps = append(caps, workbridgev1.CapabilityWorkDecisionsV1)
+	}
+	if engineer {
+		caps = append(caps, workbridgev1.CapabilityWorkEngineerV1)
 	}
 	if handoff {
 		caps = append(caps, workbridgev1.CapabilityWorkHandoffV1)
@@ -360,8 +405,14 @@ func AnnouncedCapabilities(features []string) []string {
 	if core && workRetry {
 		caps = append(caps, workbridgev1.CapabilityWorkRetryV1)
 	}
+	if core && computerAnswer {
+		caps = append(caps, workbridgev1.CapabilityWorkComputerAnswerV1)
+	}
 	if core && projectFolder {
 		caps = append(caps, workbridgev1.CapabilityWorkProjectFolderV1)
+	}
+	if core && roleTools && ownerSkills {
+		caps = append(caps, workbridgev1.CapabilityWorkOwnerSkillsV1)
 	}
 	if resumeAcrossModels {
 		caps = append(caps, workbridgev1.CapabilityResumeAcrossModelsV1)
@@ -374,6 +425,9 @@ func AnnouncedCapabilities(features []string) []string {
 	}
 	if personalRoleImageOutput {
 		caps = append(caps, CapabilityPersonalRoleImageOutputV1)
+	}
+	if fileChanges {
+		caps = append(caps, CapabilityFileChanges)
 	}
 	return caps
 }

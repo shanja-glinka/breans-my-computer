@@ -32,6 +32,10 @@ type fakeAgentServer struct {
 	tools      func(context.Context, ports.ToolCall) ports.ToolResult
 	closed     bool
 	resumeErr  error
+	// missing is a thread the server has no history of, so it cannot start a turn in it.
+	missing string
+	// missingAnswers makes the refusal of missing the answer to the written request, as the Codex server does.
+	missingAnswers bool
 	// endInSteer ends the running turn inside the steer call, before its answer (a race of review F02).
 	endInSteer bool
 	interrupts int

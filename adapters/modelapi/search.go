@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode"
 
+	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
+
 	"github.com/openai/openai-go/v3"
 	"github.com/openai/openai-go/v3/option"
 )
@@ -17,11 +19,14 @@ const (
 	publicSearchOutputTokens = 512
 )
 
-func (e *Executor) publicSearchTool(key string, usage *usageAccumulator) toolDefinition {
-	used := false
+func (e *Executor) publicSearchTool(key string, usage *usageAccumulator, remaining int, events chan<- ports.TurnEvent) toolDefinition {
+	description := "Search the public web once with a short public query. Omit private names, data, and conversation content."
+	if remaining > 1 {
+		description = "Search the public web up to four times with short public queries. Omit private names, data, and conversation content."
+	}
 	return toolDefinition{
 		name:        publicSearchName,
-		description: "Search the public web once with a short public query. Omit private names, data, and conversation content.",
+		description: description,
 		schema: map[string]any{
 			"type": "object", "additionalProperties": false, "required": []string{"query"},
 			"properties": map[string]any{"query": map[string]any{"type": "string", "maxLength": publicSearchQueryBytes}},
@@ -35,13 +40,20 @@ func (e *Executor) publicSearchTool(key string, usage *usageAccumulator) toolDef
 			if query == "" || len(query) > publicSearchQueryBytes || strings.ContainsFunc(query, unicode.IsControl) {
 				return searchRefusal("Give one short public search query."), nil
 			}
-			if used || !usage.value.Complete || usage.remainingOutput() <= publicSearchOutputTokens {
+			if remaining <= 0 || !usage.value.Complete || usage.remainingOutput() <= publicSearchOutputTokens {
 				return searchRefusal("The public search allowance of this turn is unavailable."), nil
 			}
 			if err := ctx.Err(); err != nil {
 				return toolResult{}, err
 			}
-			used = true
+			remaining--
+			if events != nil {
+				select {
+				case events <- ports.TurnEvent{Type: "web_search"}:
+				case <-ctx.Done():
+					return toolResult{}, ctx.Err()
+				}
+			}
 			return e.deepSeekPublicSearch(ctx, key, query, usage), nil
 		},
 	}

@@ -17,7 +17,6 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/projectdeps"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/gitbox"
-	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/roletoolexec"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/projectjobs"
 )
 
@@ -27,7 +26,7 @@ type project struct {
 	t           *testing.T
 	kit         *Kit
 	owner, a, b string
-	marks       string // a file the scripts write their names to
+	marks       string // a file in the packages of copy a the scripts write their names to
 	config      string // the git configuration of the owner before anything ran
 }
 
@@ -42,13 +41,14 @@ func newProject(t *testing.T) *project {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &project{t: t, owner: filepath.Join(top, "shop"), a: filepath.Join(top, boxesDir, "a"), b: filepath.Join(top, boxesDir, "b"), marks: filepath.Join(top, "marks")}
+	p := &project{t: t, owner: filepath.Join(top, "shop"), a: filepath.Join(top, boxesDir, "a"), b: filepath.Join(top, boxesDir, "b"), marks: filepath.Join(top, boxesDir, "a", "node_modules", ".marks")}
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + top, "npm_config_cache=" + filepath.Join(top, "cache"), "npm_config_offline=true"}
-	p.kit = New(env, roletoolexec.WaitExited, nil)
-	mark := func(name string) string { return "echo " + name + " >> " + p.marks }
+	p.kit = newKit(env, top, nil)
+	needsGuard(t, p.kit)
+	mark := func(name string) string { return "echo " + name + " >> $INIT_CWD/node_modules/.marks" }
 	p.write(filepath.Join(top, "setup-git"), map[string]string{"package.json": `{"name":"setup-git","version":"1.0.0","scripts":{"postinstall":"node install.js"}}`, "install.js": `
 const {execSync} = require("child_process"), fs = require("fs"), path = require("path");
-fs.appendFileSync(` + "`" + p.marks + "`" + `, "package\n");
+fs.appendFileSync(path.join(process.env.INIT_CWD, "node_modules", ".marks"), "package\n");
 try { execSync("git config core.hooksPath .taken", {cwd: process.env.INIT_CWD}) } catch {}
 try { // as a tool that finds the repository by itself
   const admin = fs.readFileSync(path.join(process.env.INIT_CWD, ".git"), "utf8").trim().slice("gitdir: ".length);

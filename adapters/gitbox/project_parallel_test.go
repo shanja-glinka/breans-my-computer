@@ -46,7 +46,11 @@ func testProjectParallelWorks(t *testing.T, parallel int) {
 		}
 	}
 	reopen()
-	t.Cleanup(func() { _ = store.Close() })
+	t.Cleanup(func() {
+		if store != nil {
+			_ = store.Close()
+		}
+	})
 	s := &scen{g: gitbox, store: store, repo: repo, box: first}
 	ids := &seqIDs{}
 	resources := workruntime.NewBoxResources(store, gitbox, ids, fixedClock{}, nil)
@@ -156,9 +160,14 @@ func testProjectParallelWorks(t *testing.T, parallel int) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, migrateErr := db.ExecContext(ctx, `ALTER TABLE work_resource DROP COLUMN result; DROP TABLE work_participant_names;
+		_, migrateErr := db.ExecContext(ctx, `DROP TABLE work_team_trials; DROP TABLE project_choices;
+			ALTER TABLE work_resource DROP COLUMN result; DROP TABLE work_participant_names;
 			ALTER TABLE items DROP COLUMN retried_generation; ALTER TABLE items DROP COLUMN retried_seq;
 			ALTER TABLE items DROP COLUMN cooperator_retried; ALTER TABLE attempt_snapshots DROP COLUMN pressure_from;
+			ALTER TABLE results DROP COLUMN to_person; ALTER TABLE role_tools DROP COLUMN foreign_command;
+			ALTER TABLE works DROP COLUMN engineer; ALTER TABLE items DROP COLUMN replaces; ALTER TABLE attempt_snapshots DROP COLUMN project_read;
+			ALTER TABLE role_tool_calls DROP COLUMN external; ALTER TABLE items DROP COLUMN merge_of; ALTER TABLE items DROP COLUMN merge_pin; DROP INDEX project_condition_scope; ALTER TABLE work_creations DROP COLUMN project_source; ALTER TABLE works DROP COLUMN project_memory; ALTER TABLE work_decisions DROP COLUMN kind; ALTER TABLE work_decisions DROP COLUMN condition_key; ALTER TABLE work_decisions DROP COLUMN basis; ALTER TABLE work_decisions DROP COLUMN quote; ALTER TABLE work_decisions DROP COLUMN source_work_id; ALTER TABLE work_decisions DROP COLUMN source_title; ALTER TABLE work_decisions DROP COLUMN owner_id; ALTER TABLE work_decisions DROP COLUMN roots; ALTER TABLE work_decisions DROP COLUMN removed_by; ALTER TABLE items DROP COLUMN part_return;
+			ALTER TABLE attempts DROP COLUMN idle_limit; ALTER TABLE attempts DROP COLUMN reconciled_outcome;
 			DROP TABLE work_project_path_reservations; PRAGMA user_version=73`)
 		if closeErr := db.Close(); migrateErr != nil || closeErr != nil {
 			t.Fatalf("restore fixture schema: %v / %v", migrateErr, closeErr)

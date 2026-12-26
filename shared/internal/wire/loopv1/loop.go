@@ -161,6 +161,8 @@ type Manifest struct {
 	HelperTextLimitRunes int `json:"helperTextLimitRunes,omitempty"`
 	// Catalog is the digest of the product catalog the session was assembled with.
 	Catalog string `json:"catalog,omitempty"`
+	// Hands selects the thread profile that asks the host before native computer calls.
+	Hands bool `json:"hands,omitempty"`
 }
 
 // Input is one input of a session as the agent reads it. Text is the rendered input (the new message with its reply block, a
@@ -191,8 +193,13 @@ type Input struct {
 	// WithoutCard marks a run that writes to another person without a press: it never goes on in a thread that was given the card.
 	WithoutCard bool `json:"withoutCard,omitempty"`
 	// Foreign marks an input that brings another person's words into the session: a forwarded message, an attached picture or the result of a
-	// computer task (D-227 item 4).
+	// computer task that read foreign content or could not prove otherwise (D-236).
 	Foreign bool `json:"foreign,omitempty"`
+	// ForeignHere marks another person's words in the message of this input itself: a forwarded message, a quote of one or an attached
+	// picture. The report of a computer task of the agent's own helper does not set it (D-240).
+	ForeignHere bool `json:"foreignHere,omitempty"`
+	// HandsOff is HandsNotAsked when this input cannot authorize native computer calls.
+	HandsOff string `json:"handsOff,omitempty"`
 	// Assignment is the immutable mode and placement of an input admitted to Assignment.
 	Assignment *AssignmentAdmission `json:"f3,omitempty"`
 	// Choice carries the question's provenance independently of the accepted answer.
@@ -313,6 +320,12 @@ const (
 	// UndeliveredTurnEnded is the reason a group reaction ends undelivered when the provider turn it froze is no longer the session's
 	// active turn (IMPL-083 phase 5 M03): the reaction keeps only its state and wakes no new turn.
 	UndeliveredTurnEnded = "turn_ended"
+	// UndeliveredCLICrashed is the reason an input ends undelivered when the program of the agent ended under its turn and the turn had done
+	// nothing: no action began and nothing reached the person, so the message may be repeated at once and holds no later one.
+	UndeliveredCLICrashed = "cli_crashed"
+	// UndeliveredTurnFailed is the reason an input ends undelivered when the provider failed its turn for a cause without a word of its own and
+	// the turn had done nothing, as with [UndeliveredCLICrashed].
+	UndeliveredTurnFailed = "turn_failed"
 	// ReasonReplyRefused is the reason the inputs of a turn end outcome_unknown when the server refused the turn's say (or another visible
 	// action) definitely and nothing else reached the person (IMPL-087 live r3): Messenger ends the task failed with it, and the chat shows the
 	// cause and what to do instead of silence.
@@ -483,6 +496,8 @@ type InputResult struct {
 	Runtime     *string `json:"runtime,omitempty"`
 	// Inbox is the receipt of a strict input the host holds durably; it is sent only with a queued result (IMPL-083 phase 5 R3-03).
 	Inbox *InboxReceipt `json:"inbox,omitempty"`
+	// Hands reports the turn's native computer access.
+	Hands *HandsOutcome `json:"hands,omitempty"`
 }
 
 // InputChange is one input's progress for Messenger; Version grows with every change.
@@ -498,6 +513,8 @@ type InputChange struct {
 	Usage          *Usage `json:"usage,omitempty"`
 	Version        int64  `json:"version"`
 	Trace          string `json:"trace,omitempty"`
+	// Hands reports the turn's native computer access.
+	Hands *HandsOutcome `json:"hands,omitempty"`
 }
 
 // InputsRequest carries a batch of input changes (at most [MaxInputsBatch]).
@@ -551,15 +568,25 @@ type ActRequest struct {
 	// TelegramAccount is set by the host on a [ToolAssignments] call: the Telegram account the computer is logged into, 0 when none. A
 	// Telegram dialog the call binds is bound to it (D-194 item 2).
 	TelegramAccount int64 `json:"telegramAccount,omitempty"`
+	// OwnWord reports whether the host has a current owner instruction for an assignments call.
+	OwnWord bool `json:"ownWord,omitempty"`
 	// ReadForeign is set by the host itself, never from the model's arguments: whether the running model session has read another person's
 	// words (D-227 item 4). Nil comes from a computer that does not keep the mark yet.
 	ReadForeign *bool `json:"readForeign,omitempty"`
+	// ReadOwnFiles marks a turn that has read the owner's files, including through the computer tools.
+	ReadOwnFiles bool `json:"readOwnFiles,omitempty"`
+	// ReadForeignNow is set by the host when this turn has read another person's words. Nil comes from a computer that does not keep the turn mark yet.
+	ReadForeignNow *bool `json:"readForeignNow,omitempty"`
+	// ForeignServiceID identifies the only connection whose data the host has read this turn. An empty value permits no exception.
+	ForeignServiceID string `json:"foreignServiceId,omitempty"`
 }
 
 // Act statuses.
 const (
 	ActApplied = "applied"
 	ActRefused = "refused"
+	// ActWorking asks the host to poll the same action key without telling the model or recording a receipt.
+	ActWorking = "working"
 )
 
 // ActReceipt is the answer to an [ActRequest]. A repeated ordinary action returns the first receipt.
@@ -582,6 +609,8 @@ type ActReceipt struct {
 	// HelperStatus is the helper run's status as the receipt last recorded it: [HelperPending], [HelperUnknown], [HelperCompleted]
 	// or [HelperFailed].
 	HelperStatus string `json:"helperStatus,omitempty"`
+	// HelperReadForeign marks the report of the whole computer task. Older servers leave it absent.
+	HelperReadForeign *bool `json:"helperReadForeign,omitempty"`
 	// Summary mirrors Text for a completed helper, including its sources.
 	Summary string `json:"summary,omitempty"`
 	// HelperTextLimitBytes echoes the frozen limit of the original computer_task request.
@@ -604,6 +633,8 @@ type ActReceipt struct {
 	TelegramRandomID int64 `json:"telegramRandomId,omitempty"`
 	// TelegramCardID names the card a Telegram write waits on: nothing was sent, and the host keeps the call until the owner presses.
 	TelegramCardID string `json:"telegramCardId,omitempty"`
+	// ForeignServiceID identifies a single connection that supplied this discovery or read result.
+	ForeignServiceID string `json:"foreignServiceId,omitempty"`
 	// Foreign marks a text another person wrote: the host remembers that the model session has read it (D-227 item 4).
 	Foreign bool `json:"foreign,omitempty"`
 }

@@ -114,7 +114,8 @@ type WorkSessionsConfig struct {
 // Input is written only for an attach of the current writer generation the
 // Orchestrator announced (MT-A02); terminal bytes are never logged.
 type WorkSessions struct {
-	screen ComputerScreen
+	stopConversationHands func(context.Context, string, string) error
+	screen                ComputerScreen
 	// devices are the accesses the owner's approved devices opened; devicesMu makes one look at them at a time (IMPL-125).
 	devices   DeviceAccess
 	devicesMu sync.Mutex
@@ -315,7 +316,7 @@ func (m *WorkSessions) Handle(ctx context.Context, cmd ports.HostCommand, report
 		done(map[string]string{"key": args.Key})
 	case ws1.CommandInput:
 		var args ws1.InputArgs
-		if json.Unmarshal(cmd.Args, &args) != nil || args.ComputerResume != nil && args.ComputerResume.PrincipalID != cmd.PrincipalID {
+		if json.Unmarshal(cmd.Args, &args) != nil || args.ComputerResume != nil {
 			fail("invalid_args")
 			return
 		}
@@ -389,12 +390,6 @@ func (m *WorkSessions) workDir(args ws1.StartArgs) (dir, home, reason string) {
 			return "", "", "workspace_unavailable"
 		}
 	}
-	if args.Computer {
-		if !m.computerAllowed() || !filepath.IsAbs(m.cfg.ComputerHome) {
-			return "", "", "computer_session_denied"
-		}
-		return m.cfg.ComputerHome, home, ""
-	}
 	if args.Project == "" && m.cfg.OwnLogin {
 		// On the owner's computer sessions share the worker's own folder, so
 		// a CLI's one-time folder trust is answered once, not per session.
@@ -440,10 +435,10 @@ func workspace(key, ws string) string {
 // A resume whose native session has no journal here starts a new session
 // at once (session_restarted, owner decision 5 Oct 2026).
 func (m *WorkSessions) start(ctx context.Context, principalID string, args ws1.StartArgs) string {
-	if args.SignalOnly && (!args.Computer || args.ResumeNativeID == "") {
+	if args.SignalOnly {
 		return "signal_session_denied"
 	}
-	if args.Computer && (!m.computerAllowed() || args.Project != "" || args.WorkerProfile != nil || args.Context != "") {
+	if args.Computer {
 		return "computer_session_denied"
 	}
 	if !orch.ValidWorkKey(args.Key) || args.SessionID == "" || utf8.RuneCountInString(args.Task) > orch.MaxWorkTaskRunes || utf8.RuneCountInString(args.Context) > orch.MaxWorkContextRunes ||
@@ -1213,34 +1208,46 @@ func (m *WorkSessions) holdPrincipal(ctx context.Context, principal string, err 
 // the lease directories: [WorkSessions.SweepLegacyLeases] removes them after the login import.
 func (m *WorkSessions) RetireLegacy(ctx context.Context) []string { return m.retireLegacy(ctx) }
 
-// retireLegacy stops every session that an earlier version of this worker started on a
-// credential lease (D-92 item 9). Such a session runs on a copy of the login that no longer
-// has an owner: it is not adopted, and the login folder is not shared with it. The stop
-// takes the usual path: the unit's cgroup is killed and the launcher proves it, and an
-// unproven stop holds the principal. The session's journal stays in its session tree, so
-// a new session of the same workspace can continue it. It returns the keys it stopped.
+// retireLegacy runs the startup retirement for both old kinds of agent pane.
 func (m *WorkSessions) retireLegacy(ctx context.Context) []string {
+	return m.retireLegacyPanes(ctx, true)
+}
+
+// retireLegacyPanes stops agent panes in the account home and, at startup, panes running on retired credentials.
+// A session's journal stays in its session tree. Human terminals are stored separately.
+func (m *WorkSessions) retireLegacyPanes(ctx context.Context, includeLeases bool) []string {
 	m.mu.Lock()
 	var legacy []*keyState
 	for _, k := range m.keys {
-		if k.Lease != "" {
+		if includeLeases && k.Lease != "" || m.fullAccess(k.Dir) {
 			legacy = append(legacy, k)
 		}
 	}
 	m.mu.Unlock()
 	slices.SortFunc(legacy, func(a, b *keyState) int { return cmp.Compare(a.Key, b.Key) })
 	var stopped []string
+	leasesStopped := true
 	for _, k := range legacy {
-		if err := m.stopWith(ctx, k.Key, k.Workspace); err != nil {
+		m.launchMu.Lock()
+		if m.key(k.Key) != k {
+			m.launchMu.Unlock()
+			continue
+		}
+		err := m.stopLocked(ctx, k.Key, k.Workspace)
+		m.launchMu.Unlock()
+		if err != nil {
+			leasesStopped = leasesStopped && k.Lease == ""
 			m.log.WarnContext(ctx, "legacy work session not stopped", slog.String("session", k.Key), slog.String("reason", "stop_unproven"))
 			continue
 		}
-		m.log.InfoContext(ctx, "legacy work session stopped: it ran on a credential lease", slog.String("session", k.Key))
+		m.log.InfoContext(ctx, "legacy work session stopped", slog.String("session", k.Key))
 		stopped = append(stopped, k.Key)
 	}
 	// The lease directories are not removed here: an unsealed lease can hold a newer login than the
 	// sealed generation, and the vault import (a later step of the startup stage) compares them.
-	m.legacyStopped.Store(len(stopped) == len(legacy))
+	if includeLeases {
+		m.legacyStopped.Store(leasesStopped)
+	}
 	return stopped
 }
 

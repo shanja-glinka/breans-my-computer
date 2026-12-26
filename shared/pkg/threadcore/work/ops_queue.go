@@ -68,7 +68,19 @@ func (s State) queueOrder() []int {
 // claimable reports whether a queued item may be taken now: its dependencies are done. A queued item whose dependencies are
 // open stays queued, and its wait for a holder has not begun.
 func (s State) claimable(it Item) bool {
-	return it.queued() && s.depsDone(it) && s.afterPassed(it) && !s.projectPathHeld(it)
+	return it.queued() && s.depsDone(it) && s.afterPassed(it) && !s.replacementHeld(it) && !s.projectPathHeld(it)
+}
+
+// replacementHeld keeps a replacement out of the copy until the preceding stop is confirmed.
+func (s State) replacementHeld(it Item) bool {
+	for remaining := len(s.Items); it.Replaces != ""; remaining-- {
+		i := s.itemIndex(it.Replaces)
+		if remaining == 0 || i < 0 || s.Items[i].State != ItemStopped {
+			return true
+		}
+		it = s.Items[i]
+	}
+	return false
 }
 
 // awaitsHolder reports whether the queued item waits for somebody to take it, which is what the clock of the queue

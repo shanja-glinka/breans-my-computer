@@ -13,6 +13,7 @@ import (
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/ports/workstate"
+	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore"
 	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore/work"
 )
 
@@ -29,9 +30,16 @@ const (
 // resultPage is the one page this computer opens for the owner, at the top of the project.
 const resultPage = "index.html"
 
-// PageShots finds the picture of the page the last successful check of a work looked at.
+// PageShots finds a picture by the attempt that took it or the tree it saw.
 type PageShots interface {
-	LatestShot(workID string) (path string, at time.Time, ok bool)
+	LatestShot(workID, execution, root, tree string) (path string, at time.Time, ok bool)
+}
+
+// ResultShots also knows the current copy and can take its picture without a participant.
+type ResultShots interface {
+	PageShots
+	ResultTree(ctx context.Context, folder string) string
+	TakeShot(ctx context.Context, workID, folder, tree string) bool
 }
 
 // WorkResults owns the result of a work on the computer of its owner (D-224 items 5 and 6): it asks git what the copy holds for the folder of the
@@ -40,7 +48,7 @@ type PageShots interface {
 type WorkResults struct {
 	boxes  *BoxResources
 	git    workstate.ResultGit
-	shots  PageShots
+	shots  ResultShots
 	opener workstate.DesktopOpener
 	log    *slog.Logger
 
@@ -52,12 +60,12 @@ type WorkResults struct {
 }
 
 type resultSeen struct {
-	seq  int64
-	mark string
+	seq                 int64
+	mark, version, tree string
 }
 
 // NewWorkResults wires the scenario. shots and opener may be nil: there is no picture then, and nothing is opened.
-func NewWorkResults(boxes *BoxResources, git workstate.ResultGit, shots PageShots, opener workstate.DesktopOpener, log *slog.Logger) *WorkResults {
+func NewWorkResults(boxes *BoxResources, git workstate.ResultGit, shots ResultShots, opener workstate.DesktopOpener, log *slog.Logger) *WorkResults {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
@@ -111,9 +119,20 @@ func (uc *WorkResults) refresh(ctx context.Context, workID string, all bool) err
 		return nil
 	}
 	if !st.TeamFinished() {
-		if old := st.Resource.Result; old.State != work.ResultNone && old.Reason != work.ResultTeamWorking {
+		if all && st.Trial.Active() && st.Resource.State == work.ResourceActive && st.ReleaseRefusal() == "" {
+			decision, err := uc.boxes.trialDecision(ctx, st)
+			if err != nil {
+				return err
+			}
+			if decision == workbridgev1.TrialRetired {
+				_, err = uc.boxes.Release(ctx, ReleaseRequest{WorkID: workID, Origin: threadcore.OriginSystem, Auto: true, trial: true})
+				return err
+			}
+		}
+		if old := st.Resource.Result; old.State != work.ResultNone && (old.Reason != work.ResultTeamWorking || old.Shot) {
 			old.Reason, old.Paths, old.CanApply, old.CanReturn = work.ResultTeamWorking, "", false, false
-			return uc.record(ctx, workID, st, old, "")
+			old.Shot = false
+			return uc.record(ctx, workID, st, old, "", "")
 		}
 		return nil
 	}
@@ -123,11 +142,31 @@ func (uc *WorkResults) refresh(ctx context.Context, workID string, all bool) err
 	if !all && seen.seq == st.NextSeq {
 		return nil
 	}
+	var decision string
+	if st.Trial.Active() {
+		decision, err = uc.boxes.trialDecision(ctx, st)
+		if err != nil {
+			return err
+		}
+		if (decision == workbridgev1.TrialKept || decision == workbridgev1.TrialRetired) && st.Resource.State == work.ResourceActive && all {
+			word, err := uc.boxes.Release(ctx, ReleaseRequest{WorkID: workID, Origin: threadcore.OriginSystem, Auto: true, trial: true})
+			if err != nil {
+				return err
+			}
+			if word == "" {
+				return uc.refresh(ctx, workID, false)
+			}
+			uc.log.InfoContext(ctx, "trial copy retained", slog.String("work", workID), slog.String("reason", word))
+		}
+	}
 	mark, err := uc.git.ResultMark(ctx, place)
 	if err != nil {
 		return err
 	}
-	if seen == (resultSeen{seq: st.NextSeq, mark: mark}) {
+	if st.Trial.Active() {
+		mark += "|" + decision
+	}
+	if seen.seq == st.NextSeq && seen.mark == mark && seen.tree == uc.resultTree(ctx, st, place) {
 		return nil
 	}
 	unlock := uc.boxes.lock(repoOf(st))
@@ -142,11 +181,48 @@ func (uc *WorkResults) refresh(ctx context.Context, workID string, all bool) err
 	if err != nil {
 		return err
 	}
-	return uc.record(ctx, workID, st, uc.recordOf(place, view), mark)
+	if st.Trial.Active() && decision != workbridgev1.TrialKept {
+		view.CanApply = false
+	}
+	return uc.recordView(ctx, st, place, view, mark)
 }
 
-// recordOf makes the record of a view: names that can be shown, never a path outside the project.
-func (uc *WorkResults) recordOf(place workstate.ResultPlace, v workstate.ResultView) work.BoxResult {
+// resultTree identifies only the team's own copy. A transfer never grants a browser access to the owner's folder.
+func (uc *WorkResults) resultTree(ctx context.Context, st work.State, place workstate.ResultPlace) string {
+	if uc.shots == nil || place.Copy == "" || !st.Resource.AdmitsFolder() {
+		return ""
+	}
+	return uc.shots.ResultTree(ctx, place.Copy)
+}
+
+// recordView publishes the card before starting a missing picture. A later pass picks up a completed picture.
+func (uc *WorkResults) recordView(ctx context.Context, st work.State, place workstate.ResultPlace, v workstate.ResultView, mark string) error {
+	tree := uc.resultTree(ctx, st, place)
+	r := uc.recordOf(place, v, tree)
+	if err := uc.record(ctx, place.WorkID, st, r, mark, tree); err != nil {
+		return err
+	}
+	if !st.Trial.Active() && tree != "" && r.Version != "" && r.Page && !r.Shot {
+		go uc.takeShot(ctx, place, tree)
+	}
+	return nil
+}
+
+// takeShot runs beside the result loop and never holds the repository lock.
+func (uc *WorkResults) takeShot(ctx context.Context, place workstate.ResultPlace, tree string) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if uc.shots.TakeShot(ctx, place.WorkID, place.Copy, tree) {
+		uc.mu.Lock()
+		if uc.seen[place.WorkID].tree == tree {
+			delete(uc.seen, place.WorkID)
+		}
+		uc.mu.Unlock()
+	}
+}
+
+// recordOf makes the record of a view using only names that can be shown.
+func (uc *WorkResults) recordOf(place workstate.ResultPlace, v workstate.ResultView, tree string) work.BoxResult {
 	if v.State == work.ResultNone {
 		return work.BoxResult{}
 	}
@@ -158,10 +234,10 @@ func (uc *WorkResults) recordOf(place workstate.ResultPlace, v workstate.ResultV
 		State: v.State, Reason: v.Reason, Version: v.Version, Folder: shownName(filepath.Base(place.Folder)), Paths: strings.Join(paths, "\n"),
 		Files: v.Files, Added: v.Added, Removed: v.Removed, CanApply: v.CanApply, CanReturn: v.CanReturn,
 	}
-	_, page := pageOf(resultRoot(place, v.State))
-	out.Page = page
-	if uc.shots != nil {
-		_, _, out.Shot = uc.shots.LatestShot(place.WorkID)
+	root := resultRoot(place, v.State)
+	_, out.Page = pageOf(root)
+	if tree != "" && v.Version != "" {
+		_, _, out.Shot = uc.shots.LatestShot(place.WorkID, "", root, tree)
 	}
 	return out
 }
@@ -182,7 +258,7 @@ func shownPath(path string) string {
 }
 
 // record stores the result when it is another one, and remembers what it rests on.
-func (uc *WorkResults) record(ctx context.Context, workID string, st work.State, r work.BoxResult, mark string) error {
+func (uc *WorkResults) record(ctx context.Context, workID string, st work.State, r work.BoxResult, mark, tree string) error {
 	if st.Resource.Result != r {
 		next, err := uc.boxes.apply(ctx, workID, "resource-result", r.Version, func(s work.State) (work.State, []work.Event, []work.Outgoing, error) {
 			return s.RecordBoxResult("result-"+workID, r)
@@ -193,7 +269,7 @@ func (uc *WorkResults) record(ctx context.Context, workID string, st work.State,
 		st = next
 	}
 	uc.mu.Lock()
-	uc.seen[workID] = resultSeen{seq: st.NextSeq, mark: mark}
+	uc.seen[workID] = resultSeen{seq: st.NextSeq, mark: mark, version: r.Version, tree: tree}
 	uc.mu.Unlock()
 	return nil
 }
@@ -231,6 +307,15 @@ func (uc *WorkResults) step(ctx context.Context, workID, version string, transfe
 	case st.Resource.State == work.ResourceReleasing || st.Resource.State == work.ResourceOpening || st.Resource.Blocked != "":
 		return work.ReleaseBlocked, false, nil
 	}
+	if st.Trial.Active() && transfer {
+		decision, err := uc.boxes.trialDecision(ctx, st)
+		if err != nil {
+			return "", false, err
+		}
+		if decision != workbridgev1.TrialKept {
+			return work.ReleaseBlocked, false, nil
+		}
+	}
 	move := uc.git.ReturnResult
 	if transfer {
 		move = uc.git.ApplyResult
@@ -260,7 +345,7 @@ func (uc *WorkResults) after(ctx context.Context, workID string, st work.State, 
 				view.State = work.ResultBlocked
 			}
 		}
-		err = uc.record(ctx, workID, st, uc.recordOf(place, view), mark)
+		err = uc.recordView(ctx, st, place, view, mark)
 	}
 	if err != nil && ctx.Err() == nil {
 		uc.log.WarnContext(ctx, "result of a work not recorded after a step", slog.String("work", workID), slog.Any("error", err))
@@ -290,11 +375,25 @@ func (uc *WorkResults) Changes(ctx context.Context, workID, path string) (workst
 }
 
 // Shot returns the picture of the page the last successful check looked at, reduced to fit one answer.
-func (uc *WorkResults) Shot(_ context.Context, workID string) (workstate.ResultShot, string, error) {
+func (uc *WorkResults) Shot(ctx context.Context, workID string) (workstate.ResultShot, string, error) {
 	if uc.shots == nil {
 		return workstate.ResultShot{}, ReasonShotMissing, nil
 	}
-	path, at, ok := uc.shots.LatestShot(workID)
+	st, err := uc.boxes.state(ctx, workID)
+	if err != nil {
+		return workstate.ResultShot{}, ReasonShotMissing, nil
+	}
+	place, ok := resultPlace(st)
+	if !ok || !st.TeamFinished() || !st.Resource.Result.Shot {
+		return workstate.ResultShot{}, ReasonShotMissing, nil
+	}
+	uc.mu.Lock()
+	seen := uc.seen[workID]
+	uc.mu.Unlock()
+	if seen.tree == "" || seen.version != st.Resource.Result.Version || seen.tree != uc.resultTree(ctx, st, place) {
+		return workstate.ResultShot{}, ReasonShotMissing, nil
+	}
+	path, at, ok := uc.shots.LatestShot(workID, "", resultRoot(place, st.Resource.Result.State), seen.tree)
 	if !ok {
 		return workstate.ResultShot{}, ReasonShotMissing, nil
 	}

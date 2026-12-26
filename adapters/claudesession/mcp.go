@@ -3,6 +3,7 @@ package claudesession
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -62,12 +63,15 @@ func (s *server) serveMCP(w http.ResponseWriter, r *http.Request) {
 // JSON response per request.
 func (s *server) newHandler(t *thread, spec ports.ThreadSpec) (http.Handler, error) {
 	srv := mcp.NewServer(&mcp.Implementation{Name: mcpServerName, Version: "1"}, nil)
+	if spec.Hands {
+		srv.AddTool(&mcp.Tool{Name: nativeGateName, Description: "Decides whether Claude may run a native tool.", InputSchema: json.RawMessage(nativeSchema)}, s.nativeGate(t))
+	}
 	for _, d := range spec.DynamicTools {
 		schema, err := toolSchema(d)
 		if err != nil {
 			return nil, err
 		}
-		srv.AddTool(&mcp.Tool{Name: d.Name, Description: d.Description, InputSchema: schema}, s.toolHandler(t, d.Name))
+		srv.AddTool(&mcp.Tool{Name: d.Name, Description: d.Description, InputSchema: schema}, s.toolHandler(t, d.Name, spec.Hands))
 	}
 	opts := &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: maxRequestBytes}
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, opts), nil
@@ -75,7 +79,7 @@ func (s *server) newHandler(t *thread, spec ports.ThreadSpec) (http.Handler, err
 
 // toolHandler returns the MCP handler of one dynamic tool of thread t. The call is keyed by the tool use id Claude Code puts in the
 // _meta of the request. Only a tool announced in the current turn can reach the host's handler.
-func (s *server) toolHandler(t *thread, tool string) mcp.ToolHandler {
+func (s *server) toolHandler(t *thread, tool string, hands bool) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if req == nil || req.Params == nil {
 			return textResult("invalid tool call", true), nil
@@ -86,17 +90,33 @@ func (s *server) toolHandler(t *thread, tool string) mcp.ToolHandler {
 		}
 		turnID := t.awaitToolTurn(ctx, s.stop, callID, tool)
 		if turnID == "" {
+			t.mu.Lock()
+			use := t.toolUses[callID]
+			t.mu.Unlock()
+			if use.parent != "" {
+				return textResult("Only the main agent acts in Breans.", true), nil
+			}
 			return textResult("tool use is not bound to the active turn", true), nil
 		}
 		// The line of a search precedes the line of this call, which awaitToolTurn has seen.
 		t.mu.Lock()
 		searched := t.searched
+		searchedNow := t.searchedTurn == turnID
 		t.mu.Unlock()
-		res, ok := s.serveToolCall(ctx, ports.ToolCall{ThreadID: t.id, TurnID: turnID, CallID: callID, Tool: tool, Arguments: req.Params.Arguments, Searched: searched})
+		res, ok := s.serveToolCall(ctx, ports.ToolCall{
+			ThreadID: t.id, TurnID: turnID, CallID: callID, Tool: tool, Arguments: req.Params.Arguments,
+			Searched: searched, SearchedNow: searchedNow,
+		})
 		if !ok {
 			return textResult("server closed", true), nil
 		}
-		return textResult(res.Text, !res.Success), nil
+		result := textResult(res.Text, !res.Success)
+		if hands && len(res.Image) != 0 && res.Success {
+			if mime := imageType(res.Image); mime != "" {
+				result.Content = append(result.Content, &mcp.ImageContent{Data: res.Image, MIMEType: mime})
+			}
+		}
+		return result, nil
 	}
 }
 
@@ -116,7 +136,7 @@ func (t *thread) awaitToolTurn(ctx, stop context.Context, id, name string) strin
 			return ""
 		}
 		if use, ok := t.toolUses[id]; ok {
-			if use.turn != serial || use.name != toolPrefix+name {
+			if use.turn != serial || use.name != toolPrefix+name || use.parent != "" {
 				t.mu.Unlock()
 				return ""
 			}

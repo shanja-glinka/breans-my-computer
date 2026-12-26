@@ -110,3 +110,35 @@ func TestComputerHelpPreservesThePreviouslyGrantedWorkServer(t *testing.T) {
 		}
 	}
 }
+
+type helperReadEvidence struct{ foreign, done bool }
+
+func (*helperReadEvidence) File(string)    {}
+func (*helperReadEvidence) Command(string) {}
+func (r *helperReadEvidence) Foreign()     { r.foreign = true }
+func (r *helperReadEvidence) Complete()    { r.done = true }
+
+func TestCodexHelperPageAndForeignTools(t *testing.T) {
+	turn := ports.Turn{ComputerHelpAddress: "http://127.0.0.1:1234/mcp", HelperPages: true}
+	if settings := strings.Join(computerHelpSettings(turn, nil), "\n"); !strings.Contains(settings, `enabled_tools=["computer_help","page_look"]`) {
+		t.Fatal(settings)
+	}
+	for item, want := range map[string]bool{
+		`{"type":"mcp_tool_call","server":"breans_computer","tool":"page_look","arguments":{"file":"index.html"}}`:         false,
+		`{"type":"mcp_tool_call","server":"breans_computer","tool":"page_look","arguments":{"url":"https://example.org"}}`: true,
+		`{"type":"mcp_tool_call","server":"breans_computer","tool":"computer_help"}`:                                       false,
+		`{"type":"mcp_tool_call","server":"other","tool":"computer_help"}`:                                                 true,
+		`{"type":"file_change","changes":[{"path":"index.html"}]}`:                                                         false,
+		`{"type":"web_search"}`: true,
+		`{"type":"unknown"}`:    true,
+		`{`:                     true,
+	} {
+		raw := `{"type":"turn.started"}
+{"type":"item.completed","item":` + item + `}
+{"type":"turn.completed"}`
+		var reads helperReadEvidence
+		if _, err := parseTurn([]byte(raw), nil, false, &reads); err != nil || !reads.done || reads.foreign != want {
+			t.Errorf("%s: %+v %v", item, reads, err)
+		}
+	}
+}

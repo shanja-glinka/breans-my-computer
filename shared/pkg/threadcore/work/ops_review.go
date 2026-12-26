@@ -134,38 +134,12 @@ func (s State) ReviewVerdict(cmd ReviewVerdictInput) (State, []Event, []Outgoing
 		// The assignment guard keeps an author away from its review item; this is the same rule at the verdict.
 		return s, nil, nil, fmt.Errorf("%w: the author of a result does not review it", ErrForbidden)
 	}
-	fixing := cmd.Verdict == VerdictChangesRequested && s.Items[xi].State == ItemSubmitted &&
-		s.fixRounds(s.Items[s.rootIndex(xi)].ID) < s.Work.Limits.MaxReviewRounds
-	if fixing {
-		if s.itemIndex(cmd.FixItemID) >= 0 {
-			return s, nil, nil, fmt.Errorf("%w: item %q exists", ErrConflict, cmd.FixItemID)
-		}
-		ri := s.rootIndex(xi)
-		if xi == ri || !slices.Contains(s.Items[ri].DependsOn, s.Items[xi].ID) {
-			if len(s.Items[ri].DependsOn) >= MaxDependsOn {
-				return s, nil, nil, fmt.Errorf("%w: item %q already depends on %d items", ErrInvalid, s.Items[ri].ID, MaxDependsOn)
-			}
-		}
-	}
-	// A rejected result whose review rounds are used up goes to the role that takes its task over, once per task, instead of
-	// to the owner's wait (IMPL-071, D-138, F1, F4). The take-over is decided here, before the clone, with the guards of a fix.
-	takeRole, takeHolder := "", ""
-	if cmd.Verdict == VerdictChangesRequested && !fixing && s.Items[xi].State == ItemSubmitted && !s.hasTakeover(s.Items[s.rootIndex(xi)].ID) {
-		excluded := []string{s.Items[xi].AssigneeID, att.ParticipantID}
-		if r := s.lastResult(s.Items[xi].ID); r != nil {
-			excluded = append(excluded, r.SubmittedBy)
-		}
-		takeRole, takeHolder = s.takeoverHolder(s.Items[xi].Role, excluded...)
-	}
-	if takeHolder != "" {
-		if s.itemIndex(cmd.FixItemID) >= 0 {
-			return s, nil, nil, fmt.Errorf("%w: item %q exists", ErrConflict, cmd.FixItemID)
-		}
-		ri := s.rootIndex(xi)
-		if xi == ri || !slices.Contains(s.Items[ri].DependsOn, s.Items[xi].ID) {
-			if len(s.Items[ri].DependsOn) >= MaxDependsOn {
-				return s, nil, nil, fmt.Errorf("%w: item %q already depends on %d items", ErrInvalid, s.Items[ri].ID, MaxDependsOn)
-			}
+	var plan fixPlan
+	if cmd.Verdict == VerdictChangesRequested && s.Items[xi].State == ItemSubmitted {
+		var err error
+		plan, err = s.planFix(xi, att.ParticipantID, s.Items[xi].AssigneeID, cmd.FixItemID)
+		if err != nil {
+			return s, nil, nil, err
 		}
 	}
 	text := cmd.Verdict
@@ -195,28 +169,31 @@ func (s State) ReviewVerdict(cmd ReviewVerdictInput) (State, []Event, []Outgoing
 			// The result becomes ready for acceptance on the slice the reviewer saw (W06).
 			evs = append(evs, markStaleConditions(&next, pi, att, xi, cmd.CommandRef, cmd.Origin)...)
 		}
-		evs = append(evs, approveFix(&next, xi, cmd.CommandRef, cmd.Origin)...)
+		approved := approveFix(&next, xi, cmd.CommandRef, cmd.Origin)
+		evs = append(evs, approved...)
+		if len(approved) > 0 {
+			withCondition, learned := next.KeepCheckedCondition(cmd)
+			next = withCondition
+			evs = append(evs, learned...)
+		}
+		return next, evs, nil, nil
+	}
+	if plan.available {
+		request := fixRequest{ref: cmd.CommandRef, origin: cmd.Origin, id: cmd.FixItemID, reason: cmd.Remarks, author: att.ParticipantID}
+		evs = append(evs, requestFix(&next, xi, plan, request)...)
 		return next, evs, nil, nil
 	}
 	ri := next.rootIndex(xi)
-	if takeHolder != "" {
-		evs = append(evs, requestTakeover(&next, xi, ri, att.ParticipantID, takeHolder, takeRole, cmd)...)
+	if slices.ContainsFunc(next.Items, next.Items[xi].awaitedBySiblingFix) {
+		evs = append(evs, followRetriedFix(&next, xi, ri, cmd.CommandRef, cmd.Origin)...)
 		return next, evs, nil, nil
 	}
-	if !fixing {
-		if slices.ContainsFunc(next.Items, next.Items[xi].awaitedBySiblingFix) {
-			evs = append(evs, followRetriedFix(&next, xi, ri, cmd.CommandRef, cmd.Origin)...)
-			return next, evs, nil, nil
-		}
-		root := &next.Items[ri]
-		root.State = ItemWaiting
-		root.WaitReason = WaitReview
-		root.WaitDetail = WaitDetailReviewExhausted
-		root.Revision++
-		evs = append(evs, newEvent(&next, EventReviewExhausted, root.ID, cmd.CommandRef, cmd.Origin))
-		return next, evs, nil, nil
-	}
-	evs = append(evs, requestFix(&next, xi, ri, att.ParticipantID, cmd)...)
+	root := &next.Items[ri]
+	root.State = ItemWaiting
+	root.WaitReason = WaitReview
+	root.WaitDetail = WaitDetailReviewExhausted
+	root.Revision++
+	evs = append(evs, newEvent(&next, EventReviewExhausted, root.ID, cmd.CommandRef, cmd.Origin))
 	return next, evs, nil, nil
 }
 
@@ -253,32 +230,64 @@ func approveFix(next *State, xi int, ref string, origin threadcore.Origin) []Eve
 	return append(evs, passSiblingFix(next, xi, "", ref, origin)...)
 }
 
-// requestFix creates the fix item for the submitted item at position xi in the review chain whose original is at
-// position ri. The fix is a child of the original item, led as the original is, assigned to the executor that wrote
-// the rejected result in the same role. The original waits for it; a rejected fix is stopped, because the original
-// now waits for its successor.
-func requestFix(next *State, xi, ri int, reviewerID string, cmd ReviewVerdictInput) []Event {
-	x := next.Items[xi]
-	evs := waitForFix(next, xi, ri, cmd)
-	return append(evs, appendFix(next, xi, ri, reviewerID, x.AssigneeID, x.Role, false, cmd)...)
+type fixPlan struct {
+	root      int
+	holder    string
+	role      string
+	available bool
+	takeover  bool
 }
 
-// requestTakeover creates the take-over fix for the rejected submitted item at position xi in the review chain whose original
-// is at position ri (IMPL-071, D-138, F1, F4). The fix is a child of the original item, its author is the reviewer of the
-// verdict, and it is assigned at once to holder in the take-over role. It waits and is reviewed like any fix; requestFix is not
-// used, because it would send the fix back to the author of the rejected result.
-func requestTakeover(next *State, xi, ri int, reviewerID, holder, role string, cmd ReviewVerdictInput) []Event {
-	evs := waitForFix(next, xi, ri, cmd)
-	return append(evs, appendFix(next, xi, ri, reviewerID, holder, role, true, cmd)...)
+type fixRequest struct {
+	ref, id, reason, author string
+	origin                  threadcore.Origin
+}
+
+// planFix shares the original part's review rounds and single take-over across all returns.
+func (s State) planFix(xi int, actor, holder, fixID string) (fixPlan, error) {
+	return s.planPartFix(xi, actor, holder, fixID, false)
+}
+
+// planPartFix allows another correction after the owner has answered the representative.
+func (s State) planPartFix(xi int, actor, holder, fixID string, ownerAnswered bool) (fixPlan, error) {
+	x := s.Items[xi]
+	ri := s.rootIndex(xi)
+	root := s.Items[ri]
+	plan := fixPlan{root: ri, holder: holder, role: x.Role, available: true}
+	if !ownerAnswered && s.fixRounds(root.ID) >= s.Work.Limits.MaxReviewRounds {
+		if s.hasTakeover(root.ID) {
+			return fixPlan{}, nil
+		}
+		excluded := []string{x.AssigneeID, actor}
+		if r := s.lastResult(x.ID); r != nil {
+			excluded = append(excluded, r.SubmittedBy)
+		}
+		plan.role, plan.holder = s.takeoverHolder(x.Role, excluded...)
+		if plan.holder == "" {
+			return fixPlan{}, nil
+		}
+		plan.takeover = true
+	}
+	if s.itemIndex(fixID) >= 0 {
+		return fixPlan{}, fmt.Errorf("%w: item %q exists", ErrConflict, fixID)
+	}
+	if (xi == ri || !slices.Contains(root.DependsOn, x.ID)) && len(root.DependsOn) >= MaxDependsOn {
+		return fixPlan{}, fmt.Errorf("%w: item %q already depends on %d items", ErrInvalid, root.ID, MaxDependsOn)
+	}
+	return plan, nil
+}
+
+// requestFix opens the planned fix and makes the original wait for it.
+func requestFix(next *State, xi int, plan fixPlan, request fixRequest) []Event {
+	evs := waitForFix(next, xi, plan.root, request)
+	return append(evs, appendFix(next, xi, plan, request)...)
 }
 
 // reasonSupersededByFix is the reason a rejected fix keeps when another fix follows it.
 const reasonSupersededByFix = "superseded by a fix after a review"
 
-// waitForFix makes the original item at position ri wait for the fix cmd.FixItemID of the rejected submitted item at position xi,
-// and stops the rejected item when it is itself a fix, because the original now waits for its successor. It returns the
-// journal events of the request.
-func waitForFix(next *State, xi, ri int, cmd ReviewVerdictInput) []Event {
+// waitForFix makes the original wait for the new fix and stops a rejected fix that was still under review.
+func waitForFix(next *State, xi, ri int, request fixRequest) []Event {
 	x := next.Items[xi]
 	root := &next.Items[ri]
 	root.State = ItemWaiting
@@ -286,44 +295,43 @@ func waitForFix(next *State, xi, ri int, cmd ReviewVerdictInput) []Event {
 	root.WaitDetail = ""
 	root.Revision++
 	if i := slices.Index(root.DependsOn, x.ID); i >= 0 {
-		root.DependsOn[i] = cmd.FixItemID
+		root.DependsOn[i] = request.id
 	} else {
-		root.DependsOn = append(root.DependsOn, cmd.FixItemID)
+		root.DependsOn = append(root.DependsOn, request.id)
 	}
-	evs := []Event{newEvent(next, EventFixRequested, root.ID, cmd.CommandRef, cmd.Origin)}
-	if xi != ri {
-		evs = append(evs, passSiblingFix(next, xi, cmd.FixItemID, cmd.CommandRef, cmd.Origin)...)
+	evs := []Event{newEvent(next, EventFixRequested, root.ID, request.ref, request.origin)}
+	if xi != ri && x.State == ItemSubmitted {
+		evs = append(evs, passSiblingFix(next, xi, request.id, request.ref, request.origin)...)
 		rejected := &next.Items[xi]
 		rejected.State = ItemStopped
 		rejected.FailureReason = reasonSupersededByFix
 		rejected.Revision++
-		evs = append(evs, newEvent(next, EventItemStopped, rejected.ID, cmd.CommandRef, cmd.Origin))
+		evs = append(evs, newEvent(next, EventItemStopped, rejected.ID, request.ref, request.origin))
 	}
 	return evs
 }
 
-// appendFix appends the accepted fix item cmd.FixItemID as a child of the original at position ri, led as the original is, with
-// reviewerID as its author, addressed to addressed and assigned to it in role. takeover marks a take-over fix. It returns the
-// journal events of the fix.
-func appendFix(next *State, xi, ri int, reviewerID, addressed, role string, takeover bool, cmd ReviewVerdictInput) []Event {
+// appendFix delegates the rejected result's correction to the holder and role chosen by planFix.
+func appendFix(next *State, xi int, plan fixPlan, request fixRequest) []Event {
 	x := next.Items[xi]
-	accepted := newEvent(next, EventItemAccepted, cmd.FixItemID, cmd.CommandRef, cmd.Origin)
+	root := next.Items[plan.root]
+	accepted := newEvent(next, EventItemAccepted, request.id, request.ref, request.origin)
 	next.Items = append(next.Items, Item{
-		ID:              cmd.FixItemID,
+		ID:              request.id,
 		WorkID:          next.Work.ID,
-		AuthorID:        reviewerID,
-		LeadID:          next.Items[ri].LeadID,
-		AddressedTo:     addressed,
-		ParentID:        next.Items[ri].ID,
-		Goal:            "Review remarks to address:\n" + cmd.Remarks,
-		SourceMessageID: next.Items[ri].SourceMessageID,
+		AuthorID:        request.author,
+		LeadID:          root.LeadID,
+		AddressedTo:     plan.holder,
+		ParentID:        root.ID,
+		Goal:            "Review remarks to address:\n" + request.reason,
+		SourceMessageID: root.SourceMessageID,
 		FixOf:           x.ID,
 		State:           ItemAccepted,
 		Revision:        1,
 		AcceptedSeq:     accepted.Seq,
-		Takeover:        takeover,
+		Takeover:        plan.takeover,
 	})
-	return append([]Event{accepted}, assignTo(next, len(next.Items)-1, addressed, role, cmd.CommandRef, cmd.Origin))
+	return append([]Event{accepted}, assignTo(next, len(next.Items)-1, plan.holder, plan.role, request.ref, request.origin))
 }
 
 // releaseFix tells the original item of a fix item at position i that the fix will not return, because it was stopped

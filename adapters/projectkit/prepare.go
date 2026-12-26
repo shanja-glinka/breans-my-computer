@@ -38,6 +38,9 @@ func (k *Kit) prepare(ctx context.Context, r projectjobs.Request, log *os.File, 
 	if err == nil {
 		sets, err = k.lockSets(ctx, r.Folder)
 	}
+	if err == nil && r.Write {
+		sets = append(sets, k.unlocked(ctx, r.Folder, sets)...)
+	}
 	if err != nil {
 		out.Unprepared = projectdeps.CauseFailed
 		return
@@ -46,17 +49,18 @@ func (k *Kit) prepare(ctx context.Context, r projectjobs.Request, log *os.File, 
 	defer projectdeps.Shield(r.Folder)
 	for _, set := range sets {
 		old, found := rec.Find(set.Dir, set.Manager)
-		ready := found && old.State == projectdeps.StateReady && old.Fingerprint == set.Fingerprint && present(r.Folder, old.Folders)
-		if ready && (!r.Write || set.Manager == golang || !k.drifted(ctx, r.Folder, set, old)) {
+		ready := found && old.State == projectdeps.StateReady && old.Fingerprint == set.Fingerprint && present(r.Folder, old.Folders) && !k.cacheGone(r.Folder, old)
+		by := managerNamed(set.Manager)
+		if ready && (!r.Write || by.manifest == "" || !k.drifted(ctx, r.Folder, set, old)) {
 			out.Prepared = append(out.Prepared, label(set))
 			out.ScriptsFailed = out.ScriptsFailed || old.ScriptsFailed
 			continue
 		}
 		set.Folders = slices.Clone(old.Folders) // what an earlier installation made stays ours
-		top := path.Join(set.Dir, projectdeps.FolderName)
+		top := path.Join(set.Dir, by.folder)
 		var theirs []string // what lay there before any installation of ours; the record must not claim it, for it would go with the copy
-		if set.Manager != golang {
-			theirs = slices.DeleteFunc(k.made(ctx, r.Folder, set.Dir), func(f string) bool { return slices.Contains(old.Folders, f) })
+		if by.folder != "" {
+			theirs = slices.DeleteFunc(k.madeBy(ctx, r.Folder, set), func(f string) bool { return slices.Contains(old.Folders, f) })
 			if !slices.Contains(set.Folders, top) && !slices.Contains(theirs, top) {
 				set.Folders = append(set.Folders, top)
 			}
@@ -97,87 +101,204 @@ func label(set projectdeps.Set) string {
 	return set.Manager + " (" + set.Dir + ")"
 }
 
-// drifted reports a package.json changed after the installation: the manager says whether its lock file still fits.
+// drifted reports the file of the packages (package.json and the like) changed after the installation: the manager says whether its lock
+// file still fits.
 func (k *Kit) drifted(ctx context.Context, folder string, set, old projectdeps.Set) bool {
-	list, err := k.git(ctx, folder, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ":(glob)"+path.Join(set.Dir, "**", manifest))
+	list, err := k.git(ctx, folder, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ":(glob)"+path.Join(set.Dir, "**", managerNamed(set.Manager).manifest))
 	if err != nil {
 		return false
 	}
+	root, err := os.OpenRoot(folder)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = root.Close() }()
 	return slices.ContainsFunc(strings.Split(list, "\x00"), func(name string) bool {
-		st, err := os.Lstat(filepath.Join(folder, filepath.FromSlash(name)))
+		st, err := root.Lstat(filepath.FromSlash(name))
 		return name != "" && err == nil && st.ModTime().After(old.At)
 	})
 }
 
-// install brings one set and returns the cause of a failure, or "".
+// install brings one set behind the guard and returns the cause of a failure, or "".
 func (k *Kit) install(ctx context.Context, r projectjobs.Request, set *projectdeps.Set, log *os.File) string {
-	words, ok := k.manager(set.Manager)
-	if !ok {
-		return map[string]string{npm: projectdeps.CauseNoNPM, pnpm: projectdeps.CauseNoPNPM, yarn: projectdeps.CauseNoYarn, golang: projectdeps.CauseNoGo}[set.Manager]
+	by := managerNamed(set.Manager)
+	v, err := viewOf(r.Folder, set.Dir)
+	if err != nil {
+		return projectdeps.CauseFailed
 	}
-	dir := filepath.Join(r.Folder, filepath.FromSlash(set.Dir))
-	if set.Manager != golang && !r.Write && k.cloned(ctx, r, set, log) {
+	words, missing := k.starts(v, by.needs)
+	if len(missing) > 0 {
+		return lackCause(missing[0])
+	}
+	python := by.folder == projectdeps.VenvName
+	// An environment of Python holds the path of its copy, so it is never taken from another one.
+	if by.folder != "" && !python && !r.Write && k.cloned(ctx, r, set, log) {
 		return ""
 	}
 	if free, err := freeBytes(r.Folder); err == nil && free < minFreeBytes {
 		_, _ = fmt.Fprintln(log, "Свободно меньше 2 ГБ: установка не начата.")
 		return projectdeps.CauseNoSpace
 	}
-	berry := false
-	if set.Manager == yarn {
-		raw, err := readInside(r.Folder, path.Join(set.Dir, yarnLock), maxLockFile)
-		berry = err == nil && strings.Contains(string(raw), berryLockMarker)
+	if set.Manager == pip && !k.emptied(r.Folder, path.Join(set.Dir, projectdeps.VenvName)) {
+		return projectdeps.CauseFailed // an environment is made anew
 	}
-	var store []string
-	if set.Manager == pnpm {
-		store = k.pnpmStore(ctx, words)
+	var before map[string]fileState
+	if len(by.leaves) > 0 {
+		before, _ = k.changes(ctx, r.Folder)
 	}
+	cache, err := k.cacheOf(r.Folder)
+	if err != nil {
+		return projectdeps.CauseFailed
+	}
+	outside := access{out: true, settings: k.registrySettings(r.Folder, *set), certificates: by.certificates}
 	attempt := func(update bool) string {
 		at := size(log)
-		// No script runs here, neither of the project nor of a package.
-		argv := slices.Concat(words, installWords(set.Manager, berry, update), store)
-		code, err := k.exec(ctx, command{argv: argv, shown: printable(argv[:len(argv)-len(store)]), dir: dir, env: append(scriptEnv(), managerEnv(set.Manager)...)}, log)
-		if err == nil && code == 0 {
-			return ""
+		// No script of a package runs here by itself, nor one of the project; what a manager builds or asks the project for is behind the
+		// same guard.
+		for _, c := range by.steps(installing{folder: r.Folder, cache: cache, set: *set, words: words, update: update, view: v}) {
+			c.dir = filepath.Join(r.Folder, filepath.FromSlash(set.Dir))
+			code, err := k.behind(ctx, r.Folder, c, outside, log)
+			switch {
+			case errors.Is(err, errUnguarded):
+				return projectdeps.CauseNoGuard
+			case err != nil:
+				_, _ = fmt.Fprintln(log, err)
+			}
+			if err != nil || code != 0 {
+				return causeOf(ctx, since(log.Name(), at, 64<<10))
+			}
 		}
-		return causeOf(ctx, since(log.Name(), at, 64<<10))
+		return ""
 	}
-	cause := attempt(false)
-	if cause == projectdeps.CauseLockMismatch && r.Write {
-		if cause = attempt(true); cause == "" {
-			if fp, err := fingerprint(r.Folder, set.Dir, set.Manager); err == nil {
-				set.Fingerprint = fp
+	fresh := set.Fingerprint == "" // it has no lock file yet
+	cause := attempt(fresh)
+	if cause == projectdeps.CauseLockMismatch && r.Write && !fresh {
+		cause, fresh = attempt(true), true
+	}
+	if cause == "" && fresh {
+		sets, _ := k.lockSets(ctx, r.Folder)
+		if i := slices.IndexFunc(sets, func(s projectdeps.Set) bool { return s.Dir == set.Dir && s.Manager == set.Manager }); i >= 0 {
+			set.Fingerprint = sets[i].Fingerprint
+		}
+	}
+	if by.folder != "" {
+		set.Folders = union(set.Folders, k.madeBy(ctx, r.Folder, *set))
+		if cause == "" {
+			// A project without packages gets no folder: the record names only what is there.
+			root, err := os.OpenRoot(r.Folder)
+			if err != nil {
+				cause = projectdeps.CauseFailed
+			} else {
+				set.Folders = slices.DeleteFunc(set.Folders, func(f string) bool {
+					_, err := root.Lstat(filepath.FromSlash(f))
+					return err != nil
+				})
+				_ = root.Close()
 			}
 		}
 	}
-	if set.Manager == golang {
-		return cause
+	if before != nil {
+		projectdeps.Shield(r.Folder) // the environment is no change of the copy
+		k.dropMade(ctx, r.Folder, by.leaves, before)
 	}
-	set.Folders = union(set.Folders, k.made(ctx, r.Folder, set.Dir))
-	if cause == "" {
-		// A project without packages gets no folder: the record names only what is there.
-		set.Folders = slices.DeleteFunc(set.Folders, func(f string) bool {
-			_, err := os.Lstat(filepath.Join(r.Folder, filepath.FromSlash(f)))
-			return err != nil
-		})
+	if cause == "" && by.folder == projectdeps.FolderName {
 		set.ScriptsFailed = !k.packageScripts(ctx, r.Folder, *set, words, log)
 	}
 	return cause
 }
 
-// pnpmStore names the store pnpm has for the person: on another disk pnpm would make one of its own inside the project.
-func (k *Kit) pnpmStore(ctx context.Context, words []string) []string {
-	out, err := k.output(ctx, lookEnv(k.Env, "HOME"), append(slices.Clone(words), "store", "path")...)
-	if at := strings.TrimSpace(out); err == nil && filepath.IsAbs(at) {
-		return []string{"--store-dir=" + filepath.Dir(at)}
+// emptied removes a folder of the copy, without following a link.
+func (k *Kit) emptied(folder, name string) bool {
+	root, err := os.OpenRoot(folder)
+	if err != nil {
+		return false
 	}
-	return nil
+	defer func() { _ = root.Close() }()
+	return root.RemoveAll(filepath.FromSlash(name)) == nil
+}
+
+// registrySettings are the settings of the person that name their registries and hold the passwords to them. Only the manager itself gets
+// them, never a script of a package, and only when the project brings no code to the manager and does not lead its connections elsewhere.
+func (k *Kit) registrySettings(folder string, set projectdeps.Set) map[string]string {
+	places := map[string][]string{
+		npm:  {".npmrc"},
+		pnpm: {".npmrc", ".config/pnpm/rc", "Library/Preferences/pnpm/rc"},
+		yarn: {".npmrc", ".yarnrc", ".yarnrc.yml"},
+	}[set.Manager]
+	home := lookEnv(k.Env, "HOME")
+	if len(places) == 0 || !filepath.IsAbs(home) || bringsCode(folder, set.Dir) {
+		return nil
+	}
+	out := map[string]string{}
+	for _, place := range places {
+		at, err := filepath.EvalSymlinks(filepath.Join(home, filepath.FromSlash(place)))
+		if err != nil {
+			continue
+		}
+		if st, err := os.Stat(at); err != nil || !st.Mode().IsRegular() {
+			continue
+		}
+		if strings.HasSuffix(place, "pnpm/rc") {
+			place = ".config/pnpm/rc" // where pnpm looks behind the guard on every system
+		}
+		out[place] = at
+	}
+	return out
+}
+
+// bringsCode reports a project whose own files give a manager code to run or a way of its own to the network, at the lock file or in a
+// folder above it: with the settings of the person in its hands the manager would hand their passwords over. A file that cannot be read
+// counts as such.
+func bringsCode(folder, dir string) bool {
+	words := map[string][]string{
+		".npmrc":              {"pnpmfile", "git", "script-shell", "onload-script", "node-options", "proxy", "strict-ssl", "ca", "cafile", "config-dependencies", "globalconfig", "userconfig"},
+		".yarnrc":             {"yarn-path", "proxy", "strict-ssl", "cafile"},
+		".yarnrc.yml":         {"yarnPath", "plugins", "Proxy", "enableStrictSsl", "aFilePath", "unsafeHttpWhitelist", "\\"},
+		"pnpm-workspace.yaml": {"pnpmfile", "configDependencies", "Proxy", "proxy", "strictSsl", "strict-ssl", "cafile", "\\"},
+		manifest:              {"configDependencies"},
+		".pnpmfile.cjs":       {""},
+		".pnpmfile.mjs":       {""},
+	}
+	for at := path.Clean(dir); ; at = path.Dir(at) {
+		for name, bad := range words {
+			raw, err := readInside(folder, path.Join(at, name), maxManifest)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err != nil || slices.ContainsFunc(bad, func(word string) bool { return names(name, string(raw), word) }) {
+				return true
+			}
+		}
+		if at == "." {
+			return false
+		}
+	}
+}
+
+// names reports a word in the settings of a manager: a key of .npmrc or .yarnrc by its name, anything else wherever it stands.
+func names(file, text, word string) bool {
+	if file != ".npmrc" && file != ".yarnrc" {
+		return strings.Contains(text, word)
+	}
+	for line := range strings.Lines(text) {
+		key := strings.FieldsFunc(strings.TrimLeft(line, " \t\"'"), func(r rune) bool { return strings.ContainsRune("= \t\r\n\"'[]", r) })
+		if len(key) == 0 {
+			continue
+		}
+		name := key[0][strings.LastIndexByte(key[0], ':')+1:] // a setting may belong to one registry: //host/:cafile
+		if name == word || strings.HasSuffix(name, "-"+word) {
+			return true
+		}
+	}
+	return false
 }
 
 func installWords(manager string, berry, update bool) []string {
 	switch {
-	case manager == golang:
-		return []string{"mod", "download"}
+	case manager == bun && update:
+		return []string{"install", "--ignore-scripts"}
+	case manager == bun:
+		return []string{"install", "--frozen-lockfile", "--ignore-scripts"}
 	case manager == npm && update:
 		return []string{"install", "--ignore-scripts", "--no-audit", "--no-fund"}
 	case manager == npm:
@@ -204,17 +325,33 @@ func causeOf(ctx context.Context, printed string) string {
 	switch {
 	case ctx.Err() != nil:
 		return projectdeps.CauseTimeout
-	case has("can only install packages when your package.json", "ERR_PNPM_OUTDATED_LOCKFILE", "Your lockfile needs to be updated", "YN0028"):
+	case has("can only install packages when your package.json", "ERR_PNPM_OUTDATED_LOCKFILE", "Your lockfile needs to be updated", "YN0028",
+		"needs to be updated, but `--locked`", "changed significantly since poetry.lock", "is not present in the lock file", "cannot update the lock file", "lockfile is frozen",
+		"because frozen mode is set"):
 		return projectdeps.CauseLockMismatch
-	case has("ENOSPC", "no space left on device"):
+	case has("ENOSPC", "no space left on device", "No space left on device"):
 		return projectdeps.CauseNoSpace
-	case has("ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "ENETUNREACH", "no such host", "dial tcp", "network is unreachable"):
+	case has("ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "ENETUNREACH", "no such host", "dial tcp", "network is unreachable",
+		"dns error", "Could not connect", "Failed to establish a new connection", "Temporary failure in name resolution", "nodename nor servname", "Could not resolve host", "All attempts to connect", "UnknownHostException", "SocketTimeoutException", "Could not GET", "Could not HEAD", "Could not transfer", "NU1301", "Could not reach host"):
 		return projectdeps.CauseNoNetwork
 	}
 	return projectdeps.CauseFailed
 }
 
-// made lists the folders of dependencies below the folder of a lock file: a workspace has one in some of its packages too. A
+// madeBy lists the folders a manager has made for a set.
+func (k *Kit) madeBy(ctx context.Context, folder string, set projectdeps.Set) []string {
+	top := managerNamed(set.Manager).folder
+	if top == projectdeps.FolderName {
+		return k.made(ctx, folder, set.Dir)
+	}
+	at := path.Join(set.Dir, top)
+	if st, err := os.Lstat(filepath.Join(folder, filepath.FromSlash(at))); top == "" || err != nil || !st.IsDir() {
+		return nil
+	}
+	return []string{at}
+}
+
+// made lists the folders of dependencies of Node below the folder of a lock file: a workspace has one in some of its packages too. A
 // project below with a lock file of its own keeps its own.
 func (k *Kit) made(ctx context.Context, folder, dir string) []string {
 	own, _ := k.lockSets(ctx, folder)
@@ -237,7 +374,9 @@ func (k *Kit) made(ctx context.Context, folder, dir string) []string {
 				out = append(out, rel)
 			}
 			return fs.SkipDir
-		case p != top && slices.ContainsFunc(own, func(s projectdeps.Set) bool { return s.Dir == rel && s.Manager != golang }):
+		case p != top && slices.ContainsFunc(own, func(s projectdeps.Set) bool {
+			return s.Dir == rel && managerNamed(s.Manager).folder == projectdeps.FolderName
+		}):
 			return fs.SkipDir
 		}
 		return nil
@@ -309,7 +448,7 @@ func union(a, b []string) []string {
 }
 
 // packageScripts runs the installation scripts of the packages that have one, by their names: the scripts of the project and of its
-// workspaces never run. git of these scripts is cut off from the copy, so none of them sets up the repository of the owner.
+// workspaces never run. git of these scripts is an empty repository of their own, so none of them sets up the one of the owner.
 func (k *Kit) packageScripts(ctx context.Context, folder string, set projectdeps.Set, words []string, log *os.File) bool {
 	names := map[string]bool{}
 	for _, f := range set.Folders {
@@ -318,7 +457,7 @@ func (k *Kit) packageScripts(ctx context.Context, folder string, set projectdeps
 	if len(names) == 0 {
 		return true
 	}
-	if set.Manager == yarn {
+	if set.Manager == yarn || set.Manager == bun {
 		var ok bool
 		if words, ok = k.manager(npm); !ok {
 			return false
@@ -329,12 +468,7 @@ func (k *Kit) packageScripts(ctx context.Context, folder string, set projectdeps
 		argv = append(argv, name)
 	}
 	slices.Sort(argv[len(words)+1:])
-	env, clean, err := k.apartFromGit(ctx)
-	if err != nil {
-		return false
-	}
-	defer clean()
-	code, err := k.exec(ctx, command{argv: behindGuard(folder, argv), dir: filepath.Join(folder, filepath.FromSlash(set.Dir)), env: append(scriptEnv(), env...), shown: printable(argv)}, log)
+	code, err := k.behind(ctx, folder, command{argv: argv, dir: filepath.Join(folder, filepath.FromSlash(set.Dir)), env: managerEnv(set.Manager)}, access{out: true, ownGit: true}, log)
 	return err == nil && code == 0
 }
 
@@ -376,52 +510,6 @@ func collectPackage(dir, name string, names map[string]bool) {
 		}
 	}
 	collectScripts(filepath.Join(dir, projectdeps.FolderName), names)
-}
-
-// apartFromGit gives the scripts of the packages an empty repository of their own: what they configure in git goes there.
-func (k *Kit) apartFromGit(ctx context.Context) (env []string, clean func(), err error) {
-	tmp, err := os.MkdirTemp("", "breans-git-")
-	if err != nil {
-		return nil, nil, err
-	}
-	clean = func() { _ = os.RemoveAll(tmp) }
-	repo := filepath.Join(tmp, "repo")
-	if _, err := k.git(ctx, tmp, "init", "--quiet", "--bare", repo); err != nil {
-		clean()
-		return nil, nil, err
-	}
-	return []string{"GIT_DIR=" + repo, "GIT_CONFIG_GLOBAL=" + filepath.Join(tmp, "config"), "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0"}, clean, nil
-}
-
-const macGuard = "/usr/bin/sandbox-exec"
-
-// behindGuard lets the script of a package write only to the copy and to the caches of the managers in the home directory, where the
-// system can hold it to that (macOS): the folder of the owner, its git and what lies beside the copy stay as they are.
-func behindGuard(folder string, argv []string) []string {
-	git, err := projectdeps.GitDir(folder)
-	if _, statErr := os.Stat(macGuard); runtime.GOOS != "darwin" || statErr != nil || err != nil {
-		return argv
-	}
-	paths := func(all ...string) string {
-		var out strings.Builder
-		for _, p := range all {
-			if resolved, err := filepath.EvalSymlinks(p); err == nil {
-				p = resolved
-			}
-			out.WriteString(` (subpath "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(p) + `")`)
-		}
-		return out.String()
-	}
-	open := []string{os.TempDir(), "/private/tmp", "/private/var/folders", "/dev"}
-	if home, err := os.UserHomeDir(); err == nil {
-		for _, cache := range []string{"Library/Caches", "Library/pnpm", ".cache", ".npm", ".yarn", ".local/share/pnpm", ".node-gyp", ".electron-gyp"} {
-			open = append(open, filepath.Join(home, cache))
-		}
-	}
-	// The last rule that fits decides.
-	profile := "(version 1)(allow default)(deny file-write*)(allow file-write*" + paths(open...) + ")(deny file-write*" + paths(filepath.Dir(git)) + ")(allow file-write*" +
-		paths(folder) + ")(deny file-write*" + paths(git) + ")"
-	return append([]string{macGuard, "-p", profile}, argv...)
 }
 
 func freeBytes(dir string) (uint64, error) {

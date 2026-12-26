@@ -76,7 +76,7 @@ func (c *HostCreations) PollCreations(ctx context.Context, limit int) ([]ports.W
 			CapabilitiesKnown: cr.CapabilitiesKnown, Capabilities: slices.Clone(cr.Capabilities),
 			LoginKnown: cr.LoginKnown, RequiredProviders: slices.Clone(cr.RequiredProviders), LoggedInProviders: slices.Clone(cr.LoggedInProviders),
 			NoCooperation: cr.Cooperation != nil && !*cr.Cooperation, ContinueFromWorkID: cr.ContinueFromWorkID,
-			ProjectFolder: folderOf(cr.ProjectFolder),
+			ProjectFolder: folderOf(cr.ProjectFolder), WantStack: cr.WantStack,
 		})
 	}
 	return got, nil

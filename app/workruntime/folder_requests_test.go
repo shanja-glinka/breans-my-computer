@@ -146,6 +146,42 @@ func TestFolderRequestsListCreateChooseWithATempHome(t *testing.T) {
 	}
 }
 
+func TestFolderStackIsReadOnlyForTheCurrentAndChosenDirectories(t *testing.T) {
+	t.Parallel()
+	uc, link, _, _, fr := folderRequestsRig(t, nil)
+	project := filepath.Join(fr.home, "project")
+	child := filepath.Join(project, "web")
+	if err := os.MkdirAll(child, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var reads []string
+	uc.WithStack(func(dir string) *workbridgev1.FolderStack {
+		reads = append(reads, dir)
+		return &workbridgev1.FolderStack{Names: []string{"python", "node"}, Runs: []string{"npm"}}
+	})
+	link.queue = []workstate.FolderRequest{
+		{ID: "r1", WorkID: "w-new", Kind: "list", Input: project, WantStack: true},
+		{ID: "r2", WorkID: "w-new", Kind: "list", Input: project},
+		{ID: "r3", WorkID: "w-new", Kind: "choose", Path: project, WantStack: true},
+	}
+	if _, err := uc.Execute(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	list := link.answer(t, 0).Listing
+	if list == nil || list.Current.Stack == nil || len(list.Entries) != 1 || list.Entries[0].Stack != nil {
+		t.Fatalf("listing: %+v", list)
+	}
+	if list := link.answer(t, 1).Listing; list == nil || list.Current.Stack != nil {
+		t.Fatalf("listing without a request for stack: %+v", list)
+	}
+	if choice := link.answer(t, 2).Folder; choice == nil || choice.Stack == nil || choice.Name != "project" {
+		t.Fatalf("choice: %+v", choice)
+	}
+	if !slices.Equal(reads, []string{project, project}) {
+		t.Fatalf("directories inspected: %v", reads)
+	}
+}
+
 func TestFolderRequestsRefuseWithWordsNeverPaths(t *testing.T) {
 	t.Parallel()
 	uc, link, r, _, fr := folderRequestsRig(t, nil)
@@ -208,8 +244,14 @@ func TestFolderRequestsDialog(t *testing.T) {
 	t.Run("picked folder goes through the choose path", func(t *testing.T) {
 		t.Parallel()
 		dialog := &fakeDialog{}
-		uc, link, _, folders, fr := folderRequestsRig(t, dialog, workstate.FolderRequest{ID: "d1", WorkID: "w-new", Kind: "dialog", Mode: "read"})
+		uc, link, _, folders, fr := folderRequestsRig(t, dialog, workstate.FolderRequest{ID: "d1", WorkID: "w-new", Kind: "dialog", Mode: "read", WantStack: true})
 		dialog.path = filepath.Join(fr.home, "proj")
+		uc.WithStack(func(dir string) *workbridgev1.FolderStack {
+			if dir != dialog.path {
+				return nil
+			}
+			return &workbridgev1.FolderStack{Names: []string{"django"}, Missing: []string{"uv"}}
+		})
 		if _, err := uc.Execute(context.Background()); err != nil {
 			t.Fatal(err)
 		}
@@ -217,6 +259,9 @@ func TestFolderRequestsDialog(t *testing.T) {
 		a := link.answer(t, 0)
 		if a.Outcome != workstate.FolderOK || a.Folder == nil || a.Folder.Name != "proj" || a.Folder.Mode != "read" || folders.paths["w-new"] != dialog.path {
 			t.Fatalf("dialog answer: %+v %+v, stored %q", a, a.Folder, folders.paths["w-new"])
+		}
+		if a.Folder.Stack == nil || !slices.Equal(a.Folder.Stack.Missing, []string{"uv"}) {
+			t.Fatalf("the dialog dropped the stack: %+v", a.Folder.Stack)
 		}
 	})
 	t.Run("cancel, unavailable and a protected pick", func(t *testing.T) {

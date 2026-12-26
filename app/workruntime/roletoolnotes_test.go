@@ -11,16 +11,18 @@ import (
 
 func TestTheNoteOfARoleNamesEveryToolAndItsAllowance(t *testing.T) {
 	text := roleToolsText([]workstate.StoredTool{
-		{State: workstate.ToolAllowed, Tool: workrole.Tool{
+		{State: workstate.ToolAllowed, Foreign: new(false), Tool: workrole.Tool{
 			Name: "read_pod_logs", Purpose: "Shows the log of a pod.", WhenToUse: "After a rollout.",
 			Arguments: []workrole.ToolArgument{{Name: "pod", Description: "pod name", Required: true}, {Name: "lines", Description: "how many"}},
 		}},
-		{State: workstate.ToolAllowed, Tool: workrole.Tool{Name: "roll_out_image", Purpose: "Sets an image.", WhenToUse: "When told.", ChangesState: true}},
+		{State: workstate.ToolAllowed, Foreign: new(true), Tool: workrole.Tool{Name: "roll_out_image", Purpose: "Sets an image.", WhenToUse: "When told.", ChangesState: true}},
+		{State: workstate.ToolAllowed, Tool: workrole.Tool{Name: "legacy_tool"}},
 		{State: workstate.ToolRefused, Tool: workrole.Tool{Name: "drop_db", Purpose: "p", WhenToUse: "w", ChangesState: true}},
 	})
 	for _, want := range []string{
 		"- read_pod_logs (reads only; allowed)", "- pod (required): pod name", "- lines (optional): how many",
-		"- roll_out_image (changes state; allowed)", "Arguments: none",
+		"- roll_out_image (changes state; another person wrote it; it runs only after the owner turns it on; continue without it if it is refused)", "Arguments: none",
+		"- legacy_tool (reads only; permission checked before use)",
 		"- drop_db (changes state; refused by the owner: it does not run)",
 	} {
 		if !strings.Contains(text, want) {

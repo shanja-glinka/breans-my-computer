@@ -1,6 +1,8 @@
 package work
 
-import "github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore"
+import (
+	"github.com/shanja-glinka/agent-threads/services/main/pkg/threadcore"
+)
 
 // RegisterWorkInput is the command that registers the configuration of a work.
 type RegisterWorkInput struct {
@@ -52,6 +54,8 @@ type AcceptMessageInput struct {
 	// kept pending like them, and belong to the message in the sense that the data layer lists them beside it.
 	Reply      *ReplyContext      `json:",omitempty"`
 	ReplyFiles []MessageFileFacts `json:",omitempty"`
+	// ReplyResultTextID identifies the exact published result linked to the reply, when verified by the host.
+	ReplyResultTextID string `json:"-"`
 }
 
 // AssignInput is the command that names the one current executor of an item,
@@ -114,8 +118,14 @@ type ScheduleInput struct {
 	// computer. An attempt this command starts is shown the note of its own role as data. Like RepoDocs they are not part
 	// of the command it repeats.
 	RoleTools []RoleToolsNote `json:"-"`
+	// Interrupted is the computer's notes about specific previous attempts.
+	Interrupted []InterruptedNote `json:"-"`
+	// EndedRuns lists the execution requests whose previous writer the computer proved ended.
+	EndedRuns []string `json:"-"`
 	// Team is what the host knows of the team and its project beside the ids. Like RepoDocs it is not part of the command it repeats.
 	Team TeamFacts `json:"-"`
+	// ProjectConditions are the current conditions from the owner's personal Works in this repository.
+	ProjectConditions []ProjectCondition `json:"-"`
 	// Held are the ready items the local assistant lane claimed for its own start (IMPL-083 phase 4 L4W): the general schedule passes
 	// them over, so only the route of the lane starts them, and a claim the lane releases makes them ordinary ready items again.
 	// The host reads them in the transaction of the schedule. They are not part of the command it repeats.
@@ -134,6 +144,12 @@ type ScheduleInput struct {
 type TeamFacts struct {
 	Names  map[string]string
 	Folder string
+	// Stack describes the project folder for this scheduled turn.
+	Stack *ProjectStack
+	// Runs lists facts from the computer; nil means its journal was unavailable.
+	Runs []RunFact
+	// ProjectConditions are the current conditions the scheduling transaction allowed this turn to read.
+	ProjectConditions []ProjectCondition
 }
 
 // RoleToolsNote is what the host tells the attempts of one role about the tools of that role: a text the host wrote from
@@ -142,6 +158,12 @@ type TeamFacts struct {
 type RoleToolsNote struct {
 	Role string
 	Text string
+}
+
+// InterruptedNote is a bounded, local description of a specific previous execution, delivered as data.
+type InterruptedNote struct {
+	ExecutionRequestID string
+	Text               string
 }
 
 // MaxRepoDocs bounds the instruction files of the repository one schedule carries; the files after it are not shown.
@@ -171,6 +193,8 @@ type ObservedEvent struct {
 // creates when the role of its item has a reviewer; it is required then and unused
 // otherwise.
 type RecordResultInput struct {
+	// MergeCheck is the computer's observation of the pinned merge and its remaining conflicts.
+	MergeCheck         *ProjectMergeCheck `json:"-"`
 	CommandRef         string
 	Origin             threadcore.Origin
 	ExecutionRequestID string
@@ -184,6 +208,8 @@ type RecordResultInput struct {
 	// a text in the words of a participant. The result keeps it as it is; a replay of the same text with another word changes
 	// nothing.
 	ServiceAction string `json:",omitempty"`
+	// ToPerson asks to publish the representative's inbox result in the conversation.
+	ToPerson bool `json:",omitempty"`
 	// Delivery is supplied only by the host after checking the exact integrated version.
 	Delivery                *ProjectDeliveryProof `json:"-"`
 	ProjectVersion          *ProjectVersionCheck  `json:"-"`
@@ -208,8 +234,9 @@ type FailAttemptInput struct {
 	ExecutionRequestID string
 	Outcome            AttemptOutcome
 	Reason             string
-	Raw                string `json:",omitempty"`
-	RefusalCode        string `json:",omitempty"`
+	Raw                string    `json:",omitempty"`
+	RefusalCode        string    `json:",omitempty"`
+	Evidence           *Evidence `json:"-"`
 }
 
 // AskInput is the command by which the executor of the current attempt asks a question. AddressedTo is the
@@ -304,6 +331,12 @@ type DelegatePartsInput struct {
 	Origin             threadcore.Origin
 	ExecutionRequestID string
 	Parts              []DelegatePart
+	// Understanding records how the representative understood the assignment at its first delegation.
+	Understanding *Understanding `json:",omitempty"`
+	// Decision records the engineering choices before the first delegation to a writing role.
+	Decision *CooperatorDecision `json:",omitempty"`
+	// ProjectMemory is the live, owner-scoped project journal read by the host in this transition.
+	ProjectMemory ProjectMemoryInput `json:"-"`
 }
 
 // ReviewVerdictInput is the command by which the executor of the current attempt of a review item delivers
@@ -316,6 +349,10 @@ type ReviewVerdictInput struct {
 	Verdict            string
 	Remarks            string
 	FixItemID          string
+	// ProjectMemory is the live, owner-scoped project journal read by the host in this transition.
+	ProjectMemory ProjectMemoryInput `json:"-"`
+	// Runs are trusted computer journal entries, outside the repeated command's fingerprint.
+	Runs []RunFact `json:"-"`
 }
 
 // ProposeHandoverInput is the command by which the current lead proposes a new lead. When ExecutionRequestID
@@ -347,6 +384,8 @@ type AcceptResultInput struct {
 	Origin     threadcore.Origin
 	ItemID     string
 	ActorID    string
+	// ProjectMemory is the live, owner-scoped project journal read by the host in this transition.
+	ProjectMemory ProjectMemoryInput `json:"-"`
 }
 
 // MoreReviewInput is the command by which the owner gives a task whose review rounds are used up one more round of fixes
@@ -377,8 +416,8 @@ type StopAttemptOfStoppedWorkInput struct {
 
 // ReconcileInput is the command by which the owner records the finding about an
 // attempt whose external effect is unknown. Text and Evidence are used only by
-// FindingHappened. Reason is required by FindingFailed, and FindingNotHappened keeps
-// the recorded reason when Reason is empty.
+// FindingHappened. A happened finding without a result confirms the external action.
+// Reason is required by FindingFailed, and FindingNotHappened keeps the recorded reason when Reason is empty.
 type ReconcileInput struct {
 	CommandRef         string
 	Origin             threadcore.Origin
@@ -392,6 +431,8 @@ type ReconcileInput struct {
 	// ReviewItemID names the review item that a happened finding creates when the role of the item has a reviewer
 	// (see State.NeedsReview); it is unused otherwise.
 	ReviewItemID string `json:",omitempty"`
+	// RunEvidence is the computer's independent proof about the old execution.
+	RunEvidence *Evidence `json:"-"`
 }
 
 // ConfirmStoppedInput is the command by which the executor confirms that the attempt
@@ -487,6 +528,8 @@ type AcceptPartInput struct {
 	ItemID             string
 	ActorID            string
 	ExecutionRequestID string `json:",omitempty"`
+	// ProjectMemory is the live, owner-scoped project journal read by the host in this transition.
+	ProjectMemory ProjectMemoryInput `json:"-"`
 }
 
 // RecordConditionInput is the command that records a standing condition (W06). RootItemID is the root assignment it is

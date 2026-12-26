@@ -37,6 +37,10 @@ func computerHelpSettings(t ports.Turn, ws *orch.WorkspaceProfile) []string {
 		// The list below replaces the one richCheckSettings wrote: the check stays model-visible beside the help tool.
 		namespaces = append(namespaces, richCheckNamespace)
 	}
+	tools := []string{"computer_help"}
+	if t.HelperPages {
+		tools = append(tools, "page_look")
+	}
 	prefix := "mcp_servers." + name + "."
-	return []string{fmt.Sprintf(prefix+"url=%q", t.ComputerHelpAddress), prefix + `bearer_token_env_var="BREANS_COMPUTER_HELP_TOKEN"`, prefix + `required=true`, prefix + `enabled_tools=["computer_help"]`, prefix + `default_tools_approval_mode="auto"`, `features.code_mode={enabled=false,direct_only_tool_namespaces=` + tomlList(namespaces) + `}`}
+	return []string{fmt.Sprintf(prefix+"url=%q", t.ComputerHelpAddress), prefix + `bearer_token_env_var="BREANS_COMPUTER_HELP_TOKEN"`, prefix + `required=true`, prefix + "enabled_tools=" + tomlList(tools), prefix + `default_tools_approval_mode="auto"`, `features.code_mode={enabled=false,direct_only_tool_namespaces=` + tomlList(namespaces) + `}`}
 }

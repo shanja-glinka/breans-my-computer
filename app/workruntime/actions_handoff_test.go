@@ -40,14 +40,14 @@ func TestTheHandoffIsOnlyInV3AndCoop4(t *testing.T) {
 		}
 	}
 	// v3 extends v2 by the handoff alone; coop4 extends coop3 by the handoff, the exchange with another work (IMPL-072 A8) and the decisions about the
-	// memory of a task, renew_session and session_policy (A2), and the life of an exchange: accept_exchange, accept_exchange_result, refuse_exchange.
+	// memory of a task, renew_session and session_policy (A2), the life of an exchange, and the two part-control actions gated by the engineering contract.
 	for base, ext := range map[string]string{work.SchemaKindV2: work.SchemaKindV3, work.SchemaKindCoop3: work.SchemaKindCoop4} {
 		b, _ := schemaRulesFor(base)
 		e, ok := schemaRulesFor(ext)
 		added := 0
 		if ext == work.SchemaKindCoop4 {
-			added = 6
-			for _, name := range []string{workbridgev1.ActionMessageWork, workbridgev1.ActionAcceptExchange, workbridgev1.ActionAcceptExchangeResult, workbridgev1.ActionRefuseExchange, workbridgev1.ActionRenewSession, workbridgev1.ActionSessionPolicy} {
+			added = 8
+			for _, name := range []string{workbridgev1.ActionMessageWork, workbridgev1.ActionAcceptExchange, workbridgev1.ActionAcceptExchangeResult, workbridgev1.ActionRefuseExchange, workbridgev1.ActionRenewSession, workbridgev1.ActionSessionPolicy, workbridgev1.ActionStopPart, workbridgev1.ActionReturnPart} {
 				if !e.actions[name] {
 					t.Errorf("coop4 lacks %s", name)
 				}

@@ -33,6 +33,7 @@ type FolderReader interface {
 // CreationPlan is a creation that passed its checks: Workspace is the folder the owner chose locally, empty when no
 // role of the assembly uses one.
 type CreationPlan struct {
+	Trial                 work.TeamTrial
 	WorkID                string
 	OwnerID               string
 	Revision              string
@@ -67,7 +68,7 @@ func NewCreateFromRevision(assemblies AssemblySource, register *RegisterAssembly
 // well formed, the computer check passes, and a role that needs a folder has one chosen locally (R3-5b). A refusal is
 // a *CreationRefusal; any other error is not final and the creation is asked again. A folder the creation asks the computer to prepare
 // (D-224 item 3) is prepared once every other check passed, so a creation this computer cannot build leaves no folder behind.
-func (uc *CreateFromRevision) Prepare(ctx context.Context, workID, ownerID, revision string, host ports.HostCapabilities, wish workbridgev1.ProjectFolder) (CreationPlan, error) {
+func (uc *CreateFromRevision) Prepare(ctx context.Context, workID, ownerID, revision string, host ports.HostCapabilities, wish workbridgev1.ProjectFolder, wantStack bool) (CreationPlan, error) {
 	asm, err := uc.assemblies.Assembly(ctx, workID, revision)
 	if err != nil {
 		if _, refused := errors.AsType[*workstate.RefusedError](err); refused {
@@ -85,11 +86,14 @@ func (uc *CreateFromRevision) Prepare(ctx context.Context, workID, ownerID, revi
 	if code, err := uc.checkComputer(ctx, asm, host); err != nil || code != "" {
 		return CreationPlan{}, orRefusal(code, err)
 	}
+	if trialOf(wish).Active() && (wish.TrialOf == "" || !wish.Valid() || wish.TrialOf == workID || mode == workbridgev1.WorkspaceNone || uc.projects == nil) {
+		return CreationPlan{}, &CreationRefusal{Code: workbridgev1.CreationFailWorkspaceRequired}
+	}
 	if mode == workbridgev1.WorkspaceNone {
 		return CreationPlan{WorkID: workID, OwnerID: ownerID, Revision: revision, RequiredWorkspaceMode: mode}, nil
 	}
 	if wish.Set() && uc.projects != nil {
-		if err := uc.projects.Prepare(ctx, workID, mode, wish); err != nil {
+		if err := uc.projects.Prepare(ctx, workID, mode, wish, wantStack); err != nil {
 			return CreationPlan{}, err
 		}
 	}
@@ -102,7 +106,7 @@ func (uc *CreateFromRevision) Prepare(ctx context.Context, workID, ownerID, revi
 	}
 	return CreationPlan{
 		WorkID: workID, OwnerID: ownerID, Revision: revision, Workspace: path,
-		WorkspaceMode: selectedMode, RequiredWorkspaceMode: mode,
+		WorkspaceMode: selectedMode, RequiredWorkspaceMode: mode, Trial: trialOf(wish),
 	}, nil
 }
 
@@ -126,6 +130,11 @@ func orRefusal(code string, err error) error {
 // Core. Building the same plan again is a replay and writes nothing. A folder the policy refuses and an assembly the
 // work refuses are a *CreationRefusal, and nothing was written; any other error is not final.
 func (uc *CreateFromRevision) Build(ctx context.Context, plan CreationPlan) error {
+	if plan.Trial.Active() {
+		if _, _, ok := boxSource(plan.Workspace, plan.WorkID); !ok || !validTrial(plan.Trial, plan.WorkID) || plan.Trial.AcceptedTree != "" {
+			return &CreationRefusal{Code: workbridgev1.CreationFailWorkspaceRequired}
+		}
+	}
 	if plan.RequiredWorkspaceMode == workbridgev1.WorkspaceNone {
 		if plan.Workspace != "" || plan.WorkspaceMode != "" {
 			return &CreationRefusal{Code: workbridgev1.CreationFailWorkspaceRequired}
@@ -133,6 +142,9 @@ func (uc *CreateFromRevision) Build(ctx context.Context, plan CreationPlan) erro
 	} else {
 		st, loadErr := uc.register.store.Load(ctx, plan.WorkID)
 		registeredReplay := loadErr == nil && st.Work.ConfigRevision == plan.Revision
+		if registeredReplay && !sameTrial(st.Trial, plan.Trial) {
+			return &CreationRefusal{Code: workbridgev1.CreationFailAssembly}
+		}
 		if loadErr != nil && !errors.Is(loadErr, workstate.ErrUnknownWork) {
 			return fmt.Errorf("recheck work %q before registration: %w", plan.WorkID, loadErr)
 		}
@@ -151,7 +163,7 @@ func (uc *CreateFromRevision) Build(ctx context.Context, plan CreationPlan) erro
 	}
 	_, err := uc.register.Execute(ctx, RegisterAssemblyRequest{
 		WorkID: plan.WorkID, CommandID: creationCommandPrefix + plan.WorkID, OwnerID: plan.OwnerID,
-		Revision: plan.Revision, Workspace: plan.Workspace, ChosenWorkspaceMode: plan.WorkspaceMode, NoService: plan.NoService,
+		Revision: plan.Revision, Workspace: plan.Workspace, ChosenWorkspaceMode: plan.WorkspaceMode, NoService: plan.NoService, Trial: plan.Trial,
 	})
 	if err == nil {
 		return nil

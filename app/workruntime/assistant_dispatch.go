@@ -3,6 +3,7 @@ package workruntime
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workleasev1"
@@ -33,24 +34,57 @@ type AssistantBroker interface {
 
 // AssistantDispatch drains the local Start outbox and reconciles the original attempt.
 type AssistantDispatch struct {
-	journal AssistantExecutionJournal
-	broker  AssistantBroker
-	team    TeamStore
+	audience ExchangeAudience
+	journal  AssistantExecutionJournal
+	broker   AssistantBroker
+	team     TeamStore
+	stack    StackReader
+	runs     ProjectRuns
+	notes    *Interrupted
+	state    assistantInterruptionJournal
+}
+
+// assistantInterruptionJournal reads the prior attempts and the tool calls recorded by the local Work journal.
+type assistantInterruptionJournal interface {
+	Load(context.Context, string) (work.State, error)
+	folderReader
+	workstate.RoleToolStore
 }
 
 // NewAssistantDispatch wires the reserved Start journal to the protected broker lane.
 func NewAssistantDispatch(journal AssistantExecutionJournal, broker AssistantBroker) *AssistantDispatch {
-	return &AssistantDispatch{journal: journal, broker: broker}
+	uc := &AssistantDispatch{journal: journal, broker: broker}
+	if state, ok := journal.(assistantInterruptionJournal); ok {
+		uc.state = state
+		uc.notes = NewInterrupted(nil, NewAttemptFacts(state, state, nil, nil), nil)
+	}
+	return uc
 }
 
 // Reserve writes the managed Work attempt and the matching Start outbox together.
 // req comes from the authenticated route selector and carries its reserved execution key.
 func (uc *AssistantDispatch) Reserve(ctx context.Context, req workleasev1.StartRequest, now int64) error {
-	team := teamFacts(ctx, uc.team, req.Scope.WorkID)
+	team := teamFacts(ctx, uc.team, uc.stack, uc.runs, req.Scope.WorkID)
+	note, err := uc.interruptionNote(ctx, &req, now)
+	if err != nil {
+		return err
+	}
+	var facts projectFacts
+	ctx = projectRead(ctx, uc.journal, uc.audience, req.Scope.WorkID, now, &facts)
 	return uc.journal.ReserveAssistantStart(ctx, req, func(st work.State) (work.State, []work.Event, []work.Outgoing, error) {
+		var notes []work.InterruptedNote
+		if uc.notes != nil && req.Payload != nil {
+			previous := previousInterruptedAttempt(st, req.ItemID)
+			if note.ExecutionRequestID != previous.ExecutionRequestID {
+				return st, nil, nil, workstate.ErrNotAccepted
+			}
+			if note.ExecutionRequestID != "" {
+				notes = append(notes, note)
+			}
+		}
 		next, events, out, err := st.ScheduleAssistantItem(work.ScheduleInput{
-			CommandRef: "assistant-start:" + req.ExecutionRequestID, Origin: threadcore.OriginSystem,
-			ParticipantID: req.Participant.ParticipantID, NowMs: now, Team: team,
+			CommandRef: "assistant-start:" + req.ExecutionRequestID, Origin: threadcore.OriginSystem, Interrupted: notes,
+			ParticipantID: req.Participant.ParticipantID, NowMs: now, Team: team, ProjectConditions: facts.memory.Conditions,
 			Attempts: []work.AttemptSlot{{AttemptID: req.TurnID, ExecutionRequestID: req.ExecutionRequestID}},
 		}, req.ItemID)
 		if err != nil {
@@ -62,6 +96,76 @@ func (uc *AssistantDispatch) Reserve(ctx context.Context, req workleasev1.StartR
 		// Its only execution request is the local Start outbox, committed by the journal.
 		return next, events, nil, nil
 	})
+}
+
+// interruptionNote freezes the computer's note as input context before the local Start is journaled.
+func (uc *AssistantDispatch) interruptionNote(ctx context.Context, req *workleasev1.StartRequest, now int64) (work.InterruptedNote, error) {
+	if uc.notes == nil || req.Payload == nil {
+		return work.InterruptedNote{}, nil
+	}
+	if err := req.Validate(); err != nil {
+		return work.InterruptedNote{}, err
+	}
+	st, err := uc.state.Load(ctx, req.Scope.WorkID)
+	if err != nil {
+		return work.InterruptedNote{}, err
+	}
+	for _, att := range st.Attempts {
+		if att.ExecutionRequestID == req.ExecutionRequestID {
+			return work.InterruptedNote{}, uc.reuseInterruptedStart(ctx, req)
+		}
+	}
+	previous := previousInterruptedAttempt(st, req.ItemID)
+	if previous.ExecutionRequestID == "" {
+		return work.InterruptedNote{}, nil
+	}
+	note := work.InterruptedNote{
+		ExecutionRequestID: previous.ExecutionRequestID,
+		Text:               uc.notes.note(ctx, st, previous, now),
+	}
+	local := note.Text
+	if action, finding, ok := st.ExternalFinding(previous.ExecutionRequestID); ok {
+		switch finding {
+		case work.FindingHappened:
+			local = "The owner confirmed that the external action is done: " + string(action) + ". Do not repeat it.\n\n" + local
+		case work.FindingNotHappened:
+			local = "The owner confirmed that the external action did not happen: " + string(action) + ".\n\n" + local
+		}
+	}
+	return note, bindAssistantContext(req, req.Payload.Context+assistantInterruptionHeading+local)
+}
+
+// assistantInterruptionHeading introduces the computer's note after any context already supplied by the caller.
+const assistantInterruptionHeading = "\n\nComputer's note about your previous attempt\n"
+
+// reuseInterruptedStart keeps a reservation's exact note when the caller retries its original request.
+func (uc *AssistantDispatch) reuseInterruptedStart(ctx context.Context, req *workleasev1.StartRequest) error {
+	stored, _, _, err := uc.journal.ReadAssistantStart(ctx, req.ExecutionRequestID)
+	if err != nil || stored.Payload == nil || stored.RequestDigest == req.RequestDigest {
+		return err
+	}
+	section := strings.LastIndex(stored.Payload.Context, assistantInterruptionHeading)
+	if section < 0 || stored.Payload.Context[:section] != req.Payload.Context {
+		return nil
+	}
+	return bindAssistantContext(req, stored.Payload.Context)
+}
+
+// bindAssistantContext binds the new context under the same local input and Start digest checks as the original.
+func bindAssistantContext(req *workleasev1.StartRequest, text string) error {
+	payload := *req.Payload
+	payload.Context = text
+	if len(payload.Text)+len(payload.Context) > workleasev1.MaxTextBytes {
+		return ErrAssistantNoRoute
+	}
+	digest, err := payload.InputDigest()
+	if err != nil {
+		return err
+	}
+	payload.Digest = digest
+	req.Payload = &payload
+	req.RequestDigest, err = req.StartDigest()
+	return err
 }
 
 type assistantRouteLookup interface {
@@ -151,4 +255,10 @@ func attestedNativeTurnID(o AssistantBrokerState) (string, error) {
 		turn = confirmed
 	}
 	return turn, nil
+}
+
+// WithProjectAudience gives local scheduling the current audience of the Work.
+func (uc *AssistantDispatch) WithProjectAudience(a ExchangeAudience) *AssistantDispatch {
+	uc.audience = a
+	return uc
 }

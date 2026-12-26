@@ -44,6 +44,10 @@ func (uc *RoleToolCalls) reportProgress(ctx context.Context, store workstate.Ski
 			if err != nil {
 				return refusalSkillTransition(state, session, meta, receipt, err, workskillv1.OperationTool, "", "")
 			}
+			if phase == "start" && hasProgressTeam(state.Work.Participants) {
+				refusal := responseRefusal(receipt, workskillv1.CodeToolRefused, "For a team, tell the owner what you understood in understanding on the first delegate action.", "phase", attempt.ItemID, nil)
+				return skillReply(state, session, meta, refusal, nil, nil)
+			}
 			messageID, published := ownerProgressMessageID(state, attempt, phase)
 			receipt.Data = mustJSON(struct {
 				MessageID string `json:"message_id"`
@@ -69,6 +73,17 @@ func (uc *RoleToolCalls) reportProgress(ctx context.Context, store workstate.Ski
 		return out, err
 	}
 	return workskillv1.ToolResponse{Status: receipt.Status, Effect: receipt.Effect, Code: receipt.Code, Message: receipt.Message, Data: receipt.Data}, nil
+}
+
+// hasProgressTeam reports whether the Work has more than one participant outside its service roles.
+func hasProgressTeam(participants []work.Participant) bool {
+	members := 0
+	for _, participant := range participants {
+		if !participant.Kind.Service() {
+			members++
+		}
+	}
+	return members > 1
 }
 
 func ownerProgressMessageID(state work.State, attempt work.Attempt, phase string) (string, bool) {

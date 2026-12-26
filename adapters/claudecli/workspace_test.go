@@ -135,6 +135,9 @@ func TestWorkSettingsWriteModeProtectsHooksAndConfigurationInsideTheFolder(t *te
 	if perms["blockReadsOutsideWorkingDirectories"] != true {
 		t.Fatal("the file readers are not confined to the working directory")
 	}
+	if !slices.Equal(list(perms["additionalDirectories"]), []string{ws.Session}) || slices.Contains(list(perms["allow"]), rule("Edit", ws.Session)) {
+		t.Fatalf("the pictures of the turn are not readable, or its area is open to the editor: %v", perms)
+	}
 	if s["disableAllHooks"] != true {
 		t.Fatal("hooks are not disabled")
 	}

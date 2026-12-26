@@ -111,6 +111,7 @@ func (s State) WaitFor(cmd WaitForInput) (State, []Event, []Outgoing, error) {
 	x.ReconsiderAtMs = at
 	x.Revision++
 	evs := []Event{newEvent(&next, EventItemWaiting, x.ID, cmd.CommandRef, cmd.Origin)}
+	evs = append(evs, takeComputerAnswer(&next, next.itemIndex(x.ID), cmd.CommandRef, cmd.Origin)...)
 	evs = append(evs, takeLeftFollowups(&next, ai, cmd.CommandRef, cmd.Origin)...)
 	evs = append(evs, openForOwner(&next, cmd.CommandRef, cmd.Origin)...)
 	return next, evs, nil, nil

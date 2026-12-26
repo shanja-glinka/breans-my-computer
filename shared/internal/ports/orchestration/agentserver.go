@@ -58,6 +58,29 @@ type AgentServerSpec struct {
 	// goroutine per request and writes the result as the response; a nil handler, a handler error or a panic answers
 	// {success:false}. Initialize always asks for the experimental API, which dynamic tools need (codex-cli 0.174.0).
 	ToolCalls func(ctx context.Context, call ToolCall) ToolResult
+	// NativeCalls decides whether a provider's native call is permitted. A nil handler denies every call.
+	NativeCalls func(ctx context.Context, call NativeCall) NativeVerdict
+	// SkillRoots lists the owner's skill directories the provider can expose to a computer thread.
+	SkillRoots []string
+}
+
+// NativeCall identifies a provider-native request and the thread and turn asking for approval.
+type NativeCall struct {
+	ThreadID       string
+	ParentThreadID string
+	TurnID         string
+	CallID         string
+	// Tool is the provider's original tool name.
+	Tool string
+	// Class is command, files, web_page, web_search or unknown.
+	Class string
+}
+
+// NativeVerdict returns the permission decision and the machine-readable code and model-facing text of a refusal.
+type NativeVerdict struct {
+	Allow bool
+	Code  string
+	Text  string
 }
 
 // DynamicTool is one tool a thread declares to the model (thread/start dynamicTools): the host serves its calls itself.
@@ -79,6 +102,8 @@ type ToolCall struct {
 	// Searched says that the provider searched the web in this thread before the call. The event of the search comes on another channel and may
 	// be read after the call.
 	Searched bool
+	// SearchedNow reports a provider search in this turn, even if its event is still queued.
+	SearchedNow bool
 }
 
 // ToolResult is the answer to a [ToolCall]: Text goes back to the model as the tool output; Success false with Text tells the
@@ -86,6 +111,8 @@ type ToolCall struct {
 type ToolResult struct {
 	Success bool
 	Text    string
+	// Image carries the encoded image of an image-reading tool.
+	Image []byte
 	// Foreign marks an answer with another person's words; the host remembers that the thread has read them (D-227 item 4). It is not sent on.
 	Foreign bool
 }
@@ -133,6 +160,8 @@ type ThreadSpec struct {
 	DynamicTools []DynamicTool
 	// GenerateImages admits generation in a dedicated thread for one authorized image request.
 	GenerateImages bool
+	// Hands enables provider-native calls subject to the host's approval handler.
+	Hands bool
 }
 
 // TurnInput is one user input of a turn. ClientMessageID is the idempotency key the server stores with the message
@@ -175,6 +204,8 @@ const (
 	AgentMessageCompleted AgentEventKind = "agent_message"
 	// AgentImageCompleted carries one validated JPEG from the provider's completed image output.
 	AgentImageCompleted AgentEventKind = "agent_image"
+	// AgentNativeUnasked reports a native call that succeeded without the host's approval.
+	AgentNativeUnasked AgentEventKind = "native_unasked"
 	// AgentUserMessageCompleted: a user input became part of the turn (ClientMessageID): the model sees it from now on.
 	AgentUserMessageCompleted AgentEventKind = "user_message"
 	// AgentToolCallStarted and AgentToolCallCompleted: an MCP or dynamic tool call of the turn (Tool names server.tool for MCP,

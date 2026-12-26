@@ -377,22 +377,20 @@ func (s State) SetAutoRelease(in ResourceInput) (State, []Event, []Outgoing, err
 	return next, []Event{newEvent(&next, EventResourceSetting, "", in.CommandRef, in.Origin)}, nil, nil
 }
 
-// AttemptNeedsFolder reports whether the attempt of the execution request runs a member of the team, the one kind of turn that uses the folder of the
-// work (the scheduler holds the same turns while the folder is not admitted). The cooperator and the ambient observer need no folder, and neither
-// does a request the work does not know: for it the answer is false.
+// AttemptNeedsFolder reports whether a known attempt runs a team member or requested a read-only project folder at scheduling.
 func (s State) AttemptNeedsFolder(executionRequestID string) bool {
 	for i := range s.Attempts {
 		if s.Attempts[i].ExecutionRequestID != executionRequestID {
 			continue
 		}
 		p, ok := s.participant(s.Attempts[i].ParticipantID)
-		return ok && p.kind() == ParticipantMember
+		return ok && (p.kind() == ParticipantMember ||
+			p.kind() == ParticipantCooperator && s.Attempts[i].Snapshot.ProjectRead)
 	}
 	return false
 }
 
-// WaitsForFolder reports whether a member of the team has a task that is ready or running and the folder does not admit it now: the
-// reason the scenario opens a released copy again.
+// WaitsForFolder reports whether a ready team task or a running attempt needs the copy to reopen.
 func (s State) WaitsForFolder() bool {
 	if s.Resource == nil {
 		return false
@@ -401,8 +399,12 @@ func (s State) WaitsForFolder() bool {
 		if s.Items[i].State != ItemReady && s.Items[i].State != ItemRunning {
 			continue
 		}
+		it := s.Items[i]
+		if ai := s.currentAttempt(it.ID, it.Generation); it.State == ItemRunning && ai >= 0 && s.Attempts[ai].Snapshot.ProjectRead {
+			return true
+		}
 		for _, p := range s.Work.Participants {
-			if p.ID == s.Items[i].AssigneeID && p.kind() == ParticipantMember {
+			if p.ID == it.AssigneeID && p.kind() == ParticipantMember {
 				return true
 			}
 		}

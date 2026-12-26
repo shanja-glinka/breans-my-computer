@@ -117,18 +117,18 @@ type (
 
 // Start serves only the fixed typed catalog until its attempt context ends.
 func (Factory) Start(ctx context.Context, read func(context.Context, producttools.Call) (producttools.Result, error)) (ports.ToolSession, error) {
-	return start(ctx, "", "", false, false, read, nil, workerTimeouts{})
+	return start(ctx, "", "", false, false, read, nil, workerTimeouts{}, nil)
 }
 
 // StartRichCheck serves rich_check alone on its own loopback listener, for a turn whose policy is [producttools.RichCheckPolicy]: the
 // mode of the product server with no read tool, no origin and no read budget (D-183 item 5).
 func (Factory) StartRichCheck(ctx context.Context) (ports.ToolSession, error) {
-	return start(ctx, "", "", false, true, nil, nil, workerTimeouts{})
+	return start(ctx, "", "", false, true, nil, nil, workerTimeouts{}, nil)
 }
 
 // StartWork restores a private session transport; initialization grants no reads.
 func (f Factory) StartWork(ctx context.Context, address, token string, read func(context.Context, producttools.Call) (producttools.Result, error)) (ports.WorkToolSession, error) {
-	return start(ctx, address, token, true, false, read, nil, f.timeouts)
+	return start(ctx, address, token, true, false, read, nil, f.timeouts, nil)
 }
 
 // StartWorkServers starts the private work session listener with its access mode fixed, then installs the external
@@ -140,7 +140,7 @@ func (f Factory) StartWorkServers(ctx context.Context, o ports.WorkToolServerOpt
 		return nil, orch.ErrInvalid
 	}
 	routes := newWorkerRoutes(o.Mode, f.allowPrivate, f.timeouts)
-	s, err := start(ctx, o.Address, o.Token, true, false, o.Read, routes, f.timeouts)
+	s, err := start(ctx, o.Address, o.Token, true, false, o.Read, routes, f.timeouts, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +156,7 @@ func (f Factory) StartWorkServers(ctx context.Context, o ports.WorkToolServerOpt
 // start opens the loopback listener of one session. routes, when not nil, serves the external servers on the worker
 // paths of the same listener and token. timeouts bounds the reading of a work request body. richOnly offers rich_check alone:
 // no read tool is registered and read is never called.
-func start(ctx context.Context, address, token string, work, richOnly bool, read func(context.Context, producttools.Call) (producttools.Result, error), routes *workerRoutes, timeouts workerTimeouts) (*session, error) {
+func start(ctx context.Context, address, token string, work, richOnly bool, read func(context.Context, producttools.Call) (producttools.Result, error), routes *workerRoutes, timeouts workerTimeouts, evidence *factJournal) (*session, error) {
 	bind := "127.0.0.1:0"
 	if address != "" {
 		u, e := url.Parse(address)
@@ -262,6 +262,10 @@ func start(ctx context.Context, address, token string, work, richOnly bool, read
 	}
 	// The check of the look of a message is answered here, never by the origin: it reads nothing of the product (D-183 item 5).
 	richcheckmcp.Add(srv, richcheckmcp.Options{})
+	if evidence != nil {
+		catalog.Add(producttools.OpReadPage, producttools.OpCite)
+		evidence.register(srv)
+	}
 	catalog.AddRichCheck()
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: maxRequestBytes})
 	s := &session{address: "http://" + listener.Addr().String() + "/mcp", token: token, listener: listener, workers: routes}

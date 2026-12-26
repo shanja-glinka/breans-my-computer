@@ -265,6 +265,19 @@ func (l Limits) continues() int {
 	return DefaultContinuesPerItem
 }
 
+// TrialRefusal explains why a trial cannot perform an external action.
+const TrialRefusal = "идёт проба команды: наружу ничего не отправляем"
+
+// TeamTrial identifies a trial across restarts. AcceptedTree is fixed when [State.TrialDone] first holds.
+type TeamTrial struct {
+	TrialOf, TrialDraft, TrialSource string
+	TrialAttempt                     int32
+	AcceptedTree                     string
+}
+
+// Active reports whether the Work is restricted to its own trial copy.
+func (t TeamTrial) Active() bool { return t != (TeamTrial{}) }
+
 // Work is the configuration of one work. OwnerID may stop items and accept
 // results, RepresentativeID receives the messages that name no participant, and
 // ConfigRevision is the opaque revision of the assembly the work was registered with.
@@ -302,6 +315,8 @@ type Work struct {
 	// a handoff with continue, wait and submit (IMPL-072, D-148). Without it the participants keep the schemas of before, so a Core that predates
 	// the handoff is never sent a property it cannot read, and a work registered before keeps the protocol it had.
 	Handoff bool `json:",omitempty"`
+	// Engineer enables the engineering contract negotiated when the Work registered.
+	Engineer bool `json:",omitempty"`
 	// TaskSession reports that Core announced work_task_session_v1 when this work registered: the turns of one participant on one task go on
 	// in one native session on the computer (IMPL-072 A1, D-148). Without it every attempt starts from the whole Work data, as before.
 	TaskSession bool `json:",omitempty"`
@@ -425,6 +440,9 @@ func (k ItemKind) SelfClosing() bool {
 	return k == ItemKindInbox || k == ItemKindCoordination || k == ItemKindObservation || k == ItemKindCoopReview
 }
 
+// OwnerDecisionProgressIDPrefix reserves progress notes generated from a representative's return or replan.
+const OwnerDecisionProgressIDPrefix = OwnerProgressIDPrefix + "decision-"
+
 // Item is one assignment of a work. LeadID owns the result of the item and
 // AssigneeID is its one current executor. AddressedTo is the participant the
 // accepted message named, or the representative. ParentID and DependsOn link the
@@ -442,27 +460,32 @@ func (k ItemKind) SelfClosing() bool {
 // they are not failed attempts and Attempts does not grow. Condition and ReconsiderAtMs hold the reason and the time
 // of reconsideration of an item that waits with WaitCondition.
 type Item struct {
-	ID               string
-	WorkID           string
-	AuthorID         string
-	LeadID           string
-	AssigneeID       string
-	AddressedTo      string
-	ParentID         string
-	DependsOn        []string
-	Goal             string
-	SourceMessageID  string
-	HandoverTo       string
-	State            ItemState
-	WaitReason       WaitReason
-	FailureReason    string
-	Revision         int64
-	AcceptedSeq      int64
-	Generation       int64
-	Attempts         int
-	Role             string
-	ReviewOf         string
-	FixOf            string
+	ID              string
+	WorkID          string
+	AuthorID        string
+	LeadID          string
+	AssigneeID      string
+	AddressedTo     string
+	ParentID        string
+	DependsOn       []string
+	Goal            string
+	SourceMessageID string
+	HandoverTo      string
+	Return          *PartReturn `json:",omitempty"`
+	State           ItemState
+	WaitReason      WaitReason
+	FailureReason   string
+	Revision        int64
+	AcceptedSeq     int64
+	Generation      int64
+	Attempts        int
+	Role            string
+	ReviewOf        string
+	FixOf           string
+	// MergeOf names the finished writing part whose isolated lane this task repairs.
+	MergeOf string `json:",omitempty"`
+	// Merge binds a merge task to the verifier, both commit ids, and the conflict paths.
+	Merge            *ProjectMerge `json:",omitempty"`
 	WaitDetail       string
 	Kind             ItemKind `json:",omitempty"`
 	RequestMessageID string   `json:",omitempty"`
@@ -486,6 +509,8 @@ type Item struct {
 	// hands it out only when each of them has passed, and its executor is shown their results. A participant the cooperator
 	// names (Assign) starts it without them.
 	After []string `json:",omitempty"`
+	// Replaces names the stopped part whose place on the board this item takes.
+	Replaces string `json:",omitempty"`
 	// Takeover marks the fix item the core created to take a task over (IMPL-071, D-138): the fix goes to the role that
 	// takes the task over once its review rounds are used up, instead of to the author of the rejected result. It is set
 	// only on such a fix and omitted otherwise, so no other item changes its encoding.
@@ -566,7 +591,9 @@ const (
 type Snapshot struct {
 	// Development freezes whether Core should include the Development action
 	// contract for this assignment. Core verifies the recipe and selects the role.
-	Development    bool `json:",omitempty"`
+	Development bool `json:",omitempty"`
+	// ProjectRead freezes the request for read-only access to the shared Work folder.
+	ProjectRead    bool `json:",omitempty"`
 	ConfigRevision string
 	Role           string
 	Schema         bool
@@ -619,6 +646,10 @@ type Attempt struct {
 	RawOutput          string
 	Snapshot           Snapshot
 	StartedAtMs        int64 `json:",omitempty"`
+	// IdleLimit marks a provider refusal before any work, which needs no continuation note.
+	IdleLimit bool `json:",omitempty"`
+	// ReconciledOutcome is the owner's finding held until the computer proves the old run ended.
+	ReconciledOutcome AttemptOutcome `json:",omitempty"`
 	// StaleConditions marks an attempt whose result was submitted after a condition of the root of its item was recorded
 	// that the data layer of the attempt did not show. The result is kept and judged as any other; the mark is the fact
 	// the cooperator learns from (W06, AFD 08:85).
@@ -658,15 +689,16 @@ type Result struct {
 	Text          string
 	Evidence      []string
 	ServiceAction string
-	Delivery      *ProjectDeliveryProof `json:",omitempty"`
+	// ToPerson marks an inbox result for publication to the conversation.
+	ToPerson bool                  `json:",omitempty"`
+	Delivery *ProjectDeliveryProof `json:",omitempty"`
 }
 
 // Question is a question an item asked during an attempt. AnswerMessageID is empty
 // while the question is open and holds the message that answered it afterwards.
-// AddressedTo is the participant the question is for; empty or the representative means the question is for the
-// person (the work publishes it), any other participant of the work makes it an internal question that no person
-// sees by itself (K80, K85). ToPerson is set when the question names the representative as its addressee at the
-// time it is asked: it stays a question for the person after a revision changes the representative. Seq is the
+// AddressedTo is the participant the question is for. Empty or ToPerson marks a published question for the owner.
+// A question routed to the representative for a decision has their id in AddressedTo and remains internal.
+// ToPerson preserves the question's audience when the representative changes. Seq is the
 // sequence of the event that recorded it. AskedAtMs is the time of the command that asked it, zero when that command
 // carried no time; an internal question open longer than Limits.AnswerWindowMs is overdue (S4).
 type Question struct {
@@ -874,6 +906,8 @@ type CoopProgress struct {
 // whole work when one stands, and Progress the progress of the cooperator; all three are empty in a work without
 // cooperation, so its encoding does not change.
 type State struct {
+	// Trial binds this Work to one team trial and its independent acceptance evidence.
+	Trial TeamTrial `json:",omitzero"`
 	// Project holds the local D-212 ledger only after an explicit owner request.
 	Project   *Project `json:",omitempty"`
 	Work      Work

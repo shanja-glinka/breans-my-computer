@@ -44,6 +44,8 @@ func (Executor) WriteDesktopSelection(ctx context.Context, turnDir, name string,
 var (
 	_ workruntime.ToolExecutor = Executor{}
 	_ workruntime.GroupProver  = Executor{}
+
+	_ workruntime.ProjectToolExecutor = Executor{}
 )
 
 const personalRoleImagePixelsMax int64 = 16 << 20
@@ -66,8 +68,8 @@ type PersonalRoleImageRun struct {
 // carries, or no work folder and no turn area when it carries none (a tool of a personal role, a check), so a program of the
 // computer that obeys it reads and writes nothing. The executor gives it only to "workcore doc"; any other program of a role gets
 // none of it (roletoolexec.RunWithEnv). A run of a meeting command also carries its confirmed scope and the owner's links
-// (IMPL-117); without them that command refuses.
-func toolEnv(ctx context.Context) []string {
+// (IMPL-117); without them that command refuses. Only a file-change command gets the owner's words.
+func toolEnv(ctx context.Context, argv ...string) []string {
 	place, ok := workruntime.ToolPlaceFrom(ctx)
 	if !ok || (place.Mode != workbridgev1.WorkspaceRead && place.Mode != workbridgev1.WorkspaceWrite) {
 		place.Folder, place.Mode = "", workbridgev1.WorkspaceNone
@@ -80,6 +82,9 @@ func toolEnv(ctx context.Context) []string {
 	if place.Own {
 		env = append(env, roletoolexec.EnvFolderOwn+"=1")
 	}
+	if at := place.Attempt; at.ExecutionID != "" {
+		env = append(env, roletoolexec.EnvExecution+"="+at.ExecutionID, roletoolexec.EnvItem+"="+at.ItemID, roletoolexec.EnvParticipant+"="+at.ParticipantID)
+	}
 	if basis, ok := workruntime.MeetingBasisFrom(ctx); ok && basis.Scope != "" {
 		env = append(env,
 			roletoolexec.EnvScope+"="+basis.Scope,
@@ -87,8 +92,27 @@ func toolEnv(ctx context.Context) []string {
 	}
 	if request := personalAction(ctx); request != "" {
 		env = append(env, roletoolexec.EnvPersonal+"="+request)
+		if len(argv) >= 3 && argv[0] == roletoolexec.SelfProgram && argv[1] == "file" && argv[2] == "change" {
+			call, _ := ctx.Value(fileChangeKey{}).(fileChangeCall)
+			if call.run != "" {
+				env = append(env, roletoolexec.EnvRun+"="+call.run)
+			}
+			if call.words != "" {
+				env = append(env, roletoolexec.EnvOwnerWords+"="+call.words)
+			}
+		}
 	}
 	return env
+}
+
+// RunsProject reports a tool of a role of Breans whose older command runs as "workcore project" in a Work.
+func (Executor) RunsProject(tool workrole.Tool) bool {
+	template, err := tool.Argv()
+	if err != nil {
+		return false
+	}
+	_, ok := roletoolexec.ProjectCommand(tool.Name, template)
+	return ok
 }
 
 // GroupAbsent reports that the process group pgid of an earlier run has no process (kill(-pgid, 0) answers ESRCH).
@@ -105,6 +129,14 @@ func (Executor) Run(ctx context.Context, dir string, tool workrole.Tool, values 
 	if err != nil {
 		return workruntime.ToolRun{}, fmt.Errorf("the command of tool %q is not valid: %w", tool.Name, err)
 	}
+	// Only a Work has a project; a helper of the owner runs the same words with the hands of the owner.
+	if basis, ok := workruntime.MeetingBasisFrom(ctx); ok {
+		if _, isWork := meetingv1.WorkOf(basis.Scope); isWork {
+			if argv, ok := roletoolexec.ProjectCommand(tool.Name, template); ok {
+				template = argv
+			}
+		}
+	}
 	declared := make([]roletoolexec.Argument, 0, len(tool.Arguments))
 	for _, a := range tool.Arguments {
 		declared = append(declared, roletoolexec.Argument{Name: a.Name, Required: a.Required})
@@ -116,7 +148,7 @@ func (Executor) Run(ctx context.Context, dir string, tool workrole.Tool, values 
 	if err != nil {
 		return workruntime.ToolRun{}, err
 	}
-	res, err := roletoolexec.RunWithEnv(ctx, dir, argv, toolEnv(ctx), timeout)
+	res, err := roletoolexec.RunWithEnv(ctx, dir, argv, toolEnv(ctx, argv...), timeout)
 	if errors.Is(err, personalupdate.ErrDesktopBusy) {
 		return workruntime.ToolRun{}, workruntime.ErrDesktopBusy
 	}
@@ -353,5 +385,5 @@ func protectedRoleCommand(argv []string, observeOnly bool) bool {
 	if _, signed := clisupport.MatchManagedDesktopRole(argv); signed || clisupport.IsDesktopObservationCommand(argv) {
 		return true
 	}
-	return !observeOnly && len(argv) == 5 && argv[0] == "breans" && argv[1] == "desktop" && argv[2] == "search-input"
+	return !observeOnly && clisupport.IsBreansDesktopCommand(argv)
 }

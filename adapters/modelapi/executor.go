@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/producttools"
+
 	"github.com/google/jsonschema-go/jsonschema"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/clisupport"
@@ -148,7 +150,7 @@ func (s *requestState) output() {
 }
 
 // Run runs one bounded turn using only the attempt's declared credentials and tools.
-func (e *Executor) Run(ctx context.Context, turn ports.Turn, _ chan<- ports.TurnEvent) (ports.TurnResult, error) {
+func (e *Executor) Run(ctx context.Context, turn ports.Turn, events chan<- ports.TurnEvent) (ports.TurnResult, error) {
 	if turn.ImagePrompt != "" {
 		return e.GenerateNativeImage(ctx, turn, turn.ImagePrompt)
 	}
@@ -191,6 +193,13 @@ func (e *Executor) Run(ctx context.Context, turn ports.Turn, _ chan<- ports.Turn
 	case "gemini":
 		err = e.runGemini(ctx, key, model, turn, input, schema, tools, state, &result, &usage)
 	case "deepseek":
+		if turn.Tools == producttools.FactsPolicy {
+			tool := e.publicSearchTool(key, &usage, 4, events)
+			if _, exists := tools.defs[tool.name]; exists {
+				return ports.TurnResult{}, notStarted(errTools)
+			}
+			tools.defs[tool.name] = tool
+		}
 		err = e.runDeepSeek(ctx, key, model, turn, input, tools, state, &result, &usage)
 	}
 	result.DurationMS = time.Since(start).Milliseconds()
@@ -379,3 +388,6 @@ func value[T any](p *T) T {
 	}
 	return *p
 }
+
+// ReportsWebSearch marks an executor that reports its search calls without their arguments.
+func (*Executor) ReportsWebSearch() {}

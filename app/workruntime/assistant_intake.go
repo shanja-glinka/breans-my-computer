@@ -55,7 +55,7 @@ func (uc *AssistantIntake) Apply(ctx context.Context, input workbridgev1.WorkInp
 		ack, err := uc.journal.ApplyWorkInput(ctx, input)
 		return ack, workstate.CommandAck{}, err
 	}
-	p, err := uc.prepareHumanInput(input, *command)
+	p, err := uc.prepareHumanInput(ctx, input, *command)
 	if err != nil {
 		return workbridgev1.WorkInputAck{}, workstate.CommandAck{}, err
 	}
@@ -92,7 +92,7 @@ func (uc *AssistantIntake) claimOf(input workbridgev1.WorkInput, command worksta
 	return claim, err == nil
 }
 
-func (uc *AssistantIntake) prepareHumanInput(input workbridgev1.WorkInput, c workstate.SiteCommand) (prepared, error) {
+func (uc *AssistantIntake) prepareHumanInput(ctx context.Context, input workbridgev1.WorkInput, c workstate.SiteCommand) (prepared, error) {
 	if checkSiteCommand(c) != nil || c.WorkID != input.Scope.WorkID || c.CommandID != input.CommandID {
 		return prepared{}, workleasev1.ErrInvalid
 	}
@@ -109,6 +109,10 @@ func (uc *AssistantIntake) prepareHumanInput(input workbridgev1.WorkInput, c wor
 			message.AuthorID != "" && message.AuthorID != actor {
 			return prepared{}, work.ErrForbidden
 		}
+		if err := linkReplyResult(ctx, uc.journal, c.WorkID, &message); err != nil {
+			return prepared{}, err
+		}
+		op = message
 		switch input.Origin.SourceKind {
 		case workleasev1.OwnerMessage:
 			if message.ReplyToQuestionID != "" || (input.ItemID != "" && message.ItemID != input.ItemID) {

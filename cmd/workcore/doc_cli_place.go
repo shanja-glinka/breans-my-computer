@@ -9,8 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	orch "github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration"
-	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/hostfiles"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/ownerdesk"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/roletoolexec"
 )
 
@@ -29,6 +28,7 @@ type docPlace struct {
 	turnRoot   *os.Root
 	// closed refuses more paths than [checkNames], by the parts of the path without links; nil refuses none.
 	closed func(parts []string) bool
+	onRead func(path string, info os.FileInfo, data []byte) error
 }
 
 func (p docPlace) canRead() bool {
@@ -112,75 +112,22 @@ func within(path, root string) bool {
 // notes of works (.breans, .git/breans) are neither read nor written at any depth, and a path a turn may read and not write (the
 // configuration of the CLIs, the editor and the shell environment) is not written. write says the path is of a new file.
 func checkNames(root, path string, write bool) error {
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
+	issue, place := ownerdesk.CheckFileName(root, path, write)
+	switch issue {
+	case ownerdesk.FileNamePath:
 		return refused("путь недоступен")
-	}
-	var parts []string
-	for c := range strings.SplitSeq(filepath.ToSlash(rel), "/") {
-		if c != "" && c != "." {
-			parts = append(parts, c)
-		}
-	}
-	if len(parts) == 0 {
+	case ownerdesk.FileNameDirectory:
 		return refused("путь называет каталог, а не файл")
-	}
-	if err := (hostfiles.Filter{}).Check(parts); err != nil {
+	case ownerdesk.FileNameSecret:
 		return refused("файл с таким именем не читается и не создаётся: имя похоже на секрет (%s)", nameText(filepath.Base(path)))
-	}
-	for _, name := range orch.WorkspaceNoteDirNames() {
-		if holdsComponents(parts, name, false) {
-			return refused("служебные заметки Работы (%s) командами не читаются и не создаются", name)
-		}
-	}
-	if write {
-		for _, name := range noWriteNames() {
-			if holdsComponents(parts, name, false) {
-				return refused("в %s файлы не создаются: это настройки программ владельца", name)
-			}
-		}
-		for _, name := range orch.WorkspaceProtectedNames() {
-			if holdsComponents(parts, name, true) {
-				return refused("в %s файлы не создаются: это защищённое место папки работы", name)
-			}
-		}
+	case ownerdesk.FileNameNotes:
+		return refused("служебные заметки Работы (%s) командами не читаются и не создаются", place)
+	case ownerdesk.FileNameSettings:
+		return refused("в %s файлы не создаются: это настройки программ владельца", place)
+	case ownerdesk.FileNameProtected:
+		return refused("в %s файлы не создаются: это защищённое место папки работы", place)
 	}
 	return nil
-}
-
-// noWriteNames are the names of [orch.WorkspaceNoWriteGlobs] without their "**/" and "/**": a path that holds one of them at any
-// depth is not written.
-func noWriteNames() []string {
-	var names []string
-	for _, glob := range orch.WorkspaceNoWriteGlobs() {
-		name := strings.TrimSuffix(strings.TrimPrefix(glob, "**/"), "/**")
-		if name != "" && !strings.Contains(name, "*") && !slices.Contains(names, name) {
-			names = append(names, name)
-		}
-	}
-	return names
-}
-
-// holdsComponents reports whether the components of parts hold the components of name in a row, ignoring case as the file
-// systems of macOS do: at the start only when anchored, at any depth otherwise.
-func holdsComponents(parts []string, name string, anchored bool) bool {
-	want := strings.Split(name, "/")
-	for at := 0; at+len(want) <= len(parts); at++ {
-		match := true
-		for i, w := range want {
-			if !strings.EqualFold(parts[at+i], w) {
-				match = false
-				break
-			}
-		}
-		if match {
-			return true
-		}
-		if anchored {
-			return false
-		}
-	}
-	return false
 }
 
 func lowerExt(p string) string { return strings.ToLower(filepath.Ext(p)) }
@@ -251,6 +198,16 @@ func readSource(place docPlace, arg string, exts []string, limit int64) (data []
 	if int64(len(data)) > limit {
 		return nil, "", refused("файл больше допустимого: предел %d байт", limit)
 	}
+	if place.onRead != nil {
+		info, err := f.Stat()
+		if err != nil {
+			return nil, "", broken("файл недоступен. Перечитай его.")
+		}
+		if err := place.onRead(f.Name(), info, data); err != nil {
+			return nil, "", err
+		}
+	}
+
 	return data, shown, nil
 }
 

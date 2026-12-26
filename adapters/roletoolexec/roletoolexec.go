@@ -60,9 +60,17 @@ const (
 	EnvOwnerLinks = "WORKCORE_TOOL_OWNER_LINKS"
 	// EnvFolderOwn is "1" for a copy of the project no one but the calling task works in (D-223).
 	EnvFolderOwn = "WORKCORE_TOOL_FOLDER_OWN"
+	// EnvExecution, EnvItem and EnvParticipant name the attempt the tool runs for: the journal of the runs of a project keeps them.
+	EnvExecution   = "WORKCORE_TOOL_EXECUTION"
+	EnvItem        = "WORKCORE_TOOL_ITEM"
+	EnvParticipant = "WORKCORE_TOOL_PARTICIPANT"
 	// EnvPersonal names the request of the owner a run acts for: a run at the request of the owner in their personal conversation, which the server checked for this very
 	// call (D-223 item 6). "workcore page", "workcore file", "workcore notify" and "workcore note" refuse without it.
 	EnvPersonal = "WORKCORE_TOOL_PERSONAL"
+	// EnvOwnerWords carries the owner's own words when the request may apply a file change directly.
+	EnvOwnerWords = "WORKCORE_TOOL_OWNER_WORDS"
+	// EnvRun names the run of the assistant a file change is made in.
+	EnvRun = "WORKCORE_TOOL_RUN"
 )
 
 // envDataDir tells the program of this computer where the work core keeps its data; it is inherited by that program alone.
@@ -95,13 +103,32 @@ func MeetingOperation(name string) bool {
 // one of the operations of an agent ([ProjectOperation]).
 const SelfProjectCommand = "project"
 
-// ProjectOperation reports an operation of "workcore project" an agent may run. The other one (exec) belongs to the work core.
+// ProjectOperation reports an operation of "workcore project" an agent may run. The others (exec, inside) belong to the program itself.
 func ProjectOperation(name string) bool {
 	switch name {
-	case "prepare", "run", "look", "wait":
+	case "prepare", "run", "check", "look", "wait":
 		return true
 	}
 	return false
+}
+
+// builtinProjectCommands are the commands by which the roles of Breans called a project before "workcore project", with the names of
+// their tools, and what each means now. A role a Work has started with is never changed, so the computer reads them so at every run and
+// the code of the project stays behind its guard (D-242). The same words under another name are of another author and run as they are.
+func builtinProjectCommands() map[[2]string][]string {
+	return map[[2]string][]string{
+		{"npm_install_locked", "npm ci"}: {SelfProgram, SelfProjectCommand, "prepare"},
+		{"npm_run", "npm run {script}"}:  {SelfProgram, SelfProjectCommand, "run", "{script}"},
+		{"project_setup", "sh setup.sh"}: {SelfProgram, SelfProjectCommand, "prepare", "setup.sh"},
+		{"project_check", "sh check.sh"}: {SelfProgram, SelfProjectCommand, "check"},
+	}
+}
+
+// ProjectCommand returns the words of the command of a tool as "workcore project" when it is one of the roles of Breans that calls the
+// project by an older command; ok is false for any other.
+func ProjectCommand(tool string, template []string) (argv []string, ok bool) {
+	argv, ok = builtinProjectCommands()[[2]string{tool, strings.Join(template, " ")}]
+	return argv, ok
 }
 
 // DeskOperation reports an operation of the programs of the personal assistant (D-223 item 6) an agent may run: "workcore page",
@@ -117,7 +144,7 @@ func DeskOperation(program, name string) bool {
 		return name == "create" || name == "find" || name == "read"
 	case "file":
 		switch name {
-		case "list", "read", "range", "find", "ask", "watch":
+		case "list", "read", "range", "find", "ask", "watch", "change":
 			return true
 		}
 	}

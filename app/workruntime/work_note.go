@@ -136,67 +136,102 @@ func (uc *WorkNoteWriter) one(ctx context.Context, workID string, final bool) (b
 	}
 	uc.tried[workID] = now
 	uc.mu.Unlock()
-	if st.Resource != nil && st.Resource.State == work.ResourceReleased {
-		return uc.releasedNote(ctx, st, last, now)
-	}
-	others, err := uc.store.OtherFolders(ctx, workID)
+	text, _, _, folder, err := uc.compose(ctx, st, now)
 	if err != nil {
+		if errors.Is(err, errNoteFolder) {
+			return false, uc.fail(ctx, workID, NoteFailFolder, now)
+		}
 		return false, err
 	}
-	folder, err := CheckFolder(path, uc.policy, others)
+	if st.Resource != nil && st.Resource.State == work.ResourceReleased {
+		err = uc.files.WriteCommon(ctx, commonDirOf(st.Resource.Facts.GitDir), workID, text)
+	} else {
+		err = uc.files.Write(ctx, folder, workID, text)
+	}
 	if err != nil {
-		return false, uc.fail(ctx, workID, NoteFailFolder, now)
-	}
-	var ref, commit string
-	if uc.git != nil {
-		// A folder that git cannot read is a folder without a branch; the note is still written.
-		if r, c, err := uc.git.Head(ctx, folder); err == nil && work.ValidNoteCommit(c) && len(r) <= 200 {
-			ref, commit = r, c
-			if r == "" {
-				commit = ""
-			}
-		}
-	}
-	text := work.ComposeNote(work.NoteInput{State: st, UpdatedAtMs: now.UnixMilli(), Ref: ref, Commit: commit})
-	if err := uc.files.Write(ctx, folder, workID, text); err != nil {
 		return false, uc.fail(ctx, workID, NoteFailWrite, now)
 	}
 	return true, uc.store.RecordNote(ctx, workID, last, now.UnixMilli())
 }
 
-// releasedNote writes the note of a work whose copy was taken away. The directory of the copy is not touched, and the folder path of the work
-// is not checked: the note goes to the common git directory of the repository, after the identity of that directory is proven to be the one of the
-// record, and names the branch of the record with its tip as git has it now (the commit of the record when git cannot say).
-func (uc *WorkNoteWriter) releasedNote(ctx context.Context, st work.State, last int64, now time.Time) (bool, error) {
+var errNoteFolder = errors.New("unconfirmed work note folder")
+
+// Compose returns the note and its confirmed branch without writing a file.
+func (uc *WorkNoteWriter) Compose(ctx context.Context, workID string) (text, ref, commit string, err error) {
+	st, err := uc.store.Load(ctx, workID)
+	if err != nil {
+		return "", "", "", err
+	}
+	text, ref, commit, _, err = uc.compose(ctx, st, uc.clock.Now())
+	return text, ref, commit, err
+}
+
+// compose checks the repository and takes the result sequence from the local journal.
+func (uc *WorkNoteWriter) compose(ctx context.Context, st work.State, now time.Time) (text, ref, commit, folder string, err error) {
 	workID := st.Work.ID
-	f := st.Resource.Facts
-	if uc.boxes == nil || f.GitDir == "" || f.Branch == "" {
-		return false, uc.fail(ctx, workID, NoteFailFolder, now)
+	if st.Resource != nil && st.Resource.State == work.ResourceReleased {
+		f := st.Resource.Facts
+		if uc.boxes == nil || f.GitDir == "" || f.Branch == "" {
+			return "", "", "", "", errNoteFolder
+		}
+		common := commonDirOf(f.GitDir)
+		if dev, ino, err := uc.boxes.RepoIdentity(ctx, common); err != nil || dev != f.RepoDev || ino != f.RepoIno {
+			return "", "", "", "", errNoteFolder
+		}
+		ref, commit = "refs/heads/"+f.Branch, ""
+		if len(ref) > 200 {
+			ref = ""
+		}
+		if ref != "" && uc.git != nil {
+			if c, ok, err := uc.git.ResolveRef(ctx, common, ref); err == nil && ok && work.ValidNoteCommit(c) {
+				commit = c
+			}
+		}
+		if ref != "" && commit == "" && work.ValidNoteCommit(f.BaseCommit) {
+			commit = f.BaseCommit
+		}
+		if commit == "" {
+			ref = ""
+		}
+
+	} else {
+		path, mode, found, e := uc.store.Folder(ctx, workID)
+		if e != nil {
+			return "", "", "", "", e
+		}
+		if !found || mode == workbridgev1.WorkspaceNone || path == "" {
+			return "", "", "", "", errNoteFolder
+		}
+		others, e := uc.store.OtherFolders(ctx, workID)
+		if e != nil {
+			return "", "", "", "", e
+		}
+		folder, e = CheckFolder(path, uc.policy, others)
+		if e != nil {
+			return "", "", "", "", errNoteFolder
+		}
+		if uc.git != nil {
+			// A folder that git cannot read is a folder without a branch; the note is still written.
+			if r, c, err := uc.git.Head(ctx, folder); err == nil && work.ValidNoteCommit(c) && len(r) <= 200 {
+				ref, commit = r, c
+				if r == "" {
+					commit = ""
+				}
+			}
+		}
+
 	}
-	common := commonDirOf(f.GitDir)
-	if dev, ino, err := uc.boxes.RepoIdentity(ctx, common); err != nil || dev != f.RepoDev || ino != f.RepoIno {
-		return false, uc.fail(ctx, workID, NoteFailFolder, now)
-	}
-	ref, commit := "refs/heads/"+f.Branch, ""
-	if len(ref) > 200 {
-		ref = ""
-	}
-	if ref != "" && uc.git != nil {
-		if c, ok, err := uc.git.ResolveRef(ctx, common, ref); err == nil && ok && work.ValidNoteCommit(c) {
-			commit = c
+	var first int64
+	if journal, ok := uc.store.(interface {
+		FirstResultSeq(context.Context, string) (int64, error)
+	}); ok {
+		first, err = journal.FirstResultSeq(ctx, workID)
+		if err != nil {
+			return "", "", "", "", err
 		}
 	}
-	if ref != "" && commit == "" && work.ValidNoteCommit(f.BaseCommit) {
-		commit = f.BaseCommit
-	}
-	if commit == "" {
-		ref = ""
-	}
-	text := work.ComposeNote(work.NoteInput{State: st, UpdatedAtMs: now.UnixMilli(), Ref: ref, Commit: commit})
-	if err := uc.files.WriteCommon(ctx, common, workID, text); err != nil {
-		return false, uc.fail(ctx, workID, NoteFailWrite, now)
-	}
-	return true, uc.store.RecordNote(ctx, workID, last, now.UnixMilli())
+	text = work.ComposeNote(work.NoteInput{State: st, UpdatedAtMs: now.UnixMilli(), Ref: ref, Commit: commit, FirstResultSeq: first})
+	return text, ref, commit, folder, nil
 }
 
 // fail records the failure of the note of a work; it returns the error of the record, not the failure.

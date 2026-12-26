@@ -103,6 +103,8 @@ type Creation struct {
 	// ProjectFolder is the folder the computer prepares before it builds the work (D-224 item 3); absent leaves the folder to the owner's
 	// choice. Only a computer that announced CapabilityWorkProjectFolderV1 is handed an attempt that carries it.
 	ProjectFolder *ProjectFolder `json:"projectFolder,omitempty"`
+	// WantStack asks a capable computer to include the stack with its prepared folder answer.
+	WantStack bool `json:"wantStack,omitempty"`
 }
 
 // CreationsResponse lists the pending creations of the host.

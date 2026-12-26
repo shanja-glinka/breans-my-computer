@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -54,6 +55,15 @@ func (t *WorkFileTransfer) Sources() WorkFileSources {
 	return s
 }
 
+// PageShot returns the reduced picture (JPEG) of the page the attempt looked at last, false when it looked at none.
+type PageShot func(workID, executionRequestID string) ([]byte, bool)
+
+// SetPageShot wires the pictures the work core keeps of the pages the turns looked at. It is called once, before any turn.
+func (t *WorkFileTransfer) SetPageShot(shot PageShot) { t.pageShot = shot }
+
+// pageShotName is the name of the picture the program attaches for a participant that checked a page.
+const pageShotName = "Снимок страницы.jpg"
+
 // refuseFiles is the answer to a prepare whose files this computer cannot take: nothing was staged.
 func refuseFiles(call ports.WorkParticipantCall, code, message string) ports.WorkParticipantResponse {
 	return ports.WorkParticipantResponse{
@@ -64,8 +74,9 @@ func refuseFiles(call ports.WorkParticipantCall, code, message string) ports.Wor
 }
 
 // ResolveFiles makes the files of a prepare call host files: each entry the agent named becomes the host form (the id derived from the
-// request and the ordinal, and the facts of the copy the store made), so the work core never takes a fact from the agent. A call that
-// names no file, or is no prepare, goes on as it is. A refusal says why, in the words of the export policy, and stages nothing. ws is the
+// request and the ordinal, and the facts of the copy the store made), so the work core never takes a fact from the agent. A participant that
+// only reads the project and attached no picture gets the one of the page it looked at in this attempt (D-246). Any other call that names no
+// file, or is no prepare, goes on as it is. A refusal says why, in the words of the export policy, and stages nothing. ws is the
 // profile of the turn (its folder and session are the roots of the paths); enabled says whether this computer takes files from agents.
 func (t *WorkTurnFiles) ResolveFiles(ctx context.Context, env ports.Envelope, ws *orch.WorkspaceProfile, enabled bool, call ports.WorkParticipantCall) (ports.WorkParticipantCall, *ports.WorkParticipantResponse) {
 	if call.Operation != workskillv1.OperationPrepare || env.Payload.WorkAttempt == nil {
@@ -76,7 +87,11 @@ func (t *WorkTurnFiles) ResolveFiles(ctx context.Context, env ports.Envelope, ws
 		return call, nil
 	}
 	var action map[string]json.RawMessage
-	if json.Unmarshal(args["action"], &action) != nil || len(action["files"]) == 0 || string(action["files"]) == "null" {
+	if json.Unmarshal(args["action"], &action) != nil {
+		return call, nil
+	}
+	named := len(action["files"]) != 0 && string(action["files"]) != "null"
+	if !named && (!enabled || !t.checksPage(action, ws)) {
 		return call, nil
 	}
 	refuse := func(code, message string) (ports.WorkParticipantCall, *ports.WorkParticipantResponse) {
@@ -84,12 +99,14 @@ func (t *WorkTurnFiles) ResolveFiles(ctx context.Context, env ports.Envelope, ws
 		return call, &r
 	}
 	var wanted []workbridgev1.ActionFile
-	if json.Unmarshal(action["files"], &wanted) != nil || len(wanted) > workbridgev1.MaxActionFiles {
+	if named && json.Unmarshal(action["files"], &wanted) != nil || len(wanted) > workbridgev1.MaxActionFiles {
 		return refuse("invalid_files", fmt.Sprintf("files is a list of at most %d entries, each with a path or an id", workbridgev1.MaxActionFiles))
 	}
 	if len(wanted) == 0 {
 		delete(action, "files")
-		return withAction(call, args, action), nil
+		if !enabled || !t.checksPage(action, ws) {
+			return withAction(call, args, action), nil
+		}
 	}
 	if !enabled || t == nil || t.transfer == nil {
 		return refuse("files_unsupported", "this computer does not take files from agents")
@@ -121,12 +138,68 @@ func (t *WorkTurnFiles) ResolveFiles(ctx context.Context, env ports.Envelope, ws
 			resolved = append(resolved, workbridgev1.ActionFile{FileID: fileID, Name: name, ContentType: t.contentType(name, fileID), Bytes: facts.Size, SHA256: facts.SHA256})
 		}
 	}
+	if t.checksPage(action, ws) && !slices.ContainsFunc(resolved, t.isPicture) {
+		if shot, ok := t.attachPageShot(ctx, env, call.RequestID, len(resolved)); ok {
+			resolved = append(resolved, shot)
+		}
+	}
+	if len(resolved) == 0 {
+		return withAction(call, args, action), nil
+	}
 	raw, err := json.Marshal(resolved)
 	if err != nil {
 		return refuse("invalid_files", "the files could not be read")
 	}
 	action["files"] = raw
 	return withAction(call, args, action), nil
+}
+
+// checksPage reports whether the action hands in the word of a participant that only reads the project: a result or a verdict. The picture of
+// the page it looked at goes with it, so whoever judges the result sees the page and not only a retelling (D-246).
+func (t *WorkTurnFiles) checksPage(action map[string]json.RawMessage, ws *orch.WorkspaceProfile) bool {
+	if t == nil || t.transfer == nil || t.transfer.pageShot == nil || ws == nil || ws.Mode != workbridgev1.WorkspaceRead {
+		return false
+	}
+	var name string
+	return json.Unmarshal(action["action"], &name) == nil && (name == workbridgev1.ActionSubmit || name == workbridgev1.ActionReviewVerdict)
+}
+
+// isPicture reports whether an attached file is a picture, by its type, its name or, for a file named by its id alone, its first bytes.
+func (t *WorkTurnFiles) isPicture(f workbridgev1.ActionFile) bool {
+	if strings.HasPrefix(f.ContentType, "image/") || strings.HasPrefix(mime.TypeByExtension(strings.ToLower(path.Ext(f.Name))), "image/") {
+		return true
+	}
+	if f.ID == "" {
+		return false
+	}
+	src, ok, err := t.transfer.Reader(f.ID)
+	if err != nil || !ok {
+		return false
+	}
+	defer src.Close() //nolint:errcheck // read-only descriptor
+	head := make([]byte, 16)
+	n, _ := io.ReadFull(src, head)
+	return slices.Contains([]string{".png", ".jpg"}, extensionOf(head[:n]))
+}
+
+// attachPageShot stores the picture of the page this very attempt looked at as file ordinal of the request. Nothing about the picture holds the
+// hand-in up: without one, or when it cannot be stored, the action goes on as the agent wrote it.
+func (t *WorkTurnFiles) attachPageShot(ctx context.Context, env ports.Envelope, requestID string, ordinal int) (workbridgev1.ActionFile, bool) {
+	at := env.Payload.WorkAttempt
+	if ordinal >= workbridgev1.MaxActionFiles {
+		return workbridgev1.ActionFile{}, false
+	}
+	picture, ok := t.transfer.pageShot(at.WorkID, at.ExecutionRequestID)
+	if !ok {
+		return workbridgev1.ActionFile{}, false
+	}
+	fileID := work.OutFileID(at.ExecutionRequestID, requestID, ordinal)
+	facts, err := t.transfer.store.Put(ctx, fileID, bytes.NewReader(picture), int64(len(picture)))
+	if err != nil {
+		t.log.InfoContext(ctx, "the picture of the checked page is not attached", slog.String("attempt", env.AttemptID), slog.Any("error", err))
+		return workbridgev1.ActionFile{}, false
+	}
+	return workbridgev1.ActionFile{FileID: fileID, Name: pageShotName, ContentType: "image/jpeg", Bytes: facts.Size, SHA256: facts.SHA256}, true
 }
 
 // withAction returns the call with action put back into its arguments.

@@ -60,7 +60,7 @@ func (s State) developmentBoard(it Item) bool {
 
 func (s State) developmentPart(it Item) bool {
 	p := s.itemIndex(it.ParentID)
-	return it.internalPart() && it.RequestMessageID == "" && it.AuthorID == CooperatorID && p >= 0 && s.developmentBoard(s.Items[p])
+	return it.internalPart() && it.MergeOf == "" && it.RequestMessageID == "" && it.AuthorID == CooperatorID && p >= 0 && s.developmentBoard(s.Items[p])
 }
 
 // The representative hands the request over once. Only a separate delegate on
@@ -71,7 +71,7 @@ func (s State) checkDevelopmentDelegate(pi int, parts []DelegatePart) error {
 		return nil
 	}
 	parent := s.Items[pi]
-	if parent.AssigneeID == s.Work.RepresentativeID && isHumanRoot(parent) && (len(parts) != 1 || parts[0].TargetID != CooperatorID ||
+	if parent.AssigneeID == s.Work.RepresentativeID && isAnswerRoot(parent) && (len(parts) != 1 || parts[0].TargetID != CooperatorID ||
 		slices.ContainsFunc(s.Items, func(item Item) bool { return item.ParentID == parent.ID && s.developmentBoard(item) })) {
 		return coded(ErrInvalidTransition, CodeDevelopmentPacket, "hand over a request once; report the existing board's result and blockers")
 	}
@@ -156,6 +156,19 @@ func overlappingFiles(a, b []string) bool {
 	return false
 }
 
+// developmentReturnAuthors excludes the writers from the acceptance of a returned board.
+func (s State) developmentReturnAuthors(verification Item) []string {
+	flow, enabled := s.development()
+	if !enabled || verification.Role != flow.verify {
+		return nil
+	}
+	board, ok := s.Item(verification.ParentID)
+	if !ok || !s.developmentBoard(board) || board.Return == nil || verification.AcceptedSeq <= board.Return.Seq {
+		return nil
+	}
+	return s.verificationAuthors(verification, ProjectGroup{Board: board.ID}, flow, true)
+}
+
 func (s State) checkDevelopmentSubmit(ii int, cmd RecordResultInput) error {
 	flow, enabled := s.development()
 	if !enabled || ii < 0 {
@@ -182,6 +195,9 @@ func (s State) checkDevelopmentSubmit(ii int, cmd RecordResultInput) error {
 	step := DevelopmentPlan
 	if it.Role == flow.verify {
 		step = DevelopmentVerify
+		if slices.Contains(s.developmentReturnAuthors(it), it.AssigneeID) {
+			return coded(ErrInvalidTransition, CodeDevelopmentPacket, "a writer cannot independently verify the returned board")
+		}
 	}
 	_, err := developmentPacket(step, cmd.Evidence)
 	return err
@@ -200,27 +216,15 @@ func (s State) developmentStage(board Item, flow developmentFlow) developmentSta
 	if !s.depsDone(board) || s.Stopped() {
 		return next
 	}
-	latest := -1
-	planID := ""
-	for _, id := range board.DependsOn {
-		i := s.itemIndex(id)
-		if i < 0 || !s.developmentPart(s.Items[i]) || s.Items[i].State != ItemDone {
-			return next
-		}
-		it := s.Items[i]
-		switch it.Role {
-		case flow.plan:
-			planID = it.ID
-		case flow.verify:
-		default:
-			continue
-		}
-		if latest < 0 || it.AcceptedSeq > s.Items[latest].AcceptedSeq {
-			latest = i
-		}
-	}
-	if latest < 0 || planID == "" {
+	latest, sources := s.developmentReturnSources(board, flow)
+	if latest < 0 {
 		return next
+	}
+	if returned := board.Return; returned != nil && len(sources) == 2 && returned.Seq > s.Items[latest].AcceptedSeq {
+		return developmentStage{
+			outcome: "returned", sources: sources,
+			tasks: []developmentTask{{Goal: returned.Reason, Check: returned.Reason}},
+		}
 	}
 	ai := s.standingAttempt(latest)
 	if ai < 0 || s.Attempts[ai].StaleConditions || s.Attempts[ai].Result == nil {
@@ -244,11 +248,39 @@ func (s State) developmentStage(board Item, flow developmentFlow) developmentSta
 		return next
 	}
 	next.tasks = tasks
-	next.sources = []string{planID}
-	if source.ID != planID {
-		next.sources = append(next.sources, source.ID)
-	}
+	next.sources = sources
 	return next
+}
+
+// developmentReturnSources finds the accepted plan and its latest independently accepted verification.
+func (s State) developmentReturnSources(board Item, flow developmentFlow) (latest int, sources []string) {
+	latest = -1
+	planID := ""
+	for _, id := range board.DependsOn {
+		i := s.itemIndex(id)
+		if i < 0 || !s.developmentPart(s.Items[i]) || s.Items[i].State != ItemDone {
+			return -1, nil
+		}
+		it := s.Items[i]
+		switch it.Role {
+		case flow.plan:
+			planID = it.ID
+		case flow.verify:
+		default:
+			continue
+		}
+		if latest < 0 || it.AcceptedSeq > s.Items[latest].AcceptedSeq {
+			latest = i
+		}
+	}
+	if latest < 0 || planID == "" {
+		return -1, nil
+	}
+	sources = []string{planID}
+	if s.Items[latest].ID != planID {
+		sources = append(sources, s.Items[latest].ID)
+	}
+	return latest, sources
 }
 
 // A D-212 group has its own correction budget. Legacy boards continue to share

@@ -35,9 +35,27 @@ func startProxy(localPort uint16) (*proxy, error) {
 	if err != nil {
 		return nil, err
 	}
+	return serveProxy(l, localPort), nil
+}
+
+// ServePublic serves the same proxy on l until stop is called: whoever reaches l reaches the public addresses and nothing of this
+// computer or its networks. It is the way of the installation of a project out of its own network (D-242).
+func ServePublic(l net.Listener) (stop func()) { return serveProxy(l, 0).close }
+
+// DialPublic opens one connection by the rule of the same proxy: to a public address that is not one of this computer. The gate of the
+// fonts of a project's run dials with it (D-242).
+func DialPublic(ctx context.Context, network, address string) (net.Conn, error) {
+	return (&proxy{}).dialing().DialContext(ctx, network, address)
+}
+
+func (p *proxy) dialing() *net.Dialer {
+	return &net.Dialer{Timeout: 15 * time.Second, Control: p.control}
+}
+
+func serveProxy(l net.Listener, localPort uint16) *proxy {
 	p := &proxy{listener: l, localPort: localPort, failed: map[string]error{}}
 	p.ctx, p.stop = context.WithCancel(context.Background())
-	p.dialer = &net.Dialer{Timeout: 15 * time.Second, Control: p.control}
+	p.dialer = p.dialing()
 	plain := &httputil.ReverseProxy{
 		Rewrite: func(*httputil.ProxyRequest) {}, // the request already names its target
 		Transport: &http.Transport{
@@ -61,12 +79,16 @@ func startProxy(localPort uint16) (*proxy, error) {
 		}),
 	}
 	go func() { _ = p.server.Serve(l) }()
-	return p, nil
+	return p
+}
+
+func publicAddress(ip netip.Addr) bool {
+	return netguard.Allowed(ip) && !ofThisComputer(ip)
 }
 
 func (p *proxy) control(_, address string, _ syscall.RawConn) error {
 	ap, err := netip.ParseAddrPort(address)
-	if err == nil && (netguard.Allowed(ap.Addr()) && !ofThisComputer(ap.Addr()) || p.localPort != 0 && ap.Port() == p.localPort && ap.Addr().Unmap().IsLoopback()) {
+	if err == nil && (publicAddress(ap.Addr()) || p.localPort != 0 && ap.Port() == p.localPort && ap.Addr().Unmap().IsLoopback()) {
 		return nil
 	}
 	return netguard.ErrRefused

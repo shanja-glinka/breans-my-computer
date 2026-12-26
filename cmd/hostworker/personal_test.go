@@ -21,7 +21,7 @@ import (
 
 func personalConfig(t *testing.T) config.HostWorkerConfig {
 	t.Helper()
-	return config.HostWorkerConfig{HostID: "owner-machine", OrchURL: "http://127.0.0.1:18616", PersonalKeyRoot: filepath.Join(t.TempDir(), "private-key"), PersonalExecutor: "codex", PersonalMaxActive: 1, MachineHTTPTimeout: time.Second, VaultKeyID: "managed", VaultKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{8}, 32))}
+	return config.HostWorkerConfig{HostID: "owner-machine", OrchURL: "http://127.0.0.1:18616", PersonalKeyRoot: filepath.Join(t.TempDir(), "private-key"), PersonalExecutor: "codex", Concurrency: 1, MachineHTTPTimeout: time.Second, VaultKeyID: "managed", VaultKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{8}, 32))}
 }
 
 func TestActualStartupTransportRequiresStoredPrivateKeyAndSignsNoOperatorSecrets(t *testing.T) {
@@ -48,17 +48,33 @@ func TestActualStartupTransportRequiresStoredPrivateKeyAndSignsNoOperatorSecrets
 	verifier := serviceauth.NewPersonalVerifier(func(context.Context, string) (serviceauth.PersonalPeer, bool, error) {
 		return serviceauth.PersonalPeer{PublicKey: identity.PublicKey, Generation: identity.Generation, State: "active"}, true, nil
 	}, nil)
-	req := httptest.NewRequest(http.MethodPost, "http://orch/internal/v1/hosts/owner-machine/register", bytes.NewBufferString(`{"v":1}`))
+	req := httptest.NewRequest(http.MethodPost, "http://orch"+hostv1.RegisterPath, bytes.NewBufferString(`{"v":1}`))
 	if err := signer.Sign(req, hostv1.RouteClass); err != nil {
 		t.Fatal(err)
 	}
 	if req.Header.Get(serviceauth.MachineHeader) != "" || req.Header.Get(serviceauth.PersonalMachineHeader) == "" {
 		t.Fatal("wrong startup proof")
 	}
+	runID := req.URL.Query().Get("processRunId")
+	if runID == "" {
+		t.Fatal("personal registration lacks its process")
+	}
 	response := httptest.NewRecorder()
 	verifier.VerifyHTTP(hostv1.RouteClass, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })).ServeHTTP(response, req)
 	if response.Code != http.StatusNoContent {
 		t.Fatalf("startup proof denied: %d", response.Code)
+	}
+	next := httptest.NewRequest(http.MethodPost, hostv1.RegisterPath, http.NoBody)
+	if err := signer.Sign(next, hostv1.RouteClass); err != nil || next.URL.Query().Get("processRunId") != runID {
+		t.Fatalf("inventory refresh changed the process: %v", err)
+	}
+	next.URL.RawQuery = ""
+	response = httptest.NewRecorder()
+	verifier.VerifyHTTP(hostv1.RouteClass, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("unsigned process accepted")
+	})).ServeHTTP(response, next)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("registration with the process stripped: %d", response.Code)
 	}
 	cfg.HostID = "another-machine"
 	if _, _, err := hostTransport(cfg); err == nil {

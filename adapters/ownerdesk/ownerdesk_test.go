@@ -103,3 +103,66 @@ func TestNoticesAreFewAndTheirTextIsNeverAProgram(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestWritePermissionBelongsToTheAllowedDirectory(t *testing.T) {
+	ctx := context.Background()
+	data := t.TempDir()
+	d, err := Open(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "folder")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	f, err := d.Allow(ctx, path, now)
+	if err != nil || f.WritableAt != nil {
+		t.Fatalf("old permission grants write: %+v %v", f, err)
+	}
+	if err := d.AllowWrite(ctx, f, now); err != nil {
+		t.Fatal(err)
+	}
+	report, err := d.ComputerFolders()
+	if err != nil || len(report) != 1 || report[0].Name != "folder" || !report[0].Writable {
+		t.Fatalf("folder labels and write permissions: %+v, %v", report, err)
+	}
+	f, err = d.Allow(ctx, path, now.Add(time.Second))
+	if err != nil || f.WritableAt == nil {
+		t.Fatalf("same directory lost permission: %+v %v", f, err)
+	}
+	if err := os.Rename(path, path+"-old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.AllowWrite(ctx, f, now); !errors.Is(err, ErrMoved) {
+		t.Fatalf("old approval accepted after replacement: %v", err)
+	}
+	f, err = d.Allow(ctx, path, now.Add(2*time.Second))
+	if err != nil || f.WritableAt != nil {
+		t.Fatalf("new directory inherited permission: %+v %v", f, err)
+	}
+}
+
+func TestLegacyReadHistoryIsPrivateAndOther(t *testing.T) {
+	d, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(d.dir, readsFile), []byte(`[{"request":"old","at":"2026-12-26T14:00:00Z"}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old, err := d.ReadHistory("old")
+	if err != nil || !old.Other || !old.Private || len(old.Files) != 0 {
+		t.Fatalf("legacy=%+v %v", old, err)
+	}
+	if err := d.NotePage(context.Background(), "page", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	page, err := d.ReadHistory("page")
+	if err != nil || !page.Other || page.Private {
+		t.Fatalf("page=%+v %v", page, err)
+	}
+}

@@ -269,8 +269,16 @@ while :; do sleep 0.1; done
         (data / "project.db").write_text("keep")
         key = self.computer / "machine/machine-key.json"
         key.write_text("fixture")
+        caches = self.base / ".cache/Breans"
+        module = caches / "projects/0f/files/go-mod/m"
+        module.mkdir(parents=True)
+        (module / "m.go").write_text("package m")
+        module.chmod(0o500)  # as Go leaves its modules
+        (caches / "other").write_text("keep")
         result = self.run_command("uninstall", "--yes")
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((caches / "projects").exists())
+        self.assertEqual((caches / "other").read_text(), "keep")
         self.assertFalse(self.unit.exists())
         self.assertFalse(self.launcher.exists())
         self.assertFalse(self.version.exists())

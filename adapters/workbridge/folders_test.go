@@ -22,11 +22,11 @@ func foldersAnswer(requests ...workbridgev1.FolderRequest) func(w http.ResponseW
 // call goes to the folders route of this host under the host route class.
 func TestPollFoldersCarriesTheRequestsAndTheActiveFlag(t *testing.T) {
 	srv, fc := newFakeCore(t, foldersAnswer(
-		workbridgev1.FolderRequest{ID: "f1", WorkID: "w", Kind: "list", Input: "~/p"},
+		workbridgev1.FolderRequest{ID: "f1", WorkID: "w", Kind: "list", Input: "~/p", WantStack: true},
 		workbridgev1.FolderRequest{ID: "f2", WorkID: "w", Kind: "choose", Path: "/home/a/p", Mode: "read"},
 	))
 	got, err := newBridge(t, srv, fixedStates{}).PollFolders(context.Background(), 4)
-	if err != nil || !got.Active || len(got.Requests) != 2 || got.Requests[0].Input != "~/p" || got.Requests[1].Path != "/home/a/p" || got.Requests[1].Mode != "read" {
+	if err != nil || !got.Active || len(got.Requests) != 2 || got.Requests[0].Input != "~/p" || !got.Requests[0].WantStack || got.Requests[1].WantStack || got.Requests[1].Path != "/home/a/p" || got.Requests[1].Mode != "read" {
 		t.Fatalf("poll: %+v, %v", got, err)
 	}
 	if len(fc.calls) != 1 || fc.calls[0].method != http.MethodPost || !strings.HasSuffix(fc.calls[0].path, "/hosts/"+testHost+"/work:folders") || fc.calls[0].body["limit"] != float64(4) {
@@ -66,7 +66,7 @@ func TestAnswerFolderSendsTheAnswerAndKeepsPathsOutOfErrors(t *testing.T) {
 	})
 	b := newBridge(t, srv, fixedStates{})
 	err := b.AnswerFolder(context.Background(), workstate.FolderAnswer{ID: "f1", WorkID: "w", Outcome: workstate.FolderOK, Listing: &workstate.FolderListing{
-		Dir: "/home/a", Current: workstate.FolderEntry{Name: "a"}, Entries: []workstate.FolderEntry{{Name: "proj", Repo: true, Docs: []string{"AGENTS.md"}}}, More: true,
+		Dir: "/home/a", Current: workstate.FolderEntry{Name: "a", Stack: &workbridgev1.FolderStack{Names: []string{"python", "/home/a/secret"}}}, Entries: []workstate.FolderEntry{{Name: "proj", Repo: true, Docs: []string{"AGENTS.md"}}}, More: true,
 	}})
 	if err != nil || len(fc.calls) != 1 || !strings.HasSuffix(fc.calls[0].path, "/hosts/"+testHost+"/work:folders:answer") {
 		t.Fatalf("listing: %v calls %+v", err, fc.calls)
@@ -76,8 +76,18 @@ func TestAnswerFolderSendsTheAnswerAndKeepsPathsOutOfErrors(t *testing.T) {
 	if fc.calls[0].body["id"] != "f1" || listing["dir"] != "/home/a" || listing["more"] != true || len(entries) != 1 {
 		t.Fatalf("body: %+v", fc.calls[0].body)
 	}
-	if err := b.AnswerFolder(context.Background(), workstate.FolderAnswer{ID: "f2", WorkID: "w", Outcome: workstate.FolderOK, Folder: &workstate.FolderChoice{Name: "proj", Mode: "write", Repo: true}}); err != nil {
+	current, _ := listing["current"].(map[string]any)
+	stack, _ := current["stack"].(map[string]any)
+	if names, _ := stack["names"].([]any); len(names) != 1 || names[0] != "python" {
+		t.Fatalf("current stack: %+v", current)
+	}
+	if err := b.AnswerFolder(context.Background(), workstate.FolderAnswer{ID: "f2", WorkID: "w", Outcome: workstate.FolderOK, Folder: &workstate.FolderChoice{Name: "proj", Mode: "write", Repo: true, Stack: &workbridgev1.FolderStack{Names: []string{"node"}, Runs: []string{"pnpm"}}}}); err != nil {
 		t.Fatal(err)
+	}
+	folder, _ := fc.calls[1].body["folder"].(map[string]any)
+	stack, _ = folder["stack"].(map[string]any)
+	if runs, _ := stack["runs"].([]any); len(runs) != 1 || runs[0] != "pnpm" {
+		t.Fatalf("choice stack: %+v", folder)
 	}
 	before := len(fc.calls)
 	err = b.AnswerFolder(context.Background(), workstate.FolderAnswer{ID: "f3", WorkID: "w", Outcome: workstate.FolderRefused, Reason: "/home/a/secret"})
@@ -127,5 +137,31 @@ func TestAToolsRequestAndAnswerTravelWithoutACommand(t *testing.T) {
 	bad := []workstate.FolderToolState{{Role: "dev", Name: "deploy", State: workstate.ToolAllowed, Digest: "/home/a/bin/deploy"}}
 	if err := b.AnswerFolder(context.Background(), workstate.FolderAnswer{ID: "t2", WorkID: "w", Outcome: workstate.FolderOK, Tools: &bad}); err == nil || len(fc.calls) != before {
 		t.Fatalf("a path as a fingerprint: %v calls %d -> %d", err, before, len(fc.calls))
+	}
+}
+
+func TestTrialRequestAndAcceptedTreeCrossTheBridge(t *testing.T) {
+	srv, fc := newFakeCore(t, func(w http.ResponseWriter, c call) {
+		if strings.HasSuffix(c.path, ":answer") {
+			machinehttp.WriteJSON(w, http.StatusOK, workbridgev1.FolderAnswerResponse{Header: wire.V1()})
+			return
+		}
+		foldersAnswer(workbridgev1.FolderRequest{ID: "ask", WorkID: "work", Kind: workbridgev1.FolderKindProject, Trial: true})(w, c)
+	})
+	b := newBridge(t, srv, fixedStates{})
+	got, err := b.PollFolders(t.Context(), 1)
+	if err != nil || len(got.Requests) != 1 || !got.Requests[0].Trial {
+		t.Fatalf("request: %+v, %v", got, err)
+	}
+	p := &workbridgev1.ProjectBrief{
+		Name: "shop", Key: strings.Repeat("a", 32), Repo: true, AcceptedTree: strings.Repeat("b", 64),
+		Runs: []workbridgev1.ProjectRun{{Name: "test", Dir: ".", At: "2026-12-26T12:00:00Z", OK: true, Tree: strings.Repeat("c", 64)}},
+	}
+	if err := b.AnswerFolder(t.Context(), workstate.FolderAnswer{ID: "ask", WorkID: "work", Outcome: workstate.FolderOK, Project: p}); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := fc.calls[len(fc.calls)-1].body["project"].(map[string]any)
+	if body["acceptedTree"] != p.AcceptedTree {
+		t.Fatalf("project answer: %+v", body)
 	}
 }

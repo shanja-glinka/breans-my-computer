@@ -1,24 +1,28 @@
 package hostworker
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 
 	orch "github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/workrole"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
 	orchv1 "github.com/shanja-glinka/agent-threads/services/main/internal/wire/orchv1"
 )
 
 type personalRoleLinkStub struct {
-	allowed bool
-	reason  string
-	err     error
-	calls   int
+	allowed    bool
+	reason     string
+	ownerWords string
+	err        error
+	calls      int
 }
 
 type personalRoleHostLinkStub struct {
@@ -26,13 +30,13 @@ type personalRoleHostLinkStub struct {
 	*personalRoleLinkStub
 }
 
-func (s *personalRoleHostLinkStub) PersonalRoleTool(ctx context.Context, attemptID string, fence int64, name string, args map[string]string) (allowed bool, reason string, err error) {
+func (s *personalRoleHostLinkStub) PersonalRoleTool(ctx context.Context, attemptID string, fence int64, name string, args map[string]string) (allowed bool, reason, ownerWords string, err error) {
 	return s.personalRoleLinkStub.PersonalRoleTool(ctx, attemptID, fence, name, args)
 }
 
-func (s *personalRoleLinkStub) PersonalRoleTool(context.Context, string, int64, string, map[string]string) (allowed bool, reason string, err error) {
+func (s *personalRoleLinkStub) PersonalRoleTool(context.Context, string, int64, string, map[string]string) (allowed bool, reason, ownerWords string, err error) {
 	s.calls++
-	return s.allowed, s.reason, s.err
+	return s.allowed, s.reason, s.ownerWords, s.err
 }
 
 type personalRoleRunnerStub struct {
@@ -139,14 +143,20 @@ func TestPersonalRoleToolRunsOnlyAfterFreshAuthorization(t *testing.T) {
 	})
 
 	t.Run("unreachable authority never reaches command runner", func(t *testing.T) {
-		link := &personalRoleLinkStub{err: errors.New("Orchestrator unavailable")}
+		link := &personalRoleLinkStub{err: wire.NewError(wire.CodeStaleFence, "refused argument: hello")}
 		runner := &personalRoleRunnerStub{}
 		w := personalRoleTestWorker(runner)
+		var log bytes.Buffer
+		w.log = slog.New(slog.NewJSONHandler(&log, nil))
 		ctx, cancel := context.WithCancelCause(t.Context())
 		defer cancel(nil)
 		result, err := w.callPersonalRoleTool(ctx, cancel, link, env, t.TempDir(), call)
 		if err != nil || result.Allowed || result.Code != "role_authority_unavailable" || runner.calls != 0 {
 			t.Fatalf("call = %+v, %v; runner calls %d", result, err, runner.calls)
+		}
+		var record map[string]any
+		if json.Unmarshal(log.Bytes(), &record) != nil || record["attempt"] != env.AttemptID || record["reason"] != "stale_fence" || strings.Contains(log.String(), "hello") {
+			t.Fatalf("missing or unsafe authority diagnostic: %s", log.String())
 		}
 	})
 
@@ -337,7 +347,11 @@ func TestProbeAdvertisesPersonalRoleToolsOnlyWhenFullyWired(t *testing.T) {
 	if slices.Contains(announced, orch.CapabilityPersonalRoleImageOutputV1) {
 		t.Fatalf("text-only runner advertised image output support: %v", announced)
 	}
+	if slices.Contains(announced, orch.CapabilityFileChanges) {
+		t.Fatal("host without a file-change journal advertised support")
+	}
 
+	w.cfg.FileChanges = NewFileChanges(&fileChangeJournalStub{}, fileChangeSinkFunc(nil), slog.New(slog.DiscardHandler))
 	w.cfg.PersonalRoleRunner = &imagePersonalRoleRunnerStub{personalRoleRunnerStub: &personalRoleRunnerStub{}}
 	infos = w.Probe(t.Context())
 	if err := json.Unmarshal(infos[0].Capabilities, &announced); err != nil {
@@ -346,13 +360,16 @@ func TestProbeAdvertisesPersonalRoleToolsOnlyWhenFullyWired(t *testing.T) {
 	if !slices.Contains(announced, orch.CapabilityPersonalRoleImageOutputV1) {
 		t.Fatalf("image-capable runner did not advertise the typed output protocol: %v", announced)
 	}
+	if !slices.Contains(announced, orch.CapabilityFileChanges) {
+		t.Fatal("host with a journal and sync link did not advertise file changes")
+	}
 
 	w.cfg.PersonalRoleRunner = nil
 	infos = w.Probe(t.Context())
 	if err := json.Unmarshal(infos[0].Capabilities, &announced); err != nil {
 		t.Fatal(err)
 	}
-	if slices.Contains(announced, orch.CapabilityPersonalRoleToolsV1) {
+	if slices.Contains(announced, orch.CapabilityPersonalRoleToolsV1) || slices.Contains(announced, orch.CapabilityFileChanges) {
 		t.Fatalf("host without runner advertised the role protocol: %v", announced)
 	}
 }

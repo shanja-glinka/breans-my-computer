@@ -1,6 +1,7 @@
 package codexappserver
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -35,7 +36,7 @@ func (s *server) read() {
 			s.dispatch(msg)
 		}
 	}
-	s.sess.Kill()
+	s.stopSession()
 }
 
 func (s *server) observeWorkFrame(msg rpcMessage, ordinal int64) {
@@ -92,14 +93,23 @@ func (s *server) dispatch(msg rpcMessage) {
 			var call toolCallParams
 			_ = json.Unmarshal(msg.Params, &call) // a malformed call is refused where it is served
 			s.tools.Add(1)
-			go s.serveTool(msg, s.searched[call.ThreadID])
+			searchedNow := call.TurnID != "" && s.searchedTurn[call.ThreadID] == call.TurnID
+			go s.serveTool(msg, s.searched[call.ThreadID], searchedNow)
 			return
 		}
-		s.answer(msg)
+		if !s.queueNativeApproval(msg) {
+			s.answer(msg)
+		}
 	case msg.Method != "":
+		if s.nativeNotification(msg) {
+			return
+		}
 		if ev, ok := reduce(msg.Method, msg.Params, time.Now()); ok {
 			if ev.Tool == ports.WebSearchTool {
 				s.searched[ev.ThreadID] = true
+				if ev.TurnID != "" {
+					s.searchedTurn[ev.ThreadID] = ev.TurnID
+				}
 			}
 			s.queue.push(ev)
 			if ev.Kind == ports.AgentTurnCompleted {
@@ -165,13 +175,13 @@ func (s *server) answer(msg rpcMessage) {
 
 // serveTool runs one dynamic tool call through the host's handler and writes its answer. A missing handler, a refused or
 // unreadable call and a panic all answer success false, so every item/tool/call request is answered.
-func (s *server) serveTool(msg rpcMessage, searched bool) {
+func (s *server) serveTool(msg rpcMessage, searched, searchedNow bool) {
 	defer s.tools.Done()
 	if s.workIO != nil {
 		s.serveWorkTool(msg)
 		return
 	}
-	res := s.runTool(msg, searched)
+	res := s.runTool(msg, searched, searchedNow)
 	reply := rpcReply{ID: msg.ID, Result: toolReply(res)}
 	// The reply holds only the booleans, texts and the id the server sent, so it always encodes.
 	raw, _ := json.Marshal(reply)
@@ -184,7 +194,7 @@ func (s *server) serveWorkTool(msg rpcMessage) {
 	if json.Unmarshal(msg.Params, &call) != nil || !s.workIO.NoteWorkTool(call.TurnID, call.CallID, rpcID) {
 		return
 	}
-	raw, err := json.Marshal(rpcReply{ID: msg.ID, Result: toolReply(s.runTool(msg, false))})
+	raw, err := json.Marshal(rpcReply{ID: msg.ID, Result: toolReply(s.runTool(msg, false, false))})
 	if err != nil {
 		return
 	}
@@ -194,7 +204,7 @@ func (s *server) serveWorkTool(msg rpcMessage) {
 }
 
 // runTool calls the host's handler for one item/tool/call request; a panic of the handler is read as a refusal.
-func (s *server) runTool(msg rpcMessage, searched bool) (res ports.ToolResult) {
+func (s *server) runTool(msg rpcMessage, searched, searchedNow bool) (res ports.ToolResult) {
 	refused := ports.ToolResult{Success: false, Text: toolUnavailable}
 	defer func() {
 		if recover() != nil {
@@ -202,14 +212,38 @@ func (s *server) runTool(msg rpcMessage, searched bool) (res ports.ToolResult) {
 		}
 	}()
 	var p toolCallParams
-	if s.toolCalls == nil || json.Unmarshal(msg.Params, &p) != nil {
+	if json.Unmarshal(msg.Params, &p) != nil {
 		return refused
 	}
-	return s.toolCalls(s.toolCtx, ports.ToolCall{ThreadID: p.ThreadID, TurnID: p.TurnID, CallID: p.CallID, Tool: p.Tool, Arguments: p.Arguments, Searched: searched})
+	if s.native != nil {
+		thread, live := s.native.liveThread(p.ThreadID, p.TurnID)
+		if !live || thread.root != p.ThreadID {
+			return refused
+		}
+		if p.Tool == nativeImageTool {
+			return s.runNativeImage(p, thread)
+		}
+	}
+	if s.toolCalls == nil {
+		return refused
+	}
+	return s.toolCalls(s.toolCtx, ports.ToolCall{
+		ThreadID: p.ThreadID, TurnID: p.TurnID, CallID: p.CallID, Tool: p.Tool, Arguments: p.Arguments,
+		Searched: searched, SearchedNow: searchedNow,
+	})
 }
 
-// toolReply is the result of an item/tool/call response: success and one text item for the model.
+// toolReply supplies text or an encoded image using the dynamic tool response schema.
 func toolReply(res ports.ToolResult) map[string]any {
+	if res.Success && len(res.Image) != 0 {
+		if mime := nativeImageMIME(res.Image); mime != "" && len(res.Image) <= nativeImageLimit {
+			return map[string]any{
+				"success":      true,
+				"contentItems": []map[string]string{{"type": "inputImage", "imageUrl": "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(res.Image)}},
+			}
+		}
+		res.Success, res.Text = false, toolUnavailable
+	}
 	return map[string]any{
 		"success":      res.Success,
 		"contentItems": []map[string]string{{"type": "inputText", "text": res.Text}},
@@ -221,6 +255,9 @@ func toolReply(res ports.ToolResult) map[string]any {
 func (s *server) wait() {
 	_ = s.sess.Wait()
 	<-s.readerDone
+	if s.native != nil {
+		s.toolCancel()
+	}
 	s.pmu.Lock()
 	s.exited = true
 	pending := s.pending

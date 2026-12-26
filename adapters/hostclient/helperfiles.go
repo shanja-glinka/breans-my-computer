@@ -37,7 +37,7 @@ func (c *WorkFiles) SendHelperFile(ctx context.Context, attemptID string, fence 
 		return fmt.Errorf("sign helper file upload: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/octet-stream")
-	raw, err := c.stream.Put(ctx, url, req.Header, body, size)
+	raw, err := c.stream.Put(ctx, req.URL.String(), req.Header, body, size)
 	if err != nil {
 		return fmt.Errorf("upload helper file: %w", notSupported(err))
 	}

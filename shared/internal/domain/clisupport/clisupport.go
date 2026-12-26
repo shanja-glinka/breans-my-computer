@@ -125,6 +125,8 @@ type entry struct {
 	// into a running turn, host tools with a stable call id and the client id of an input in the CLI's own history. Every
 	// version of the range from it on serves one (D-190).
 	liveFrom string
+	// handsFrom is the first version eligible for the native approval probe.
+	handsFrom string
 }
 
 // entryOf is the support record of executor; the zero entry for an unknown executor.
@@ -146,7 +148,8 @@ func entryOf(executor string) entry {
 			// Checked 5 Dec 2026 on Claude Code 2.1.333 and 2.1.337 (IMPL-083 phase 1b): -p with stream-json input and output keeps one
 			// session, an input written during a turn joins it (command_lifecycle started), MCP tools/call carries
 			// _meta["claudecode/toolUseId"], and the session journal keeps the input's uuid.
-			liveFrom: "2.1.337",
+			liveFrom:  "2.1.337",
+			handsFrom: "2.1.355",
 		}
 	case Codex:
 		return entry{
@@ -162,7 +165,8 @@ func entryOf(executor string) entry {
 			resumeFrom: "0.168.0",
 			// Checked 5 Dec 2026 on codex-cli 0.174.0 (IMPL-083): thread/start with dynamicTools and a per-thread MCP server,
 			// turn/steer into a running turn, item/tool/call with thread, turn and call ids, thread/items/list with clientId.
-			liveFrom: "0.174.0",
+			liveFrom:  "0.174.0",
+			handsFrom: "0.180.0",
 		}
 	}
 	return entry{}
@@ -187,6 +191,14 @@ func AppServer(executor, version string) bool {
 	e := entryOf(executor)
 	v, ok := parse(version)
 	from, okFrom := parse(e.liveFrom)
+	return ok && okFrom && e.rng.Contains(version) && !before(v, from)
+}
+
+// Hands reports whether a CLI version is eligible for the native approval probe on the owner's computer.
+func Hands(executor, version string) bool {
+	e := entryOf(executor)
+	v, ok := parse(version)
+	from, okFrom := parse(e.handsFrom)
 	return ok && okFrom && e.rng.Contains(version) && !before(v, from)
 }
 

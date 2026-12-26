@@ -15,7 +15,7 @@ import (
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/config"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/folderdialog"
-	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/hostfiles"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/folderwritedialog"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/ownerdesk"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/roletoolexec"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/webpage"
@@ -23,9 +23,9 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/ports/workstate"
 )
 
-// The commands "workcore page", "workcore file", "workcore notify" and "workcore note" are the programs of the library skill
-// "computer-actions" (D-223 item 6, D-225 item 8): the personal assistant opens a public page, reads files of the folders the owner allowed on
-// this computer, shows a notice, and makes and finds notes in the Notes application of a Mac, all at the owner's request in their personal conversation. The server checks that request for every call and the computer
+// The library skills computer-actions (page and notify), owner-files (file), folder-watch (file watch) and mac-notes (note)
+// run at the owner's request in their personal conversation (D-223, D-225, D-240). Writing to a folder requires the owner's
+// separate permission on the computer. The server checks the request for every call and the computer
 // says so in the environment of the run (roletoolexec.EnvPersonal); without its word the commands refuse, so a participant of a Work,
 // a group or a personal role gets none of them. The messages are in Russian: the agent reads them and the owner may see them.
 
@@ -41,7 +41,10 @@ const deskUsage = "использование:\n" +
 	"  workcore note create <название> <текст> [папка]  новая заметка в приложении «Заметки» на Mac; \\n в тексте — новая строка\n" +
 	"  workcore note find <слова>                       найти заметки по названию и тексту\n" +
 	"  workcore note read <номер> [часть]               текст заметки, номер — из note find\n" +
+	"  workcore file change <список правок>              подготовить правку файлов владельца\n" +
 	"Только владелец в терминале:\n" +
+	"  workcore file write <имя>                        разрешить изменение файлов\n" +
+	"  workcore file readonly <имя>                     оставить только чтение\n" +
 	"  workcore file folders                            разрешённые папки с путями\n" +
 	"  workcore file allow <путь>                       разрешить ассистенту читать папку\n" +
 	"  workcore file forget <имя>                       убрать разрешение\n"
@@ -69,12 +72,13 @@ type deskRun struct {
 	out    *docOut
 	now    func() time.Time
 
-	desk   func() (ownerdesk.Desk, error)
-	policy func() (workruntime.FolderPolicy, error)
-	look   func(context.Context, webpage.Request) (webpage.Result, error)
-	pick   func(context.Context) (string, error)
-	notify func(context.Context, string) error
-	notes  ownerdesk.Notes
+	desk     func() (ownerdesk.Desk, error)
+	policy   func() (workruntime.FolderPolicy, error)
+	look     func(context.Context, webpage.Request) (webpage.Result, error)
+	pick     func(context.Context) (string, error)
+	notify   func(context.Context, string) error
+	notes    ownerdesk.Notes
+	askWrite func(context.Context, string) (bool, error)
 }
 
 func deskCommand(ctx context.Context, program string, args []string, stdout, stderr io.Writer) int {
@@ -82,7 +86,7 @@ func deskCommand(ctx context.Context, program string, args []string, stdout, std
 	defer done()
 	d := &deskRun{
 		ctx: ctx, lookup: os.LookupEnv, now: time.Now, desk: openDesk, look: webpage.Look,
-		pick: folderdialog.New().PickReadable, notify: ownerdesk.Notify,
+		pick: folderdialog.New().PickReadable, notify: ownerdesk.Notify, askWrite: folderwritedialog.New().Ask,
 		policy: func() (workruntime.FolderPolicy, error) {
 			cfg, err := loadConfig("")
 			return folderPolicy(cfg), err
@@ -102,7 +106,7 @@ func openDesk() (ownerdesk.Desk, error) {
 func (d *deskRun) run(program string, args []string, stdout, stderr io.Writer) int {
 	want := map[string][2]int{ // the needed and the optional arguments
 		"page read": {1, 1}, "notify show": {1, 0}, "note create": {2, 1}, "note find": {1, 0}, "note read": {1, 1}, "file list": {0, 2}, "file read": {2, 2}, "file range": {4, 0},
-		"file find": {3, 0}, "file ask": {0, 0}, "file watch": {1, 1}, "file folders": {0, 0}, "file allow": {1, 0}, "file forget": {1, 0},
+		"file find": {3, 0}, "file ask": {0, 0}, "file watch": {1, 1}, "file folders": {0, 0}, "file allow": {1, 0}, "file forget": {1, 0}, "file write": {1, 0}, "file readonly": {1, 0}, "file change": {1, 0},
 	}
 	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
 		say(stdout, "%s", deskUsage)
@@ -138,8 +142,8 @@ func (d *deskRun) do(name string, a []string) error {
 	_, fromTool := d.lookup(roletoolexec.EnvFolderMode)
 	request, _ := d.lookup(roletoolexec.EnvPersonal)
 	switch name {
-	case "file folders", "file allow", "file forget":
-		if fromTool {
+	case "file folders", "file allow", "file forget", "file write", "file readonly":
+		if fromTool || request != "" {
 			return refused("разрешения на папки меняет только человек на этом компьютере")
 		}
 	default:
@@ -153,7 +157,7 @@ func (d *deskRun) do(name string, a []string) error {
 		if err := d.noFileRead(request); err != nil {
 			return err
 		}
-		return d.page(a[0], a[1])
+		return d.page(request, a[0], a[1])
 	case "notify show":
 		return d.notice(a[0])
 	case "note create":
@@ -174,6 +178,10 @@ func (d *deskRun) do(name string, a []string) error {
 			return refused("после имени папки может стоять только off — больше не сообщать")
 		}
 		return d.watch(a[0], a[1] == "")
+	case "file write", "file readonly":
+		return d.folderWrite(a[0], name == "file write")
+	case "file change":
+		return d.changeFiles(request, a[0])
 	case "file folders":
 		return d.folders()
 	case "file allow":
@@ -224,7 +232,7 @@ func partNumber(text string) (int, error) {
 	return number, nil
 }
 
-func (d *deskRun) page(address, part string) error {
+func (d *deskRun) page(request, address, part string) error {
 	number, err := partNumber(part)
 	if err != nil {
 		return err
@@ -239,6 +247,13 @@ func (d *deskRun) page(address, part string) error {
 	parts := textParts(got.Text, deskPageBytes)
 	if number > len(parts) {
 		return refused("у страницы частей: %d, части %d нет", len(parts), number)
+	}
+	desk, err := d.desk()
+	if err != nil {
+		return deskFailure(err)
+	}
+	if err := desk.NotePage(d.ctx, request, d.now()); err != nil {
+		return deskFailure(err)
 	}
 	d.out.tail("Адрес: " + nameText(got.FinalURL))
 	text := parts[number-1]
@@ -338,8 +353,8 @@ func (d *deskRun) permit(desk ownerdesk.Desk, path string) (ownerdesk.Folder, er
 	if err != nil {
 		return ownerdesk.Folder{}, broken("настройки компьютера не читаются: %s", errText(err))
 	}
-	resolved, err := workruntime.CheckFolder(path, pol, nil)
-	if err != nil || secretPath(strings.Split(filepath.ToSlash(resolved), "/")) {
+	resolved, err := workruntime.CheckDeskFolder(path, pol)
+	if err != nil || ownerdesk.SecretPath(strings.Split(filepath.ToSlash(resolved), "/")) {
 		return ownerdesk.Folder{}, refused("эту папку разрешить нельзя (%s): выбери отдельную папку с документами, не домашнюю целиком, не системную и не папку с ключами", folderReason(err))
 	}
 	// The system asks the person about its own protected folders at the first reading: now, while they are at the computer.
@@ -391,7 +406,7 @@ func (d *deskRun) folders() error {
 	}
 	d.out.tail("Ассистент может читать:")
 	for _, f := range all {
-		d.out.tail("  " + nameText(f.Name) + " — " + nameText(f.Path) + " (с " + f.AllowedAt.Local().Format("02.01.2006") + ")")
+		d.out.tail("  " + nameText(f.Name) + " — " + nameText(f.Path) + " (с " + f.AllowedAt.Local().Format("02.01.2006") + ") — " + folderAccess(f))
 	}
 	d.out.tail("Убрать: breans folders forget <имя>")
 	return nil
@@ -410,7 +425,7 @@ func (d *deskRun) allow(path string) error {
 	if err != nil {
 		return err
 	}
-	d.out.tail("Готово: ассистент может читать папку «" + nameText(folder.Name) + "». Менять в ней он ничего не может. Убрать: breans folders forget <имя>")
+	d.out.tail("Готово: ассистент может читать папку «" + nameText(folder.Name) + "». " + folderAccess(folder) + ". Убрать: breans folders forget <имя>")
 	return nil
 }
 
@@ -474,7 +489,7 @@ func (d *deskRun) place(name string) (docPlace, error) {
 		return docPlace{}, broken("настройки компьютера не читаются: %s", errText(err))
 	}
 	moved := refused("папка «%s» перемещена, удалена или заменена: попроси человека разрешить её снова через file_ask", nameText(folder.Name))
-	if resolved, err := workruntime.CheckFolder(folder.Path, pol, nil); err != nil || resolved != folder.Path {
+	if resolved, err := workruntime.CheckDeskFolder(folder.Path, pol); err != nil || resolved != folder.Path {
 		return docPlace{}, moved
 	}
 	place, _, err := docPlaceFrom(docEnv{lookup: func(key string) (string, bool) {
@@ -496,38 +511,8 @@ func (d *deskRun) place(name string) (docPlace, error) {
 		place.close()
 		return docPlace{}, moved
 	}
-	place.closed = secretPath
+	place.closed = ownerdesk.SecretPath
 	return place, nil
-}
-
-// secretPath reports a path with a part that holds keys, passwords or the data of a browser; such a file is not given even from an
-// allowed folder. It adds to the names [hostfiles.Filter] refuses everywhere.
-func secretPath(parts []string) bool {
-	filter := hostfiles.Filter{Names: []string{
-		".ssh", ".aws", ".azure", ".gnupg", ".kube", ".docker", ".password-store", ".codex", ".claude", ".breans", ".pypirc", ".pgpass", ".htpasswd",
-		".git-credentials", ".bash_history", ".zsh_history", ".mozilla", ".config", "Keychains", "wallet.dat",
-		"Cookies", "Cookies.binarycookies", "Login Data", "Login Data For Account", "Web Data", "Local State", "key3.db", "key4.db", "cert9.db",
-		"logins.json", "cookies.sqlite", "places.sqlite",
-	}}
-	for _, part := range parts {
-		if part == "" || part == "." {
-			continue
-		}
-		lower := strings.ToLower(part)
-		if filter.Check([]string{part}) != nil {
-			return true
-		}
-		for _, key := range []string{"id_dsa", "id_ecdsa", "id_ed25519"} { // id_rsa is among the names of the filter
-			if strings.HasPrefix(lower, key) {
-				return true
-			}
-		}
-		switch filepath.Ext(lower) {
-		case ".pfx", ".kdbx", ".keystore", ".jks", ".ppk", ".gpg", ".keychain", ".keychain-db", ".ovpn", ".mobileprovision":
-			return true
-		}
-	}
-	return false
 }
 
 func (d *deskRun) list(name, arg string) error {
@@ -546,7 +531,7 @@ func (d *deskRun) list(name, arg string) error {
 		}
 		d.out.tail("Разрешённые папки:")
 		for _, f := range all {
-			line := "  " + nameText(f.Name)
+			line := "  " + nameText(f.Name) + " — " + folderAccess(f)
 			if f.WatchedAt != nil {
 				line += " — сообщаю о новых файлах"
 			}
@@ -568,7 +553,7 @@ func (d *deskRun) list(name, arg string) error {
 		case !within(resolved, place.folder):
 			return refused("путь %s ведёт за пределы разрешённой папки", nameText(arg))
 		}
-		if rel, err = filepath.Rel(place.folder, resolved); err != nil || secretPath(strings.Split(filepath.ToSlash(rel), "/")) {
+		if rel, err = filepath.Rel(place.folder, resolved); err != nil || ownerdesk.SecretPath(strings.Split(filepath.ToSlash(rel), "/")) {
 			return refused("эта папка закрыта: в ней могут быть ключи, пароли или данные браузера")
 		}
 	}
@@ -593,7 +578,7 @@ func (d *deskRun) entries(dir *os.Root) error {
 		return closedBySystem()
 	}
 	entries = slices.DeleteFunc(entries, func(e fs.DirEntry) bool { return strings.HasPrefix(e.Name(), ".") })
-	open := slices.DeleteFunc(slices.Clone(entries), func(e fs.DirEntry) bool { return secretPath([]string{e.Name()}) })
+	open := slices.DeleteFunc(slices.Clone(entries), func(e fs.DirEntry) bool { return ownerdesk.SecretPath([]string{e.Name()}) })
 	slices.SortFunc(open, func(a, b fs.DirEntry) int {
 		if a.IsDir() != b.IsDir() {
 			return map[bool]int{true: -1, false: 1}[a.IsDir()]
@@ -637,8 +622,11 @@ func (d *deskRun) file(request, command, name string, rest []string) error {
 		return deskFailure(err)
 	}
 	// Before the text is given out: a read that could not be remembered gives nothing.
-	if err := desk.NoteRead(d.ctx, request, d.now()); err != nil {
-		return deskFailure(err)
+	place.onRead = func(path string, info os.FileInfo, data []byte) error {
+		if err := desk.NoteFile(d.ctx, request, path, info, data, d.now()); err != nil {
+			return deskFailure(err)
+		}
+		return nil
 	}
 	text := &docOut{limit: docOutputLimit - 1<<10}
 	if err := docRun(command, rest, place, text); err != nil {

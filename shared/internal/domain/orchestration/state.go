@@ -41,19 +41,21 @@ type Event string
 
 // Events of the job state machine, one per row of §5.2.
 const (
-	EventNoCapacity      Event = "no_capacity"
-	EventAdmitted        Event = "admitted"
-	EventPermitIssued    Event = "permit_issued"
-	EventPermitDenied    Event = "permit_denied"
-	EventPermitTimeout   Event = "permit_timeout"
-	EventDispatchingAck  Event = "dispatching_ack"
-	EventStartExpired    Event = "start_expired"
-	EventFirstEvent      Event = "first_event"
-	EventResult          Event = "result"
-	EventNoSendRetry     Event = "no_send_retry"
-	EventNoSendFinal     Event = "no_send_final"
-	EventErrorAfterSend  Event = "error_after_send"
-	EventLeaseLost       Event = "lease_lost"
+	EventNoCapacity     Event = "no_capacity"
+	EventAdmitted       Event = "admitted"
+	EventPermitIssued   Event = "permit_issued"
+	EventPermitDenied   Event = "permit_denied"
+	EventPermitTimeout  Event = "permit_timeout"
+	EventDispatchingAck Event = "dispatching_ack"
+	EventStartExpired   Event = "start_expired"
+	EventFirstEvent     Event = "first_event"
+	EventResult         Event = "result"
+	EventNoSendRetry    Event = "no_send_retry"
+	EventNoSendFinal    Event = "no_send_final"
+	EventErrorAfterSend Event = "error_after_send"
+	EventLeaseLost      Event = "lease_lost"
+	// EventLeaseRegained restores a live Work attempt or conversation job leg after an interruption in heartbeats.
+	EventLeaseRegained   Event = "lease_regained"
 	EventRecoveredNoSend Event = "recovered_no_send"
 	// EventNoSendCancelled is a proven no-send of a job whose cancellation is pending:
 	// the cancellation completes instead of a retry, a final failure or a requeue (V1).
@@ -107,6 +109,7 @@ func transitions() map[edge]State {
 	add(StateFailed, EventNoSendFinal, StateDispatched, StateRunning, StateStarting, StateOutcomeUnknown)
 	add(StateFailed, EventErrorAfterSend, StateDispatched, StateRunning, StateOutcomeUnknown, StateReconciliationRequired)
 	add(StateOutcomeUnknown, EventLeaseLost, StateDispatched, StateRunning)
+	add(StateRunning, EventLeaseRegained, StateOutcomeUnknown, StateReconciliationRequired)
 	add(StateQueued, EventRecoveredNoSend, StateOutcomeUnknown)
 	add(StateCancelled, EventNoSendCancelled, StateStarting, StateDispatched, StateRunning, StateOutcomeUnknown, StateReconciliationRequired)
 	add(StateReconciliationRequired, EventUnresolved, StateOutcomeUnknown)
@@ -115,6 +118,8 @@ func transitions() map[edge]State {
 	// and the job ends through EventCancelled, a result or a lost lease.
 	add(StateDispatched, EventCancel, StateDispatched)
 	add(StateRunning, EventCancel, StateRunning)
+	add(StateOutcomeUnknown, EventCancel, StateOutcomeUnknown)
+	add(StateReconciliationRequired, EventCancel, StateReconciliationRequired)
 	add(StateCancelled, EventCancelled, StateDispatched, StateRunning, StateOutcomeUnknown, StateReconciliationRequired)
 	add(StateFailed, EventDependencyFailed, StateQueued, StateWaitingCapacity)
 	add(StateFailed, EventDeadlineExpired, StateQueued, StateWaitingCapacity, StateWaitingAuthorization)

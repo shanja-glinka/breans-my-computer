@@ -378,7 +378,59 @@ func (s State) Due(nowMs int64) bool {
 	}
 	// A stalled wait nobody was told about is due as well (IMPL-071, liveness): a work that stopped moving before this rule
 	// existed, or whose last command settled before the stall arose, would otherwise sit until the time of its wait.
-	return s.Work.Coop && (len(s.overdueQuestions(nowMs)) > 0 || len(s.unclaimedTasks(nowMs)) > 0 || s.stallUntold() || s.servingWakeDue())
+	return s.Work.Coop && (len(s.overdueQuestions(nowMs)) > 0 || len(s.unclaimedTasks(nowMs)) > 0 ||
+		s.stallUntold() || s.servingWakeDue() || slices.ContainsFunc(s.Items, s.boardWakeReady))
+}
+
+// boardWakeReady reports when a waiting task can judge the results of its own parts in one turn.
+func (s State) boardWakeReady(board Item) bool {
+	if board.kind() != ItemKindTask || board.State != ItemWaiting || board.WaitReason != WaitDependency ||
+		len(board.DependsOn) == 0 || board.AssigneeID == "" {
+		return false
+	}
+	pending := false
+	for _, id := range board.DependsOn {
+		i := s.itemIndex(id)
+		if i < 0 {
+			return false
+		}
+		part := s.Items[i]
+		if part.State == ItemDone {
+			continue
+		}
+		if part.ParentID != board.ID || part.AuthorID != board.AssigneeID || s.partNeedsNotice(i) {
+			return false
+		}
+		if s.partAwaitsAcceptance(i, board.AssigneeID) {
+			pending = true
+			continue
+		}
+		if !s.queuedBehindBoard(board, part) {
+			return false
+		}
+	}
+	return pending
+}
+
+// queuedBehindBoard identifies work that cannot start until this board accepts an earlier part.
+func (s State) queuedBehindBoard(board, part Item) bool {
+	if !part.queued() || !s.depsDone(part) || s.afterPassed(part) || s.afterBroken(part) != "" {
+		return false
+	}
+	return slices.ContainsFunc(part.After, func(id string) bool { return slices.Contains(board.DependsOn, id) })
+}
+
+// partNeedsNotice identifies the submissions that still need their own coordination turn.
+func (s State) partNeedsNotice(ii int) bool {
+	it := s.Items[ii]
+	if r := s.standingResult(ii); r != nil && len(r.Evidence) > 0 && r.Evidence[0] == "blocked" {
+		return true
+	}
+	if !s.Work.Handoff || !slices.ContainsFunc(s.Work.Roles, func(role RoleSpec) bool { return role.BatchCheck }) {
+		return false
+	}
+	batch, _ := s.batchOf(it.ID)
+	return batch.Required
 }
 
 // MaxObligationWakes bounds the waits the acceptance of one obligation wakes in its own command, so the command stays

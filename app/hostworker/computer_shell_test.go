@@ -34,10 +34,9 @@ func TestComputerShellNeedsNoCLIOrWorkBindingAndSurvivesBindingChanges(t *testin
 	}
 }
 
-// TestStandFakeComputerRunsTheComputerInItsOwnFolder: the stand's fake personal host has no own login, yet its conversation with
-// the computer and the computer's terminal must start (IMPL-077: "the computer refused the session" on the stand). They run in the
-// host's own folder; the gate still refuses a project, a worker profile or memory, as on a real computer.
-func TestStandFakeComputerRunsTheComputerInItsOwnFolder(t *testing.T) {
+// TestStandFakeComputerRunsItsTerminalInItsOwnFolder: the stand's fake personal host has no own login, yet the terminal of the computer
+// must start there, in the host's own folder. The agent of the computer opens no session in a terminal on any host (D-237).
+func TestStandFakeComputerRunsItsTerminalInItsOwnFolder(t *testing.T) {
 	source := &shellSource{}
 	m, rt, _ := newShellSessions(t, source, true)
 	m.cfg.OwnLogin, m.cfg.FakeComputer = false, true
@@ -50,11 +49,8 @@ func TestStandFakeComputerRunsTheComputerInItsOwnFolder(t *testing.T) {
 	if len(rt.started) != 1 || rt.started[0].Dir != m.cfg.ComputerHome {
 		t.Fatal("fake computer terminal ran outside its folder")
 	}
-	if reason := m.start(t.Context(), "anything", ws1.StartArgs{Computer: true}); reason == "computer_session_denied" {
-		t.Fatal("fake computer refused its own session")
-	}
-	for name, bad := range map[string]ws1.StartArgs{"project": {Computer: true, Project: "p"}, "memory": {Computer: true, Context: "memory"}} {
-		if reason := m.start(t.Context(), "anything", bad); reason != "computer_session_denied" {
+	for name, start := range map[string]ws1.StartArgs{"plain": {Computer: true}, "project": {Computer: true, Project: "p"}, "memory": {Computer: true, Context: "memory"}} {
+		if reason := m.start(t.Context(), "anything", start); reason != "computer_session_denied" {
 			t.Fatalf("%s: %q", name, reason)
 		}
 	}

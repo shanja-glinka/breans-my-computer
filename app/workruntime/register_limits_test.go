@@ -22,7 +22,7 @@ func frozenLimits() work.Limits {
 // the answer to its registration and the first registration carries the domain defaults.
 func TestFirstRegistrationTakesNoLimitsFromTheAssembly(t *testing.T) {
 	resp := developmentAssembly()
-	resp.Service = serviceAnswer()
+	resp.Service = serviceAnswerFixture()
 	uc, r, _, _, _ := assemblyRig(t, resp)
 	registerService(t, uc, r, "register-1", "asm-1")
 	l := r.st.states[testWorkID].Work.Limits
@@ -36,7 +36,7 @@ func TestFirstRegistrationTakesNoLimitsFromTheAssembly(t *testing.T) {
 // holds, the ones of the answer to its first registration, so the new revision does not take them away.
 func TestReregistrationRepeatsTheStoredLimits(t *testing.T) {
 	first := developmentAssembly()
-	first.Service = serviceAnswer()
+	first.Service = serviceAnswerFixture()
 	uc, r, src, _, _ := assemblyRig(t, first)
 	registerService(t, uc, r, "register-1", "asm-1")
 	// The answer to the first registration was stored by the bridge.
@@ -53,7 +53,7 @@ func TestReregistrationRepeatsTheStoredLimits(t *testing.T) {
 	r.st.states[testWorkID] = st
 
 	second := secondRevision()
-	second.Service = serviceAnswer()
+	second.Service = serviceAnswerFixture()
 	src.mu.Lock()
 	src.resp = second
 	src.mu.Unlock()

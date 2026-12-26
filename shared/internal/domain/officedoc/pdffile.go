@@ -30,7 +30,7 @@ type pdfDoc struct {
 	busy    map[int]bool
 	depth   int
 	objStms map[int]*pdfObjStm
-	forms   map[*pdfStream][]byte
+	forms   map[*pdfStream]*pdfContent
 	cmaps   map[*pdfStream]*toUnicode
 	fonts   map[pdfRef]*pdfFont
 	plain   *pdfFont
@@ -59,7 +59,7 @@ func openPDF(data []byte) (*pdfDoc, error) {
 	}
 	d := &pdfDoc{
 		data: data, xref: map[int]xrefEntry{}, cache: map[int]any{}, busy: map[int]bool{}, objStms: map[int]*pdfObjStm{},
-		forms: map[*pdfStream][]byte{}, cmaps: map[*pdfStream]*toUnicode{}, fonts: map[pdfRef]*pdfFont{}, budget: MaxUnpackedBytes, textLimit: MaxCellTextBytes,
+		forms: map[*pdfStream]*pdfContent{}, cmaps: map[*pdfStream]*toUnicode{}, fonts: map[pdfRef]*pdfFont{}, budget: MaxUnpackedBytes, textLimit: MaxCellTextBytes,
 	}
 	if err := d.readXrefChain(); err != nil || d.trailer["Root"] == nil {
 		// A broken or missing cross-reference table: the objects are found by searching the file, as readers do.

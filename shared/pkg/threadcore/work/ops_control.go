@@ -227,6 +227,7 @@ func (s State) AcceptResult(cmd AcceptResultInput) (State, []Event, []Outgoing, 
 	}
 	next := s.clone()
 	evs, outs := closeAccepted(&next, ii, EventResultAccepted, cmd.CommandRef, cmd.Origin)
+	evs = append(evs, next.keepReturnCondition(ii, cmd.ProjectMemory, cmd.CommandRef, cmd.Origin)...)
 	return next, evs, outs, nil
 }
 
@@ -310,6 +311,7 @@ func (s State) acceptPart(cmd AcceptPartInput, coverage AcceptancePageCoverage) 
 	if !s.reviewClear(ii) {
 		return s, nil, nil, fmt.Errorf("%w: the review of part %q is not approved yet", ErrInvalidTransition, it.ID)
 	}
+	coverage = coverage.forPart(it.ID)
 	if _, integrated := s.ProjectBox(it.ID); integrated && (!coverage.TreeFixed || coverage.TreeDigest == "") {
 		return s, nil, nil, projectError("the integrated Work box must still match its independently verified version")
 	}
@@ -330,6 +332,14 @@ func (s State) acceptPart(cmd AcceptPartInput, coverage AcceptancePageCoverage) 
 	}
 	next := s.clone()
 	evs, outs := closeAccepted(&next, ii, EventPartAccepted, cmd.CommandRef, cmd.Origin)
+	evs = append(evs, next.keepReturnCondition(ii, cmd.ProjectMemory, cmd.CommandRef, cmd.Origin)...)
+	if cmd.ActorID == s.Work.RepresentativeID && cmd.ExecutionRequestID != "" {
+		if version := next.leadAcceptedVersion(ii); version != "" {
+			r := raiser{next: &next, ref: cmd.CommandRef, origin: cmd.Origin}
+			r.raise(signalLeadAccepted, it.ID, evs[0].Seq, "", version)
+			evs = append(evs, r.evs...)
+		}
+	}
 	// A part the representative accepts after it answered the person is reported to the person (IMPL-077 O2).
 	evs = append(evs, reportAfterAnswer(&next, ii, cmd.CommandRef, cmd.Origin)...)
 	return next, evs, outs, nil
