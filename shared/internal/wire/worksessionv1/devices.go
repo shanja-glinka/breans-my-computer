@@ -87,10 +87,12 @@ type DevicesReply struct {
 	// Device is the state of the device the request names.
 	Device string `json:"device"`
 	// Dialog is true while a window about that device is open on the computer.
-	Dialog    bool             `json:"dialog,omitempty"`
-	Challenge string           `json:"challenge,omitempty"`
-	Devices   []ApprovedDevice `json:"devices"`
-	Access    []OpenAccess     `json:"access"`
+	Dialog bool `json:"dialog,omitempty"`
+	// OtherDevicePending is an owner-visible hint for an approved device ID. The status read does not authenticate that device.
+	OtherDevicePending bool             `json:"otherDevicePending,omitempty"`
+	Challenge          string           `json:"challenge,omitempty"`
+	Devices            []ApprovedDevice `json:"devices"`
+	Access             []OpenAccess     `json:"access"`
 }
 
 // Reach of a computer in a [DevicesResponse].

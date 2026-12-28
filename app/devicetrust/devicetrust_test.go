@@ -112,6 +112,38 @@ func (p phone) challenge(b *Book) string {
 	return out.Challenge
 }
 
+// TestPendingNoticeFollowsTheLocalDecision checks the hint without sharing the request or changing an access.
+func TestPendingNoticeFollowsTheLocalDecision(t *testing.T) {
+	b, c := newBook(t, nil)
+	first := approved(t, b)
+	status := func(id string, want bool) {
+		t.Helper()
+		out := b.Handle(t.Context(), ws1.DevicesRequest{Op: ws1.DevicesStatus, DeviceID: id})
+		if out.OtherDevicePending != want || len(out.Access) != 0 || out.Challenge != "" || out.Refusal != "" {
+			t.Fatalf("unexpected notice %t for state %s, expected %t", out.OtherDevicePending, out.Device, want)
+		}
+	}
+	status(first.key.ID(), false)
+	second := newPhone(t)
+	if out := b.Handle(t.Context(), second.approve()); out.Device != ws1.DeviceWaiting || out.OtherDevicePending || len(out.Devices) != 1 {
+		t.Fatal("the requester should only see its own waiting state and the list of approved devices")
+	}
+	status("", false)
+	status(newPhone(t).key.ID(), false)
+	status(first.key.ID(), true)
+	if _, err := b.AllowCode(second.key.Code()); err != nil {
+		t.Fatal(err)
+	}
+	status(first.key.ID(), false)
+	third := newPhone(t)
+	b.Handle(t.Context(), third.approve())
+	status(first.key.ID(), true)
+	status(second.key.ID(), true)
+	status(third.key.ID(), false)
+	c.move(pendingFor)
+	status(second.key.ID(), false)
+}
+
 // TestOnlyTheSignatureOfAnApprovedDeviceOpens is the server that lies: it repeats, moves and forges what a device signed.
 func TestOnlyTheSignatureOfAnApprovedDeviceOpens(t *testing.T) {
 	b, c := newBook(t, nil)

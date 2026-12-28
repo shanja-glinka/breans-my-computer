@@ -360,7 +360,13 @@ func (b *Book) view(id string) ws1.DevicesReply {
 			out.Access = append(out.Access, ws1.OpenAccess{ConversationID: a.ConversationID, DeviceID: a.DeviceID, SecondsLeft: int64(a.Until.Sub(now) / time.Second)})
 		}
 	}
-	if id == "" || out.Device == ws1.DeviceApproved {
+	if out.Device == ws1.DeviceApproved {
+		out.OtherDevicePending = slices.ContainsFunc(s.Pending, func(r Request) bool {
+			return r.ID != id && now.Before(r.Until)
+		})
+		return out
+	}
+	if id == "" {
 		return out
 	}
 	b.mu.Lock()
