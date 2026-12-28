@@ -27,9 +27,33 @@ In the output directory `BUILD.json` names the commit, the Go version, the targe
 | `ci`, `verify.py`, `trust` | Checks of this repository, verification of downloads and the public keys |
 | `third-party`, `wasm` | Notices of the Go modules and of the SVG rasterizer |
 
-Dependencies point inward: `domain`, then `app`, `ports`, `adapters` and `cmd`. `golangci-lint` holds the borders.
+The programs in `cmd` connect application services to adapters. The services in `app` use domain rules and call interfaces in `ports`. The [lint configuration](.golangci.yml) checks the import boundaries.
+
+## Trace a request
+
+Start with [the launcher](release/breans.sh) for an installed command. Its `help_commands` lists the available actions. The installer uses `hostpair` for enrollment. The worker keeps the connection open and can start the local Work core. The launcher checks the Work core against the signed release before running a `breans workcore` command.
+
+| What you see | Where the decision happens | Check |
+| --- | --- | --- |
+| Computer enrollment code | [`installStart` and `installWait`](cmd/hostpair/install.go) request confirmation and finish enrollment with the computer key. | [Confirmation, expiry and recovery](cmd/hostpair/install_test.go) |
+| **Allow** or **Don't Allow** for a device, `breans devices` | [`Book.Handle`](app/devicetrust/devicetrust.go) records a pending request and asks the [Mac dialog](adapters/devicedialog/devicedialog.go). [`devicesCommand`](cmd/hostworker/devices.go) reads and changes the same local list. | [Code shown, approval and refusal](app/devicetrust/devicetrust_test.go) |
+| Open or close full access in a chat | [`Book.open`](app/devicetrust/devicetrust.go) verifies a [signed challenge](domain/devicegrant/devicegrant.go) bound to the computer, conversation and duration. [`WorkSessions.consent`](app/hostworker/worksession_devices.go) checks the active grant. | [Explicit closure and expiry](app/hostworker/worksession_devices_test.go) |
+| **Choose the project folder** | [`serve.go`](cmd/workcore/serve.go) wires [`FolderRequests`](app/workruntime/folder_requests.go) to [`Dialog.Pick`](adapters/folderdialog/folderdialog.go). A typed path uses [`BrowseFolder`](app/workruntime/folder_browse.go) for completion. | [Picker replies and retries](app/workruntime/folder_requests_test.go), [path limits](app/workruntime/folder_browse_test.go) |
+| Choose a folder the assistant may read, `breans folders allow` | [`deskRun.ask` and `allow`](cmd/workcore/desk_cli.go) accept a path from [`PickReadable`](adapters/folderdialog/folderdialog.go) or the terminal and check it before saving the permission. | [Allowed folders and file reads](cmd/workcore/desk_cli_test.go) |
+| Allow edits and new files, `breans folders write` or `readonly` | [`askFolderWrite` and `folderWrite`](cmd/workcore/desk_change.go) handle the [Mac prompt](adapters/folderwritedialog/folderwritedialog.go) and local commands. [`newHostFileChanges`](cmd/hostworker/personal_role_runner.go) connects the worker's file change requests to the prompt. | [Write permission and prior read](cmd/workcore/desk_change_test.go) |
+| View or control a screen | [`screenRequest` and `serveScreen`](app/hostworker/screen.go) check access and control. The launcher's `screen_command` manages the separate TailRemote app. | [View and control](app/hostworker/screen_test.go), [local setup](release/test_screen.py) |
+| `breans update`, automatic updates | [`runPersonalAction`](cmd/hostworker/update.go) handles manual checks. [`startPersonalUpdates`](cmd/hostworker/personal_lifecycle.go) runs the background path. Follow [release selection](shared/internal/app/personalupdate/updater.go) through [activation and confirmation](shared/internal/app/personalupdate/activate.go). | [Local state](cmd/hostworker/personal_lifecycle_test.go), [`--cli` selection](release/test_update_cli.py), [signed package lifecycle](release/test_release_bundle.py) |
+
+The device and folder dialogs use macOS. On Linux, compare the code in the terminal, use the [device and folder commands](README.md#manage-access) and enter a project path in Work. Screen setup requires Apple Silicon and macOS 13 or later.
 
 ## Tests
+
+To find a check, search for the action or state in the package from the table. For example, the access test checks that closing one conversation stops its full-access session while another conversation continues.
+
+```sh
+git grep -n 'ReasonDeviceConsent' -- 'app/hostworker/*_test.go'
+go test ./app/hostworker -run '^TestClosingAnAccessEndsWhatItOpened$'
+```
 
 ```sh
 go test ./...
@@ -49,6 +73,8 @@ The owner confirms the computer's enrollment code in Breans. The computer keeps 
 Process control needs `ps` with the `lstart` field (procps or procps-ng on Linux). The installed program synchronizes startup with `lockf` on macOS or `flock` on Linux. Background startup uses launchd or user systemd.
 
 ## Official releases
+
+[Local builds](build.py) produce executables, the rendered WorkCore guide, checksums and build metadata. [CI](ci/check.py) checks inputs and build output and runs a [smoke test](ci/smoke.py) on a matching native target. For a public download, [the publisher](ci/publish.py) checks the signed feed and [the packer](release/pack-release.py) selects files for each target. The release notes are generated separately. Editing the repository README does not change the installation archive or its notes.
 
 `release/build.sh` is the official recipe. It needs the lists of provider CLIs and tools (`go run ./cmd/personalclis`) and takes the release label from the deployment that will publish the package. Signing happens in the Breans pipeline. The archive tool takes an already signed feed, checks the selected files against its manifest and writes an archive. Signature trust and installation are checked separately on an approved package.
 

@@ -64,19 +64,40 @@ In the table, `breans` stands for the command path that the installer prints in 
 | --- | --- |
 | Show version, connection and state | `breans status` |
 | Preview a support report | `breans diagnostics` |
+| Start the worker | `breans start` |
 | Stop until the next start | `breans stop` |
 | Stop and disable start on login | `breans autostart off` |
+| Enable or disable local Work on the next worker start | `breans work on` or `breans work off` |
+| List devices waiting for approval and devices already approved | `breans devices` |
+| Approve a waiting device after comparing its code | `breans devices allow CODE` |
+| Forget an approved device and close its access | `breans devices forget CODE` |
 | List folders and access levels | `breans folders` |
 | Allow the assistant to read a folder | `breans folders allow PATH` |
 | Allow edits and new files in a listed folder | `breans folders write NAME` |
 | Restore read-only access | `breans folders readonly NAME` |
 | Remove a folder from the list | `breans folders forget NAME` |
-| Check for updates | `breans update` |
+| Check or stop TailRemote on an Apple Silicon Mac with macOS 13 or later | `breans screen status` or `breans screen stop` |
+| Check for and apply a signed update | `breans update` |
+| Also prepare the release's copies of Codex and Claude Code | `breans update --cli` |
 | Uninstall the program, with confirmation | `breans uninstall` |
 
 To disconnect completely, revoke the computer in Breans and separately revoke permissions you no longer need in external services. A standard uninstall keeps projects and local Work data.
 
+### Approve a device for full access
+
+Connecting the computer to Breans and approving a device are separate decisions. The computer keeps its own list of approved devices.
+
+1. On the device you want to use, request approval in Breans. Keep the device code in view.
+2. At the computer, compare the code on the device with the one in the Mac dialog or the waiting entry in `breans devices`. If you initiated the request and the codes match, choose **Allow** or run `breans devices allow CODE` with that code. On Linux use the terminal.
+3. From the approved device, open full access for the computer chat and choose its duration. Approval alone leaves access closed.
+
+If you did not make the request or the codes differ, choose **Don't Allow** or leave the request unanswered. A pending request expires after ten minutes. If the dialog times out, you can still approve a matching request while it appears as waiting. After an explicit refusal the computer blocks another request from that device for ten minutes.
+
+Close access in the chat to stop the full-access agent session. When time runs out, the terminal disconnects but work already started by the agent can continue. If you lose a device, use `breans devices forget CODE` on the computer to withdraw its approval and close its access.
+
 ### Personal assistants and the computer agent
+
+On a Mac the assistant can ask you to choose a folder it may read. A separate dialog asks whether it may change and create files there. You can also use the folder commands above on either system. For `NAME`, use the name shown by `breans folders`. Choosing a project folder for Work is a separate step.
 
 For document and spreadsheet edits in a personal chat, the `owner-files` skill uses the folder permissions above. A specific edit to a single file you name can take effect immediately. With several files, you review the proposed changes before applying them. The chat shows the difference and lets you undo a single change or the whole set. The computer keeps previous versions locally for up to 30 days, subject to a 1 GiB limit. Undo stops if the file has changed since the edit.
 
@@ -87,6 +108,20 @@ The computer agent runs Claude Code or Codex in your home directory. Opening acc
 A trial starts in its own Git worktree at the project's current commit. Uncommitted changes in your folder stay there. Your computer keeps the trial and its attempt number across restarts. It blocks external actions, including service calls and dependency downloads. A check counts only when the last run tested the version the team accepted.
 
 Keeping a team does not move its changes into your project. You can apply the result separately after keeping the team. When you keep or remove a team, the computer releases its trial worktree once the work has stopped and the result is safe on its branch. If it cannot safely save or remove files, the copy stays in place.
+
+## Check an update
+
+The worker checks for signed updates automatically. Run `breans update` for a manual check and `breans status` to see which version is running.
+
+| Result | What to expect |
+| --- | --- |
+| `current` | No newer release was accepted. |
+| `requested` | The update is ready. Let the worker finish and switch versions. If you requested `--cli`, repeat that command after the switch. |
+| `installed` or `waiting` | The active version has switched. `waiting` means the program still needs to confirm the new version. |
+| `deferred` | The update could not finish. The program reports when it can retry automatically. |
+| `disabled` | This build has no built-in update verification key. Use a verified release for automatic updates. |
+
+For commands, local dialogs and the checks that cover them, see [Trace a request](BUILDING.md#trace-a-request).
 
 ## Check the sources
 
