@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/app/personalupdate"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/clisupport"
 	orch "github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 	orchv1 "github.com/shanja-glinka/agent-threads/services/main/internal/wire/orchv1"
@@ -18,6 +19,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/folderwritedialog"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/hostjournal"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/ownerdesk"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/roletoolexec"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/roletoolrun"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/worksqlite"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/hostworker"
@@ -25,6 +27,7 @@ import (
 )
 
 var (
+	_ hostworker.VariableRoleRunner              = personalRoleRunner{}
 	_ ports.PersonalRoleCommandRunner            = personalRoleRunner{}
 	_ ports.PersonalRoleImageOutputCommandRunner = personalRoleRunner{}
 	_ ports.PersonalRoleToolPolicy               = personalRoleRunner{}
@@ -35,8 +38,9 @@ var (
 )
 
 type personalRoleRunner struct {
-	policy  *worksqlite.PersonalRolePolicy
-	journal *hostjournal.Journal
+	assistant *hostworker.AssistantLoops
+	policy    *worksqlite.PersonalRolePolicy
+	journal   *hostjournal.Journal
 }
 
 func (personalRoleRunner) RunPersonalRole(ctx context.Context, dir string, tool orchv1.PersonalRoleTool, values map[string]string) (ports.PersonalRoleToolResult, error) {
@@ -266,4 +270,31 @@ func fileChangeFiles(files []filechange.File) []orchv1.FileChangeFile {
 		})
 	}
 	return out
+}
+
+// VariablesReady reports whether the owner connected the local registry.
+func (r personalRoleRunner) VariablesReady() bool { return r.assistant.VariablesReady() }
+
+// VariableRoleAccess checks the original conversation and its signed access.
+func (r personalRoleRunner) VariableRoleAccess(parent *orchv1.LoopParent) (eligible, press bool) {
+	return r.assistant.VariableRoleAccess(parent)
+}
+
+// RunVariableRole expands the frozen template as usual, then calls the isolated executor.
+func (r personalRoleRunner) RunVariableRole(ctx context.Context, parent *orchv1.LoopParent, folder string, tool orchv1.PersonalRoleTool, values map[string]string) ports.PersonalRoleToolResult {
+	invalid := ports.PersonalRoleToolResult{Code: "invalid_arguments", Message: "The command does not match the authorized template."}
+	template, fault := clisupport.CommandArgv(tool.Command)
+	if fault != "" || tool.ImageOutputVersion != 0 || tool.ChecksResult || tool.ChecksBatch ||
+		(len(template) > 0 && template[0] == "workcore" && (tool.ChangesState || !clisupport.DemandTemplate(template, tool.Variables))) {
+		return invalid
+	}
+	declared := make([]roletoolexec.Argument, 0, len(tool.Arguments))
+	for _, a := range tool.Arguments {
+		declared = append(declared, roletoolexec.Argument{Name: a.Name, Required: a.Required})
+	}
+	argv, err := roletoolexec.Argv(template, declared, values)
+	if err != nil {
+		return invalid
+	}
+	return r.assistant.RunVariableRole(ctx, parent, folder, argv, tool.Variables)
 }

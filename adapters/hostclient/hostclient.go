@@ -113,7 +113,7 @@ func translate(err error) error {
 // InventoryOf returns the inventory request of hostID for the registration r: the executors, principals and program that the Orchestrator
 // records under the generation of r. The legacy registration and the F5 enrolment send the same inventory.
 func InventoryOf(hostID string, r ports.HostRegistration) hostv1.RegisterRequest {
-	in := hostv1.RegisterRequest{WorkShell: r.WorkShell, Header: wire.V1(), HostID: hostID, Version: r.Version, Generation: r.Generation, Digest: r.Digest, Executors: []hostv1.Executor{}, Principals: []hostv1.Principal{}}
+	in := hostv1.RegisterRequest{SupportsVariables: r.SupportsVariables, WorkShell: r.WorkShell, Header: wire.V1(), HostID: hostID, Version: r.Version, Generation: r.Generation, Digest: r.Digest, Executors: []hostv1.Executor{}, Principals: []hostv1.Principal{}}
 	for _, e := range r.Executors {
 		var features []string
 		_ = json.Unmarshal(e.Capabilities, &features)

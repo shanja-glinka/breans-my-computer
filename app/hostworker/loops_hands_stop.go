@@ -29,15 +29,24 @@ func (l *AssistantLoops) stopConversationHands(ctx context.Context, conversation
 // stopHands closes approval before interrupting the turn and requires proof of tree shutdown.
 func (l *AssistantLoops) stopHands(ctx context.Context, s *loopSession, reason string) error {
 	s.mu.Lock()
-	if !s.st.Hands && len(s.handsServers) == 0 && !s.handsStopping {
+	if !s.st.Hands && len(s.handsServers) == 0 && !s.handsStopping && s.variableCall == nil && s.st.VariableBoot == "" {
+		s.variableParents = nil
 		s.mu.Unlock()
 		return nil
 	}
 	markHandsStop(s, reason)
 	epoch := s.handsEpoch
+	variable := s.variableCall
 	saveErr := l.save(s)
 	s.mu.Unlock()
 
+	if variable != nil {
+		select {
+		case <-variable.done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	s.handsStopMu.Lock()
 	defer s.handsStopMu.Unlock()
 	s.handsLaunchMu.Lock()
@@ -48,6 +57,7 @@ func (l *AssistantLoops) stopHands(ctx context.Context, s *loopSession, reason s
 		return nil
 	}
 	current := s.server
+	unconfirmed := s.st.VariableBoot != ""
 	thread, turn := s.st.ThreadID, s.st.ActiveTurn
 	servers := slices.Clone(s.handsServers)
 	s.mu.Unlock()
@@ -59,6 +69,9 @@ func (l *AssistantLoops) stopHands(ctx context.Context, s *loopSession, reason s
 		cancel()
 	}
 	var errs []error
+	if unconfirmed {
+		errs = append(errs, errors.New("registry command shutdown is not confirmed"))
+	}
 	for _, srv := range servers {
 		errs = append(errs, l.closeHandsServer(ctx, s, srv))
 	}
@@ -81,6 +94,11 @@ func (l *AssistantLoops) stopHands(ctx context.Context, s *loopSession, reason s
 
 // markHandsStop closes the call gate under the session lock.
 func markHandsStop(s *loopSession, reason string) {
+	if s.variableCall != nil {
+		s.variableCall.cancel()
+	}
+	s.variableParents = nil
+	s.st.VariableQuestion, s.st.VariableDigest = "", ""
 	if !s.handsStopping {
 		s.handsStopping, s.handsStopReason = true, reason
 		s.handsEpoch++

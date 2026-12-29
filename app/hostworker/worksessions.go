@@ -117,6 +117,7 @@ type WorkSessions struct {
 	stopConversationHands func(context.Context, string, string) error
 	screen                ComputerScreen
 	// devices are the accesses the owner's approved devices opened; devicesMu makes one look at them at a time (IMPL-125).
+	variables ComputerVariables
 	devices   DeviceAccess
 	devicesMu sync.Mutex
 	// notEnded are the sessions of a closed access whose stop is not proven yet, under devicesMu.
@@ -1333,6 +1334,10 @@ func (m *WorkSessions) Run(ctx context.Context) {
 		m.recoveries.Wait()
 		m.closeWorkTools()
 	}()
+	m.runLink(ctx)
+}
+
+func (m *WorkSessions) runLink(ctx context.Context) {
 	for {
 		conn, err := m.cfg.Link.Dial(ctx)
 		if err == nil {
@@ -1475,7 +1480,7 @@ func (m *WorkSessions) report(ctx context.Context) {
 	if !ok {
 		return
 	}
-	frame := ws1.Frame{Type: ws1.FrameSessions, Screen: m.cfg.OwnLogin && m.screen != nil, Devices: m.devices != nil && m.computerAllowed(), Sessions: make([]ws1.LiveSession, 0, len(live))}
+	frame := ws1.Frame{Type: ws1.FrameSessions, Screen: m.cfg.OwnLogin && m.screen != nil, Devices: m.devices != nil && m.computerAllowed(), Variables: m.variables != nil, Sessions: make([]ws1.LiveSession, 0, len(live))}
 	for _, l := range live {
 		reason := m.reason(l.Key)
 		awaiting := m.taskReason(l.Key) == ReasonAwaitingUser
@@ -1532,8 +1537,15 @@ func (m *WorkSessions) markRefusalsReported(sessions []ws1.LiveSession) {
 }
 
 func (m *WorkSessions) serve(parent context.Context, conn ports.TerminalConn) {
+	// All requests are joined before the next link can announce registry readiness.
+	var changes variableRequests
 	ctx, cancel := context.WithCancel(parent)
 	out := make(chan ws1.Frame, 512)
+	if m.variables != nil {
+		// Queue the settlement barrier before a concurrent terminal report
+		// can see this link. The server requires it to be the first report.
+		out <- ws1.Frame{Type: ws1.FrameRegistryReady, Devices: m.devices != nil, Variables: true}
+	}
 	m.mu.Lock()
 	m.out = out
 	// Every link learns again whether its Orchestrator answers stored refusals (an older one never does): until it says so, new panes
@@ -1575,7 +1587,13 @@ func (m *WorkSessions) serve(parent context.Context, conn ports.TerminalConn) {
 			}
 		}
 	})
+	if m.variables != nil {
+		wg.Go(func() { m.reportVariables(ctx) })
+	}
 	wg.Go(func() {
+		if m.cfg.Runtime == nil {
+			return
+		}
 		t := time.NewTicker(m.cfg.Report)
 		defer t.Stop()
 		for {
@@ -1592,7 +1610,13 @@ func (m *WorkSessions) serve(parent context.Context, conn ports.TerminalConn) {
 		if err != nil {
 			return
 		}
-		m.frame(ctx, f)
+		if f.Type == ws1.FrameVariableCancel || f.Type == ws1.FrameVariables {
+			changes.handle(ctx, m, f, &wg, cancel)
+			continue
+		}
+		if m.cfg.Runtime != nil || f.Type == ws1.FrameDevices {
+			m.frame(ctx, f)
+		}
 	}
 }
 

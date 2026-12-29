@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire"
+	ws1 "github.com/shanja-glinka/agent-threads/services/main/internal/wire/worksessionv1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workskillv1"
 )
 
@@ -53,15 +54,17 @@ type PersonalRoleGrant struct {
 
 // PersonalRoleTool is the exact frozen role command and its typed arguments.
 type PersonalRoleTool struct {
-	Name               string                     `json:"name"`
-	Purpose            string                     `json:"purpose"`
-	WhenToUse          string                     `json:"whenToUse"`
-	Command            string                     `json:"command"`
-	Arguments          []PersonalRoleToolArgument `json:"arguments"`
-	ChangesState       bool                       `json:"changesState"`
-	ChecksResult       bool                       `json:"checksResult,omitempty"`
-	ChecksBatch        bool                       `json:"checksBatch,omitempty"`
-	ImageOutputVersion int                        `json:"imageOutputVersion,omitempty"`
+	Name         string                     `json:"name"`
+	Purpose      string                     `json:"purpose"`
+	WhenToUse    string                     `json:"whenToUse"`
+	Command      string                     `json:"command"`
+	Arguments    []PersonalRoleToolArgument `json:"arguments"`
+	ChangesState bool                       `json:"changesState"`
+	ChecksResult bool                       `json:"checksResult,omitempty"`
+	ChecksBatch  bool                       `json:"checksBatch,omitempty"`
+	// Variables lists the registry names required by this command. Values never travel with a tool.
+	Variables          []string `json:"variables,omitempty"`
+	ImageOutputVersion int      `json:"imageOutputVersion,omitempty"`
 	// SkillRef names the Breans skill a command of a computer task's helper comes from (IMPL-085, D-195 item 12); empty for a command
 	// of a role. The computer runs such a command as Work runs a role command, in the helper's working folder; it is no part of the
 	// fingerprint the owner allows or refuses.
@@ -91,6 +94,9 @@ func (g PersonalRoleGrant) Validate() error {
 			tool.WhenToUse == "" || len(tool.WhenToUse) > PersonalRoleToolTextMax || tool.Command == "" || len(tool.Command) > PersonalRoleToolCommandMax ||
 			len(tool.Arguments) > PersonalRoleToolArgumentsMax || tool.ImageOutputVersion < 0 || tool.ImageOutputVersion > PersonalRoleImageOutputVersionPNGBase64V1 ||
 			(tool.ImageOutputVersion != 0 && (tool.ChecksResult || tool.ChecksBatch)) || len(tool.SkillRef) > PersonalRoleSkillRefMax {
+			return ErrInvalidPersonalRoleGrant
+		}
+		if len(tool.Variables) > 0 && (!ws1.ValidVariableNames(tool.Variables) || tool.ChecksResult || tool.ChecksBatch || tool.ImageOutputVersion != 0) {
 			return ErrInvalidPersonalRoleGrant
 		}
 		if _, ok := seen[tool.Name]; ok {
@@ -143,8 +149,24 @@ func (t PersonalRoleTool) ValidateArguments(values map[string]string) error {
 	return nil
 }
 
+// VariableRoleCall binds the owner's choice to one journaled command on the current computer.
+type VariableRoleCall struct {
+	ID        string            `json:"id"`
+	Required  bool              `json:"required"`
+	Arguments map[string]string `json:"arguments,omitempty"`
+}
+
+// A variable runner requires an explicit positive result even on an otherwise authorized role call.
+const (
+	VariableRolePending   = "variable_press_pending"
+	VariableRoleConfirmed = "variable_press_confirmed"
+	VariableRolePermit    = "variable_role_permit"
+)
+
 // PersonalRoleToolHostRequest identifies one tool call by the host's current attempt and fence.
 type PersonalRoleToolHostRequest struct {
+	VariableCallID string `json:"variableCallId,omitempty"`
+	VariablePress  bool   `json:"variablePress,omitempty"`
 	wire.Header
 	AttemptID string            `json:"attemptId"`
 	Fence     int64             `json:"fence"`
@@ -154,6 +176,7 @@ type PersonalRoleToolHostRequest struct {
 
 // PersonalRoleToolCheckRequest asks Messenger to compare the frozen grant with the current task and member binding.
 type PersonalRoleToolCheckRequest struct {
+	VariableCall *VariableRoleCall `json:"variableCall,omitempty"`
 	wire.Header
 	TaskID            string `json:"taskId"`
 	BindingGeneration int64  `json:"bindingGeneration"`
@@ -191,7 +214,7 @@ type PersonalRoleToolHostResponse struct {
 
 // ValidateCall checks only bounded host-call transport data.
 func (r PersonalRoleToolHostRequest) ValidateCall() error {
-	if r.AttemptID == "" || r.Fence < 1 || r.ToolName == "" || len(r.ToolName) > workskillv1.MaxToolName || len(r.Arguments) > PersonalRoleToolArgumentsMax {
+	if len(r.VariableCallID) > 128 || r.VariablePress && r.VariableCallID == "" || r.AttemptID == "" || r.Fence < 1 || r.ToolName == "" || len(r.ToolName) > workskillv1.MaxToolName || len(r.Arguments) > PersonalRoleToolArgumentsMax {
 		return ErrInvalidPersonalRoleGrant
 	}
 	for name, value := range r.Arguments {

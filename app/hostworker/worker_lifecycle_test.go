@@ -167,3 +167,24 @@ func waitReady(t *testing.T, w *hostworker.Worker) {
 		t.Fatal("the worker never became ready")
 	}
 }
+
+func TestVariableRegistryNeedsNoTerminalOrExecutor(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ personal, installed, want bool }{
+		{false, true, false},
+		{true, false, false},
+		{true, true, true},
+	} {
+		link := &pollingLink{}
+		w := hostworker.New(link, hostworker.Config{
+			HostID: "h", Personal: tc.personal, SupportsVariables: tc.installed, Journal: journal(t),
+		}, slog.New(slog.DiscardHandler))
+		if err := w.Register(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		reg := link.registrations[0]
+		if reg.SupportsVariables != tc.want || reg.WorkShell || len(reg.Executors) != 0 {
+			t.Fatalf("personal = %v, installed = %v: variable support = %v, shell = %v, executors = %d", tc.personal, tc.installed, reg.SupportsVariables, reg.WorkShell, len(reg.Executors))
+		}
+	}
+}

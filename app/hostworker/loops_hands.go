@@ -30,15 +30,16 @@ type HandsServerFunc func(context.Context, string, string, providerlogins.Login,
 
 // handsState is the native approval state retained with a thread.
 type handsState struct {
-	Hands        bool   `json:"hands,omitempty"`
-	HandsWord    string `json:"handsWord,omitempty"`
-	HandsWhy     string `json:"handsWhy,omitempty"`
-	TurnHands    bool   `json:"turnHands,omitempty"`
-	OwnFilesTurn string `json:"ownFilesTurn,omitempty"`
-	HandsRefused string `json:"handsRefused,omitempty"`
-	HandsCut     bool   `json:"handsCut,omitempty"`
-	HandsStop    string `json:"handsStop,omitempty"`
-	HandsOpen    bool   `json:"handsOpen,omitempty"`
+	Hands           bool   `json:"hands,omitempty"`
+	HandsWord       string `json:"handsWord,omitempty"`
+	HandsWhy        string `json:"handsWhy,omitempty"`
+	TurnHands       bool   `json:"turnHands,omitempty"`
+	PrivateReadTurn string `json:"privateReadTurn,omitempty"`
+	OwnFilesTurn    string `json:"ownFilesTurn,omitempty"`
+	HandsRefused    string `json:"handsRefused,omitempty"`
+	HandsCut        bool   `json:"handsCut,omitempty"`
+	HandsStop       string `json:"handsStop,omitempty"`
+	HandsOpen       bool   `json:"handsOpen,omitempty"`
 }
 
 // UseHands installs the computer's authority and server builder before Start.
@@ -146,6 +147,10 @@ func (l *AssistantLoops) nativeCall(ctx context.Context, source *loopServer, cal
 		return refuse(loopv1.HandsDeviceConsentRequired)
 	}
 	used, ownWords, foreignTurn, serviceID := st.TurnHands, st.OwnWordsThread, st.ForeignTurn, st.ForeignServiceID
+	if call.Class == "files" || call.Class == "command" {
+		// Native commands can read local files. Record this before permitting execution.
+		s.markPrivateRead(turn)
+	}
 	st.TurnHands, st.HandsRefused = true, ""
 	s.markForeignTurn(turn)
 	if l.save(s) != nil {
@@ -158,7 +163,11 @@ func (l *AssistantLoops) nativeCall(ctx context.Context, source *loopServer, cal
 
 // Older inputs can have a document (or its name alone) without a foreign mark.
 func foreignInputHere(in loopv1.Input) bool {
-	return in.ForeignHere || len(in.Attachments) != 0 || len(in.Images) != 0
+	return in.ForeignHere || privateInput(in)
+}
+
+func privateInput(in loopv1.Input) bool {
+	return len(in.Attachments) != 0 || len(in.Images) != 0
 }
 
 // pauseHandsForRead invalidates the previous grant before exposing outside words.

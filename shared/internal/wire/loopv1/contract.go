@@ -219,6 +219,7 @@ func (m Manifest) completeCatalogue() bool {
 		optional = optional || tool.Name == ToolSearchChat && SearchChatToolProfile(m.ToolProfile)
 		optional = optional || tool.Name == ToolPersonCard && PersonCardToolProfile(m.ToolProfile)
 		optional = optional || m.ToolProfile == ToolProfileGroupText && tool.Name == ToolRemember && tool.SchemaVersion == ThoughtSchemaVersion
+		optional = optional || tool.Name == ToolVariables && computer
 		optional = optional || tool.Name == ToolBreans && BreansToolProfile(m.ToolProfile)
 		if (!optional && !slices.Contains(want, tool.Name)) || tool.Description == "" || tool.SchemaVersion == "" || len(tool.InputSchema) == 0 || names[tool.Name] {
 			return false

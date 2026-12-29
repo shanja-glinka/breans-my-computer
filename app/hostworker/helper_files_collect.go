@@ -20,6 +20,8 @@ import (
 // helperOutEntries bounds how many entries of out are handled one by one; the ones past it are only counted and stay there.
 const helperOutEntries = 1000
 
+const protectedFileNote = "A file was withheld because it may contain a protected computer variable."
+
 // helperCollector turns the entries of the out folder of one helper into the file records of its result.
 type helperCollector struct {
 	// ctx ends with the time all the work with these files shares ([helperFilesDeadline]).
@@ -97,6 +99,9 @@ func (w *Worker) collectHelperFiles(ctx context.Context, attemptID, folder strin
 	var kept, left keptTotal
 	for _, e := range entries {
 		switch {
+		case w.Protected != nil && w.Protected.Contains([]byte(e.Name())):
+			c.notes = append(c.notes, protectedFileNote)
+			continue
 		case e.IsDir():
 			if reason := skippedFolder(e.Name()); reason != "" {
 				c.notes = append(c.notes, "The folder «"+e.Name()+"» was not sent or kept: "+reason+".")
@@ -236,6 +241,10 @@ func (c *helperCollector) file(name string, info fs.FileInfo) {
 	inline, stream := c.fits(info.Size())
 	if inline {
 		if data, err := readSame(c.out, name, info); err == nil {
+			if c.w.Protected != nil && c.w.Protected.Contains(data) {
+				c.notes = append(c.notes, protectedFileNote)
+				return
+			}
 			if c.skillFiles[digestHex(data)] {
 				c.notes = append(c.notes, skillCopyNote(name))
 				return
@@ -275,7 +284,14 @@ func (c *helperCollector) stream(name, at string, size int64, sha string) {
 	c.streamed++
 	f, err := os.Open(at) //nolint:gosec // the copy this run wrote under the state directory
 	if err == nil {
-		err = c.run.send(ordinal, name, f, size, sha)
+		if c.w.Protected != nil && c.w.Protected.Unsafe(contextReader{c.ctx, f}) {
+			_ = f.Close()
+			c.notes = append(c.notes, protectedFileNote)
+			return
+		}
+		if _, err = f.Seek(0, io.SeekStart); err == nil {
+			err = c.run.send(ordinal, name, f, size, sha)
+		}
 		_ = f.Close()
 	}
 	if err != nil {
@@ -303,7 +319,7 @@ func (c *helperCollector) folder(name, zipName string, rest bool, kept, left *ke
 		}
 		return
 	}
-	packed, err := packHelperFolder(c.ctx, c.out, name, c.keepDir, zipName, c.skillFiles)
+	packed, err := packHelperFolder(c.ctx, c.out, name, c.keepDir, zipName, c.skillFiles, c.w.Protected)
 	if len(packed.skipped) > 0 {
 		c.notes = append(c.notes, "From the folder «"+name+"» these were left out of the archive: "+boundedList(packed.skipped)+".")
 	}

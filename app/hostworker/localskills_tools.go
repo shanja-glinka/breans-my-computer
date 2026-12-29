@@ -189,7 +189,7 @@ func (s *LocalSkills) skillRevision(key string) (tree, text string, err error) {
 
 // recordSkillRead keeps in the thread the proof of a skill_read call that returned a skill; it is false when the thread is no longer
 // open here. A later read of the same skill replaces the earlier proof.
-func (l *AssistantLoops) recordSkillRead(threadID string, proof loopv1.SkillReadProof) bool {
+func (l *AssistantLoops) recordSkillRead(threadID string, proof loopv1.SkillReadProof, restricted bool) bool {
 	l.mu.Lock()
 	s := l.threads[threadID]
 	l.mu.Unlock()
@@ -206,6 +206,9 @@ func (l *AssistantLoops) recordSkillRead(threadID string, proof loopv1.SkillRead
 		reads = reads[1:]
 	}
 	previous := s.st.SkillReads
+	if restricted && l.VariablesReady() {
+		s.st.VariableSkillThread = threadID
+	}
 	reads = append(reads, proof)
 	s.st.SkillReads = reads
 	if err := l.save(s); err != nil {
@@ -364,12 +367,23 @@ func (l *AssistantLoops) skillCall(ctx context.Context, req loopv1.ActRequest, c
 		proof.Digest, fingerprint = disk.digest, disk.digest
 	}
 	unchanged := reply.Status == loopv1.SkillReplyUnchanged
+	restricted := skillNeedsRole(*reply.Skill)
+	if unchanged {
+		restricted = true
+		if local != nil {
+			if kept, ok := local.cache.get(reply.Skill.Entry.Ref); ok && kept.Entry.Digest == fingerprint {
+				restricted = skillNeedsRole(kept)
+			}
+		}
+	}
 	if disk == nil && unchanged && fingerprint != "" && delivered == fingerprint {
 		// The same revision is already in this session's context (IMPL-085 review F10); the catalog kept this read, so its proof stands.
-		if !l.recordSkillRead(call.ThreadID, proof) {
+		if !l.recordSkillRead(call.ThreadID, proof, restricted) {
 			return ports.ToolResult{Text: "This turn is over; nothing was read."}
 		}
-		return skillAlreadyInContext(reply.Skill.Entry.Name, reply.Skill.Entry.Ref, skillRevisionLabel(reply.Skill.Entry, fingerprint))
+		result := skillAlreadyInContext(reply.Skill.Entry.Name, reply.Skill.Entry.Ref, skillRevisionLabel(reply.Skill.Entry, fingerprint))
+		result.Foreign = restricted
+		return result
 	}
 	result := skillReadResult(local, disk, *reply.Skill, unchanged)
 	if !result.Success {
@@ -377,10 +391,18 @@ func (l *AssistantLoops) skillCall(ctx context.Context, req loopv1.ActRequest, c
 		return result
 	}
 	// The read and the revision are recorded before the text is handed over, so a computer task of this session can name the skill.
-	if !l.recordSkillRead(call.ThreadID, proof) || !l.markDelivered(call.ThreadID, reply.Skill.Entry.Ref, fingerprint) {
+	if !l.recordSkillRead(call.ThreadID, proof, restricted) || !l.markDelivered(call.ThreadID, reply.Skill.Entry.Ref, fingerprint) {
 		return ports.ToolResult{Text: "This turn is over; nothing was read."}
 	}
+	result.Foreign = result.Foreign || restricted
 	return result
+}
+
+// An enabled third-party command still needs a permission check at invocation.
+func skillNeedsRole(skill skillcatalogv1.ReadResponse) bool {
+	return skill.Entry.Source == skillcatalogv1.SourceCommunity || slices.ContainsFunc(skill.Commands, func(c skillcatalogv1.Command) bool {
+		return !slices.Contains(skill.TrustedToolNames, c.Name)
+	})
 }
 
 // skillAlreadyInContext tells the agent that the revision it asked for is already in its context.

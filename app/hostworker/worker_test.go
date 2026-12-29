@@ -900,3 +900,30 @@ type refusingNativeGuard struct{}
 func (refusingNativeGuard) NativeProductToolsReady(context.Context) error {
 	return errors.New("synthetic native isolation refusal")
 }
+
+type protectedResultCLI struct{ *cli }
+
+func (c protectedResultCLI) Run(ctx context.Context, turn ports.Turn, events chan<- ports.TurnEvent) (ports.TurnResult, error) {
+	result, err := c.cli.Run(ctx, turn, events)
+	result.RawText = "do not send confidential-example"
+	return result, err
+}
+
+func TestComputerVariableResultSettlesWithoutLeakingOrLosingUsage(t *testing.T) {
+	l := &link{}
+	w := registered(t, l, map[string]ports.CLIExecutor{"codex": protectedResultCLI{&cli{l: l, digest: "x"}}})
+	w.Protected = hostworker.ProtectedPatterns{"confidential-example"}
+	w.Handle(t.Context(), envelope())
+	used := false
+	for _, r := range l.receipts {
+		if strings.Contains(string(r.Body), "confidential-example") {
+			t.Fatal("protected value left the host")
+		}
+		if r.Kind == orch.ReceiptUsage {
+			used = true
+		}
+	}
+	if !used || len(l.receipts) == 0 || l.receipts[len(l.receipts)-1].Kind != orch.ReceiptError {
+		t.Fatal("attempt did not settle with usage")
+	}
+}

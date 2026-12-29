@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/projectdeps"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/appledev"
 )
 
 // runRoot is where the folders of the runs lie: a short path, for the sockets in them.
@@ -175,50 +176,21 @@ func within(dir, p string) bool {
 	return p == dir || strings.HasPrefix(p, dir+string(filepath.Separator))
 }
 
-const commandLineTools = "/Library/Developer/CommandLineTools"
-
-// developer is the folder of the developer tools of Apple with its programs and its libraries; "" when there is none. The programs are
-// called there and not in /usr/bin, whose ones write to a cache of the person and stop at an unread licence.
-func developer() (dir, sdk string, bins []string) {
-	if hasDeveloperGit(commandLineTools) {
-		return commandLineTools, commandLineTools + "/SDKs/MacOSX.sdk", []string{commandLineTools + "/usr/bin"}
-	}
-	xcode, err := filepath.EvalSymlinks("/private/var/db/xcode_select_link")
-	if err != nil {
-		xcode = "/Applications/Xcode.app/Contents/Developer"
-	}
-	if !hasDeveloperGit(xcode) {
-		return "", "", nil
-	}
-	return xcode, xcode + "/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk",
-		[]string{xcode + "/usr/bin", xcode + "/Toolchains/XcodeDefault.xctoolchain/usr/bin"}
-}
-
-func hasDeveloperGit(dir string) bool {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return false
-	}
-	defer func() { _ = root.Close() }()
-	_, err = root.Stat("usr/bin/git")
-	return err == nil
-}
-
 func developerRoots() []string {
-	dir, _, _ := developer()
-	if dir == "" || dir == commandLineTools {
+	dir, _, _ := appledev.Find()
+	if dir == "" || dir == appledev.CommandLineTools {
 		return nil // the profile reads /Library/Developer anyway
 	}
 	return []string{filepath.Dir(dir)}
 }
 
 func developerBins() []string {
-	_, _, bins := developer()
+	_, _, bins := appledev.Find()
 	return bins
 }
 
 func developerEnv() []string {
-	dir, sdk, _ := developer()
+	dir, sdk, _ := appledev.Find()
 	if dir == "" {
 		return nil
 	}

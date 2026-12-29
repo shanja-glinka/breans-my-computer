@@ -48,8 +48,12 @@ func (p phone) approve() ws1.DevicesRequest {
 
 // open signs an access to the conversation c1 of host for an hour.
 func (p phone) open(host, challenge string) ws1.DevicesRequest {
+	return p.openFor(host, challenge, time.Hour)
+}
+
+func (p phone) openFor(host, challenge string, ttl time.Duration) ws1.DevicesRequest {
 	p.t.Helper()
-	text, err := devicegrant.Statement{HostID: host, ConversationID: "c1", TTL: time.Hour, Challenge: challenge}.Bytes()
+	text, err := devicegrant.Statement{HostID: host, ConversationID: "c1", TTL: ttl, Challenge: challenge}.Bytes()
 	if err != nil {
 		p.t.Fatal(err)
 	}
@@ -62,7 +66,7 @@ func (p phone) open(host, challenge string) ws1.DevicesRequest {
 	r.FillBytes(raw[:32])
 	s.FillBytes(raw[32:])
 	return ws1.DevicesRequest{
-		Op: ws1.DevicesOpen, DeviceID: p.key.ID(), ConversationID: "c1", TTLSeconds: 3600, Challenge: challenge,
+		Op: ws1.DevicesOpen, DeviceID: p.key.ID(), ConversationID: "c1", TTLSeconds: int64(ttl / time.Second), Challenge: challenge,
 		Signature: base64.RawURLEncoding.EncodeToString(raw),
 	}
 }
@@ -181,12 +185,18 @@ func TestOnlyTheSignatureOfAnApprovedDeviceOpens(t *testing.T) {
 	if !b.Allowed("c1") || b.Allowed("c2") || b.Allowed("") {
 		t.Fatal("it opened something else")
 	}
+	if !b.AccessUntil("c1").Equal(c.now().Add(time.Hour)) || !b.AccessUntil("c2").IsZero() {
+		t.Fatal("wrong signed access deadline")
+	}
 	// The term is counted by the clock of the computer, and a clock set back does not make it longer.
 	c.move(-time.Hour)
 	if b.Allowed("c1") {
 		t.Fatal("a clock set back keeps the access")
 	}
 	c.move(2 * time.Hour)
+	if !b.AccessUntil("c1").IsZero() {
+		t.Fatal("the deadline itself must deny access")
+	}
 	refused("the same signature again", good, ws1.DevicesRefusedChallenge)
 }
 

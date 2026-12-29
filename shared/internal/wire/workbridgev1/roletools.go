@@ -36,6 +36,8 @@ type AssemblyRoleTool struct {
 	Command      string                     `json:"command"`
 	Arguments    []AssemblyRoleToolArgument `json:"arguments"`
 	ChangesState bool                       `json:"changesState"`
+	// Variables names the optional folder and required key of the isolated Wordstat command. Values never travel here.
+	Variables []string `json:"variables,omitempty"`
 	// Foreign marks a command whose current consent the computer checks just before running it. Nil comes from a server that does not
 	// classify commands, and is no word of trust.
 	Foreign *bool `json:"foreign,omitempty"`

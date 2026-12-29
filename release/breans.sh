@@ -14,6 +14,7 @@
 #   breans restart         restart the worker service (interrupts the turns that run now)
 #   breans passcode reset  reset the private-chat code through this connected computer
 #   breans provider-key gemini|deepseek [--remove]  save a local SDK key from stdin or remove it
+#   breans variables [list|set NAME|remove NAME]  manage variables locally, value on stdin only
 #   breans reset           forget this computer's key (to connect it as a new computer)
 #   breans work on|off     run the local Work core beside the worker (off by default; takes effect at the next start)
 #   breans workcore ...    run a command of the local Work core (folder, works, state), after the program checked
@@ -1067,6 +1068,9 @@ check_optional_file() {
 
 reset() (
   check_consent_option "$@"
+  if [ -f "$computer_dir/machine/variables.sealed" ]; then
+    printf '%s\n' 'Reset also deletes the local computer variables.' >&2
+  fi
   confirm_change "${1:-}" "Остановить программу, отключить автозапуск и удалить локальный ключ подключения, сохранив входы Telegram и провайдеров для нового подключения? (y/N)" \
     "Stop the program, turn off autostart and delete the local pairing key, retaining Telegram and provider logins for the next pairing? (y/N)" || return 0
   begin_removal
@@ -1075,7 +1079,7 @@ reset() (
     owned_dir "$computer_dir/machine" || ambiguous_layout "$computer_dir/machine"
   fi
   check_optional_file "$computer_dir/vault.key"
-  set -- "$computer_dir/orch-url" "$computer_dir/machine/device-key.json" "$computer_dir/identity.next" "$computer_dir/machine/machine-key.json" "$computer_dir/identity.json" \
+  set -- "$computer_dir/orch-url" "$computer_dir/machine/device-key.json" "$computer_dir/machine/variables.sealed" "$computer_dir/identity.next" "$computer_dir/machine/machine-key.json" "$computer_dir/identity.json" \
     "$computer_dir/identity.json.tmp" "$computer_dir/host-id" "$computer_dir/executor" "$computer_dir/install-request"
   for file do check_optional_file "$file"; done
   stop_local off
@@ -1241,6 +1245,7 @@ uninstall() (
 help_commands() {
   say "Использование: breans status | diagnostics [--save КАТАЛОГ] | start | stop | autostart on|off | restart | secure | reset [--yes] | uninstall [--yes] | enroll [--use-my-login] | connect | update [--cli] | passcode reset | work on|off | workcore <команда> | folders [allow ПУТЬ|write ИМЯ|readonly ИМЯ|forget ИМЯ] | devices [allow КОД|forget КОД] | logins list|add|confirm|remove | provider-key gemini|deepseek [--remove] | screen install|prepare|start|status|stop" \
     "Usage: breans status | diagnostics [--save DIRECTORY] | start | stop | autostart on|off | restart | secure | reset [--yes] | uninstall [--yes] | enroll [--use-my-login] | connect | update [--cli] | passcode reset | work on|off | workcore <command> | folders [allow PATH|write NAME|readonly NAME|forget NAME] | devices [allow CODE|forget CODE] | logins list|add|confirm|remove | provider-key gemini|deepseek [--remove] | screen install|prepare|start|status|stop"
+  printf '%s\n' '       breans variables [list | set NAME [--kind TYPE] [--purpose TEXT] [--addresses HOST,...|*] | remove NAME]'
 }
 
 # passcode_reset loads only this computer's existing identity and makes one signed call.
@@ -1270,6 +1275,34 @@ machine_action() {
  )
 }
 
+# Used inside a subshell so the terminal is restored even on a failed action.
+hide_input() {
+  input_error="could not hide input in this terminal."
+  if [ -t 0 ]; then
+    tty_saved=$(stty -g 2>/dev/null) || tty_saved=
+    [ -n "$tty_saved" ] || die "$input_error" "$input_error"
+    restore_input_tty() {
+      stty "$tty_saved" 2>/dev/null || true
+      printf '\n' >&2
+    }
+    trap restore_input_tty 0
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    stty -echo 2>/dev/null || die "$input_error" "$input_error"
+  fi
+}
+
+variables_command() (
+  set +x
+  connected_error="the computer is not connected."
+  [ -x "$prog_dir/hostworker" ] && [ -f "$computer_dir/orch-url" ] || die "$connected_error" "$connected_error"
+  if [ "${1:-}" = set ]; then
+    hide_input
+  fi
+  machine_action variables "$@"
+)
+
 # The provider credential goes from stdin directly to the release's hostpair.
 # The terminal stays hidden only while that process reads it, including on interruption.
 provider_key() (
@@ -1288,26 +1321,14 @@ provider_key() (
   fi
   [ "$#" -eq 0 ] || die "ключ вводится только через стандартный ввод." \
     "the key must be provided on standard input."
+  hide_input
   if [ -t 0 ]; then
-    tty_saved=$(stty -g 2>/dev/null) || tty_saved=
-    [ -n "$tty_saved" ] || die "не удалось скрыть ввод ключа в этом терминале." \
-      "could not hide key input in this terminal."
-    restore_provider_tty() {
-      stty "$tty_saved" 2>/dev/null || true
-      printf '\n' >&2
-    }
-    trap restore_provider_tty 0
-    trap 'exit 129' HUP
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-    stty -echo 2>/dev/null || die "не удалось скрыть ввод ключа в этом терминале." \
-      "could not hide key input in this terminal."
     say "Вставьте ключ API и нажмите Enter. Ввод не отображается." \
       "Paste the API key and press Enter. Input is hidden." >&2
   fi
   "$prog_dir/hostpair" -action provider-key -key-root "$computer_dir/machine" -provider "$provider"
   if [ -t 0 ]; then
-    restore_provider_tty
+    restore_input_tty
     trap - 0 HUP INT TERM
   fi
   say "Ключ сохранён на этом компьютере. Чтобы применить изменение, выполните breans restart." \
@@ -1569,6 +1590,7 @@ case "${1:-}" in
   workcore) shift; workcore_command "$@" ;;
   folders) shift; folders "$@" ;;
   devices) shift; devices "$@" ;;
+  variables) shift; with_change variables_command "$@" ;;
   help|--help|-h|'') help_commands ;;
   *) help_commands; exit 2 ;;
 esac

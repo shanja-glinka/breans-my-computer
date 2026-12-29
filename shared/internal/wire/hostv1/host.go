@@ -80,6 +80,8 @@ type Principal struct {
 // RegisterRequest announces a host and its capabilities. Generation grows
 // with every boot and re-registration; Digest fingerprints the inventory.
 type RegisterRequest struct {
+	// SupportsVariables reports support for the computer variable registry independently of terminals and executors.
+	SupportsVariables bool `json:"supportsVariables,omitempty"`
 	// WorkShell is the computer-wide terminal probe result, independent of installed CLIs.
 	WorkShell bool `json:"workShell,omitempty"`
 	wire.Header

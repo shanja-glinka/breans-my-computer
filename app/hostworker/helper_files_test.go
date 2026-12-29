@@ -170,3 +170,29 @@ func TestKeptCopiesAreTrimmedOldestFirst(t *testing.T) {
 		t.Fatalf("a young copy was removed: %v", err)
 	}
 }
+
+// ProtectedPatterns supplies exact byte patterns for delivery tests.
+type ProtectedPatterns []string
+
+func (p ProtectedPatterns) Active() bool { return len(p) > 0 }
+
+func (p ProtectedPatterns) Contains(data []byte) bool {
+	return slices.ContainsFunc(p, func(pattern string) bool { return strings.Contains(string(data), pattern) })
+}
+
+func (p ProtectedPatterns) Unsafe(r io.Reader) bool {
+	data, err := io.ReadAll(r)
+	return err != nil || p.Contains(data)
+}
+
+func TestComputerVariableStaysOutOfHelperFiles(t *testing.T) {
+	w, folder, _, write := helperFilesFixture(t)
+	w.Protected = ProtectedPatterns{"fixture-sample", "Zml4dHVyZS1zYW1wbGU="}
+	write("one.txt", []byte("fixture-sample"))
+	write("report/two.txt", []byte("Zml4dHVyZS1zYW1wbGU="))
+	write("ok.txt", []byte("public"))
+	files, notes, _ := w.collectHelperFiles(t.Context(), "attempt-1", folder, helperRun{Files: 4, FileBytes: loopv1.HelperFileMaxBytes, StreamBytes: loopv1.HelperStreamFileMaxBytes})
+	if len(files) != 1 || files[0].Name != "ok.txt" || !strings.Contains(strings.Join(notes, " "), "protected computer variable") {
+		t.Fatal("unexpected data reached helper results")
+	}
+}

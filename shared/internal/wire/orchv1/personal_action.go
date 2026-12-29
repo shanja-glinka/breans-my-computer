@@ -2,6 +2,13 @@ package orchv1
 
 import "strings"
 
+// SendsDemand reports a command that sends a phrase to Yandex. The same
+// command can serve a Work, so this is separate from PersonalAction.
+func SendsDemand(command string) bool {
+	words := strings.Fields(strings.NewReplacer(`"`, "", "'", "").Replace(command))
+	return len(words) >= 2 && words[0] == "workcore" && words[1] == "demand"
+}
+
 // PersonalAction reports a command of a tool that acts for the owner on their computer outside a folder of a run: "workcore page",
 // "workcore file", "workcore notify" (D-223 item 6) and "workcore note" (D-225 item 8). The server and the computer ask this one function: such a command runs only at
 // the owner's request in their personal conversation.

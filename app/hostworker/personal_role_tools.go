@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/attachment"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/clisupport"
@@ -27,7 +28,7 @@ func protectedRoleProfile(env ports.Envelope) bool {
 
 // ObservationalPersonalRoleTool checks the host's independent allowlist for a read-only role call.
 func ObservationalPersonalRoleTool(tool orchv1.PersonalRoleTool) bool {
-	if tool.ChangesState {
+	if tool.ChangesState || len(tool.Variables) > 0 {
 		return false
 	}
 	argv, fault := clisupport.CommandArgv(tool.Command)
@@ -136,7 +137,7 @@ func (w *Worker) callPersonalRoleTool(ctx context.Context, cancel context.Cancel
 	// Work uses (IMPL-085 review F02, D-156 item 3). The desktop commands of Breans keep the scope of a protected turn.
 	skillRunner, skillRuns := w.cfg.PersonalRoleRunner.(SkillRoleRunner)
 	place, inFolder := helperPlaceFrom(ctx)
-	authored := frozen.SkillRef != "" || protected && !clisupport.IsBreansDesktopCommand(argv)
+	authored := len(frozen.Variables) > 0 || frozen.SkillRef != "" || protected && !clisupport.IsBreansDesktopCommand(argv)
 	if authored && (env.Payload.LoopParent == nil || !env.Payload.LoopParent.Workspace || !inFolder) {
 		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: "This command runs only in the working folder of a computer task's helper, and this run has none, so it was not run. Say so in your report."}, nil
 	}
@@ -147,6 +148,16 @@ func (w *Worker) callPersonalRoleTool(ctx context.Context, cancel context.Cancel
 	if observeOnly && !ObservationalPersonalRoleTool(*frozen) {
 		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: "Only observation is allowed for this task."}, nil
 	}
+	variables, supportsVariables := w.cfg.PersonalRoleRunner.(VariableRoleRunner)
+	if len(frozen.Variables) > 0 {
+		if orchv1.SendsDemand(frozen.Command) && len(env.Payload.Attachments) > 0 {
+			return ports.PersonalRoleToolResult{Code: "tool_refused", Message: privateDemandRefused}, nil
+		}
+		_, observed := ctx.Value(variableReadKey{}).(bool)
+		if !supportsVariables || !variables.VariablesReady() || !observed || env.Payload.WorkAttempt != nil || env.Payload.WorkSession != nil {
+			return ports.PersonalRoleToolResult{Code: "tool_refused", Message: variableBlocked}, nil
+		}
+	}
 	if binder, ok := w.cfg.PersonalRoleRunner.(SkillCallBinder); ok && authored {
 		bound, refusal := binder.BindSkillCall(ctx, frozen.Command, env.Payload.LoopParent)
 		if refusal != "" {
@@ -154,21 +165,35 @@ func (w *Worker) callPersonalRoleTool(ctx context.Context, cancel context.Cancel
 		}
 		ctx = bound
 	}
-	allowed, reason, ownerWords, err := link.PersonalRoleTool(ctx, env.AttemptID, env.Fence, call.ToolName, call.Arguments)
-	if err != nil {
-		if w.log != nil {
-			w.log.WarnContext(ctx, "personal role authority check failed", slog.String("attempt", env.AttemptID), slog.String("reason", roleAuthorityFailure(err)))
-		}
-		return ports.PersonalRoleToolResult{Code: "role_authority_unavailable", Message: "The current role permission could not be checked, so the command was not run."}, nil
+	if w.Protected != nil && w.Protected.Contains([]byte(frozen.Command)) {
+		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: variableBlocked}, nil
 	}
-	if !allowed {
-		if reason == "computer_update_required" {
-			return ports.PersonalRoleToolResult{Code: reason, Message: fileChangeUpdateText}, nil
+	for _, value := range call.Arguments {
+		if w.Protected != nil && w.Protected.Contains([]byte(value)) {
+			return ports.PersonalRoleToolResult{Code: "tool_refused", Message: variableBlocked}, nil
 		}
-		if reason == "" {
-			reason = "role permission denied"
+	}
+	var ownerWords string
+	if len(frozen.Variables) == 0 {
+		var allowed bool
+		var reason string
+		var err error
+		allowed, reason, ownerWords, err = link.PersonalRoleTool(ctx, env.AttemptID, env.Fence, call.ToolName, call.Arguments)
+		if err != nil {
+			if w.log != nil {
+				w.log.WarnContext(ctx, "personal role authority check failed", slog.String("attempt", env.AttemptID), slog.String("reason", roleAuthorityFailure(err)))
+			}
+			return ports.PersonalRoleToolResult{Code: "role_authority_unavailable", Message: "The current role permission could not be checked, so the command was not run."}, nil
 		}
-		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: reason}, nil
+		if !allowed {
+			if reason == "computer_update_required" {
+				return ports.PersonalRoleToolResult{Code: reason, Message: fileChangeUpdateText}, nil
+			}
+			if reason == "" {
+				reason = "role permission denied"
+			}
+			return ports.PersonalRoleToolResult{Code: "tool_refused", Message: reason}, nil
+		}
 	}
 	changesFiles := orchv1.ChangesFiles(frozen.Command)
 	fileChange, binds := w.cfg.PersonalRoleRunner.(fileChangeBinder)
@@ -192,7 +217,7 @@ func (w *Worker) callPersonalRoleTool(ctx context.Context, cancel context.Cancel
 	if err != nil {
 		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: "The local role audit could not be written, so the command was not run."}, nil
 	}
-	allowed, err = policy.PersonalRoleToolAllowed(ctx, authority.BudgetOwnerID, fingerprint)
+	allowed, err := policy.PersonalRoleToolAllowed(ctx, authority.BudgetOwnerID, fingerprint)
 	if err != nil {
 		_ = audit.FinishPersonalRoleTool(context.WithoutCancel(ctx), env.AttemptID, env.Fence, auditRecord.ID, ports.PersonalRoleToolOutcomePolicyUnavailable)
 		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: "The local role permission could not be checked, so the command was not run."}, nil
@@ -205,12 +230,25 @@ func (w *Worker) callPersonalRoleTool(ctx context.Context, cancel context.Cancel
 		_ = audit.FinishPersonalRoleTool(context.WithoutCancel(ctx), env.AttemptID, env.Fence, auditRecord.ID, ports.PersonalRoleToolOutcomeCancelled)
 		return ports.PersonalRoleToolResult{Code: "tool_refused", Message: "The task was cancelled before the command started."}, nil
 	}
+	if len(frozen.Variables) > 0 {
+		authorized := authorizeVariableRole(ctx, link, variables, env, call, auditRecord.ID)
+		if authorized != nil {
+			allowed, err = policy.PersonalRoleToolAllowed(authorized, authority.BudgetOwnerID, fingerprint)
+		}
+		if authorized == nil || err != nil || !allowed {
+			_ = audit.FinishPersonalRoleTool(context.WithoutCancel(ctx), env.AttemptID, env.Fence, auditRecord.ID, ports.PersonalRoleToolOutcomeRefused)
+			return ports.PersonalRoleToolResult{Code: "tool_refused", Message: variableBlocked}, nil
+		}
+		ctx = authorized
+	}
 	if changesFiles {
 		ctx = fileChange.WithFileChange(ctx, env.AttemptID, ownerWords)
 		defer w.cfg.FileChanges.Wake()
 	}
 	var result ports.PersonalRoleToolResult
 	switch {
+	case len(frozen.Variables) > 0:
+		result = variables.RunVariableRole(ctx, env.Payload.LoopParent, place.Folder, *frozen, call.Arguments)
 	case authored:
 		result, err = skillRunner.RunSkillPersonalRole(ctx, place.Folder, place.TurnDir, *frozen, call.Arguments)
 	case protected:
@@ -252,4 +290,45 @@ func (w *Worker) callPersonalRoleTool(ctx context.Context, cancel context.Cancel
 		return ports.PersonalRoleToolResult{Allowed: true, Code: "tool_execution_unknown", Message: "The command may have run; its result was not durably recorded, so this turn is ending."}, nil
 	}
 	return result, nil
+}
+
+// authorizeVariableRole waits only for this journaled call and never accepts a legacy approval.
+func authorizeVariableRole(ctx context.Context, link ports.PersonalRoleToolLink, runner VariableRoleRunner, env ports.Envelope, call ports.PersonalRoleToolCall, id string) context.Context {
+	checks, ok := link.(ports.VariableRoleLink)
+	foreign, observed := ctx.Value(variableReadKey{}).(bool)
+	if !ok || !observed || id == "" {
+		return nil
+	}
+	in := orchv1.PersonalRoleToolHostRequest{Header: wire.V1(), AttemptID: env.AttemptID, Fence: env.Fence, ToolName: call.ToolName, Arguments: call.Arguments, VariableCallID: id, VariablePress: foreign}
+	for ctx.Err() == nil {
+		eligible, press := runner.VariableRoleAccess(env.Payload.LoopParent)
+		if !eligible {
+			return nil
+		}
+		in.VariablePress = in.VariablePress || press
+		out, err := checks.ConfirmVariableRole(ctx, in)
+		if err != nil {
+			return nil
+		}
+		if out.Allowed {
+			switch out.Reason {
+			case orchv1.VariableRoleConfirmed:
+				return context.WithValue(ctx, variableApprovedKey{}, true)
+			case orchv1.VariableRolePermit:
+				if !in.VariablePress {
+					return ctx
+				}
+			}
+			return nil
+		}
+		if out.Reason != orchv1.VariableRolePending {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(2 * time.Second):
+		}
+	}
+	return nil
 }

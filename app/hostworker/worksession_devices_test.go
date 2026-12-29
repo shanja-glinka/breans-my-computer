@@ -19,9 +19,11 @@ import (
 // everyAccess stands for a person who opened everything, in the tests of what comes after that.
 type everyAccess struct{}
 
-func (everyAccess) Allowed(string) bool { return true }
-func (everyAccess) Closed() []string    { return nil }
-func (everyAccess) Ended(string)        {}
+func (everyAccess) Allowed(string) bool                                      { return true }
+func (everyAccess) AccessUntil(string) time.Time                             { return time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC) }
+func (everyAccess) WatchAccess(string, time.Time, context.CancelFunc) func() { return func() {} }
+func (everyAccess) Closed() []string                                         { return nil }
+func (everyAccess) Ended(string)                                             {}
 func (everyAccess) Handle(context.Context, ws1.DevicesRequest) ws1.DevicesReply {
 	return ws1.DevicesReply{}
 }
@@ -29,9 +31,30 @@ func (everyAccess) Handle(context.Context, ws1.DevicesRequest) ws1.DevicesReply 
 // setAccess holds the accesses of one test.
 type setAccess struct {
 	open, closed []string
+	until        time.Time
 }
 
-func (s *setAccess) Allowed(id string) bool { return slices.Contains(s.open, id) }
+func (s *setAccess) Allowed(id string) bool { return !s.AccessUntil(id).IsZero() }
+
+func (s *setAccess) AccessUntil(id string) time.Time {
+	if !slices.Contains(s.open, id) {
+		return time.Time{}
+	}
+	if s.until.IsZero() {
+		return everyAccess{}.AccessUntil(id)
+	}
+	if !time.Now().Before(s.until) {
+		return time.Time{}
+	}
+	return s.until
+}
+
+func (s *setAccess) WatchAccess(id string, until time.Time, cancel context.CancelFunc) func() {
+	if !until.Equal(s.AccessUntil(id)) {
+		cancel()
+	}
+	return func() {}
+}
 
 func (s *setAccess) Closed() []string { return slices.Clone(s.closed) }
 

@@ -103,6 +103,18 @@ linters:
               desc: adapters do not import other adapters
             - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
               desc: adapters do not import other adapters
+        adapter-boundary-variablerun:
+          list-mode: lax
+          files:
+            - "**/adapters/variablerun/**"
+            - "!$test"
+          allow:
+            - github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/variablerun
+          deny:
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/internal/adapters
+              desc: adapters do not import other adapters
+            - pkg: github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters
+              desc: adapters do not import other adapters
         adapter-boundary-worksqlite:
           list-mode: lax
           files:

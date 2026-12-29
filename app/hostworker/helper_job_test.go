@@ -439,3 +439,23 @@ func TestALiveTurnHoldsTheComputerAwake(t *testing.T) {
 		t.Fatalf("holds after the turn: %d", held)
 	}
 }
+
+func TestComputerVariableReplayClosesJobWithoutUploadingFiles(t *testing.T) {
+	server := &jobServer{upload: func(int) error { return wire.NewError(wire.CodeUnavailable, "") }}
+	w := jobWorker(server, t.TempDir())
+	a := leg(t, w, "leg-1", 1, func(folder string) {
+		put(t, folder, "out/private-archive.bin", bytes.Repeat([]byte("a"), loopv1.HelperFileMaxBytes+1))
+	})
+	root := a.job.root
+	if _, ok := w.readDelivery(root); !ok {
+		t.Fatal("missing pending delivery")
+	}
+	restarted := jobWorker(server, w.cfg.StateRoot)
+	restarted.Protected = ProtectedPatterns{"private-archive", "executor_error", "readForeign"}
+	restarted.loadDeliveries()
+	server.upload = nil
+	restarted.deliverJob(t.Context(), root)
+	if _, ok := restarted.readDelivery(root); ok || len(server.got) != 0 || len(server.taken) != 1 || server.taken[0].Kind != orch.ReceiptError || bytes.Contains(server.taken[0].Body, []byte("private-archive")) {
+		t.Fatal("protected replay blocked the next leg or sent private content")
+	}
+}

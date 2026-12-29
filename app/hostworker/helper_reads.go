@@ -7,11 +7,12 @@ import (
 	"sync/atomic"
 )
 
-// helperReads remembers only whether the run was observable and whether it read foreign material.
+// helperReads records evidence without retaining the observed paths or commands.
 type helperReads struct {
-	folder   string
-	foreign  atomic.Bool
-	complete atomic.Bool
+	folder      string
+	privateRead func()
+	foreign     atomic.Bool
+	complete    atomic.Bool
 }
 
 func (r *helperReads) Foreign()  { r.foreign.Store(true) }
@@ -21,38 +22,50 @@ func (r *helperReads) report() *bool {
 	return new(!r.complete.Load() || r.foreign.Load())
 }
 
+func (r *helperReads) privateFile() {
+	r.Foreign()
+	if r.privateRead != nil {
+		r.privateRead()
+	}
+}
+
 // File accepts the run's own paths, including absolute spellings used by the CLIs.
 func (r *helperReads) File(name string) {
 	if r.folder == "" || name == "" || strings.Contains(name, "\x00") || strings.Contains("/"+name+"/", "/../") {
-		r.Foreign()
+		r.privateFile()
 		return
 	}
 	if filepath.IsAbs(name) {
 		rel, err := filepath.Rel(r.folder, name)
 		if err != nil {
-			r.Foreign()
+			r.privateFile()
 			return
 		}
 		name = rel
 	}
 	if !filepath.IsLocal(name) {
-		r.Foreign()
+		r.privateFile()
 		return
 	}
 	root, err := os.OpenRoot(r.folder)
 	if err != nil {
-		r.Foreign()
+		r.privateFile()
 		return
 	}
 	defer root.Close() //nolint:errcheck // directory handle
 	if _, err := root.Stat(name); err != nil && !os.IsNotExist(err) {
-		r.Foreign()
+		r.privateFile()
 	}
 }
 
 // Command recognizes simple workspace operations and runs of the helper's own files.
 // Command substitutions, arbitrary inline programs and unknown commands provide no proof.
 func (r *helperReads) Command(command string) {
+	// Even a workspace script can read private data. Its local classification
+	// below only governs the ordinary confirmation policy.
+	if r.privateRead != nil {
+		r.privateRead()
+	}
 	cmd := strings.TrimSpace(command)
 	for _, shell := range []string{"/bin/zsh", "/bin/bash", "/bin/sh", "zsh", "bash", "sh"} {
 		if rest, ok := strings.CutPrefix(cmd, shell+" -lc "); ok {

@@ -165,6 +165,10 @@ func executorOf(executor string) string {
 
 // AssistantLoops runs the assistant sessions of one host. It implements [ports.CommandHandler] for the loop command kinds.
 type AssistantLoops struct {
+	// Protected checks outgoing data against variables used on this computer.
+	Protected   VariableProtection
+	variables   VariableRegistry
+	runVariable VariableRunner
 	// principals maps a session key to the principal its session was made for; workDir reads it, so the callers of workDir keep its
 	// key-only signature (IMPL-083 F01).
 	principals sync.Map
@@ -255,6 +259,8 @@ type loopServer struct {
 }
 
 type loopSession struct {
+	variableCall    *variableCall
+	variableParents map[string]variableParent
 	handsUpdate     bool
 	handsStopMu     sync.Mutex
 	handsLaunchMu   sync.Mutex
@@ -328,6 +334,11 @@ type loopEvent struct {
 
 // loopState is what a session keeps on disk.
 type loopState struct {
+	// VariableSkillThread has seen a command requiring the signed role path.
+	VariableSkillThread string `json:"variableSkillThread,omitempty"`
+	VariableQuestion    string `json:"variableQuestion,omitempty"`
+	VariableDigest      string `json:"variableDigest,omitempty"`
+	VariableBoot        string `json:"variableBoot,omitempty"`
 	handsState
 	Key            string `json:"key"`
 	ConversationID string `json:"conversationId"`
@@ -586,6 +597,10 @@ func (l *AssistantLoops) loadState(ctx context.Context) error {
 			continue
 		}
 		writeChanged, dropped := false, 0
+		if st.VariableBoot != "" && differentBoot(st.VariableBoot, systemBootID()) {
+			st.VariableBoot = ""
+			writeChanged = true
+		}
 		for id, in := range st.Inputs {
 			// A record without its input cannot be given or reported; it is dropped (review F25).
 			if in == nil || in.Args.Input.CommandID != id {
@@ -1456,6 +1471,9 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 	in.Given, in.ThreadID = true, thread
 	here := foreignInputHere(args.Input)
 	in.ForeignContext = !args.Manifest.GenerateImages && (here || args.Input.Foreign && (fresh || strings.TrimSpace(args.Input.CatchUp) != ""))
+	if s.st.ActiveTurn != "" && privateInput(args.Input) {
+		s.markPrivateRead(s.st.ActiveTurn)
+	}
 	if in.ForeignContext && s.st.ActiveTurn != "" {
 		s.st.ForeignTurn, s.st.ForeignServiceID = s.st.ActiveTurn, ""
 	}
@@ -1541,6 +1559,7 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 		l.unGive(s, id)
 		s.mu.Lock()
 		s.refusedTurn, s.refusedAt = expected, l.cfg.Now()
+		s.stopTurnVariable(expected)
 		s.mu.Unlock()
 		return false
 	}
@@ -1611,6 +1630,9 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 			s.st.HandsStop = handsOwnerStop
 		}
 		s.events = append(s.events, loopEvent{Kind: ports.AgentTurnCompleted, ThreadID: thread, TurnID: turn, Status: "interrupted"})
+	}
+	if privateInput(args.Input) {
+		s.markPrivateRead(turn)
 	}
 	if in.ForeignContext {
 		s.st.ForeignTurn, s.st.ForeignServiceID = turn, ""
@@ -2142,6 +2164,7 @@ func (l *AssistantLoops) threadFor(ctx context.Context, s *loopSession, srv *loo
 	s.st.Hands = args.Manifest.Hands
 	s.st.Opened = false
 	s.st.ComputerSkills, s.st.OwnerCard = false, false
+	s.st.VariableSkillThread = ""
 	s.st.SkillReads = nil
 	s.st.SkillDelivered = nil
 	s.st.OwnWordsThread = id
@@ -2279,6 +2302,7 @@ func (l *AssistantLoops) consume(srv *loopServer) {
 		}
 		if ev.Kind == ports.AgentTurnCompleted && srv.hands && s.server == srv && ev.TurnID == s.st.ActiveTurn {
 			s.handsEnding = ev.TurnID
+			s.stopTurnVariable(ev.TurnID)
 		}
 		if ev.Kind == ports.AgentToolCallStarted && webSearchTool(ev.Tool) && s.st.ThreadID == ev.ThreadID && s.markForeignTurn(ev.TurnID) {
 			_ = l.save(s)
@@ -2340,7 +2364,11 @@ func (l *AssistantLoops) applyEvents(s *loopSession) {
 			s.seen[ev.ClientMessageID] = true
 		case ports.AgentMessageCompleted:
 			if ev.TurnID == s.st.ActiveTurn {
-				s.st.LastText = ev.Text
+				if l.Protected != nil && l.Protected.Contains([]byte(ev.Text)) {
+					s.st.LastText = "[redacted]"
+				} else {
+					s.st.LastText = ev.Text
+				}
 				stage = l.firstOutput(s)
 			}
 		case ports.AgentImageCompleted:
@@ -2393,6 +2421,7 @@ func (l *AssistantLoops) finishTurn(s *loopSession, ev ports.AgentEvent) {
 	s.mu.Lock()
 	thread, turn, kind, text := s.st.ThreadID, s.st.ActiveTurn, s.st.TurnKind, strings.TrimSpace(s.st.LastText)
 	s.handsEnding = turn
+	s.stopTurnVariable(turn)
 	if s.st.HandsStop != "" {
 		ev.Status = "interrupted"
 	}

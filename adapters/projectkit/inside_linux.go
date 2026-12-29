@@ -13,6 +13,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/tlshello"
 )
 
 // webSocket is where an installation finds the proxy of this computer, webAddress where its programs look for it: they speak to an
@@ -49,7 +51,7 @@ func enter(argv []string, stderr io.Writer) int {
 				_ = conn.Close()
 				return
 			}
-			join(conn, out)
+			tlshello.Join(conn, out)
 		})
 	}
 	// The signals of the group reach the command too; this process ends after it, with its code.
@@ -99,7 +101,7 @@ func toPort(conn net.Conn) {
 				_ = up.Close()
 				break
 			}
-			join(conn, up)
+			tlshello.Join(conn, up)
 			return
 		}
 	}

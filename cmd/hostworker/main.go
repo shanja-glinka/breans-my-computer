@@ -23,6 +23,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/redact"
+
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/personalkey"
 
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/webpage"
@@ -52,11 +54,15 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/ownerdesk"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/ownlogin"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/productmcp"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/roletoolrun"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/telegrammcp"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/variablerun"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/workparticipantmcp"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/worksession"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/worksqlite"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/hostworker"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/variables"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/cmd/internal/demand"
 )
 
 // buildRelease is the release label of this build, set by release/build.sh with -ldflags. It is the default of
@@ -72,6 +78,9 @@ func main() {
 		os.Exit(1)
 	}
 	runFakeSession()
+	if len(os.Args) >= 3 && os.Args[1] == "-action" && os.Args[2] == "variables" {
+		os.Exit(variablesAction(os.Args[3:]))
+	}
 	if code, ok := personalActionMain(os.Args[1:]); ok {
 		os.Exit(code)
 	}
@@ -123,7 +132,8 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	proc, err := telemetry.Boot(ctx, "hostworker", os.Stderr, cfg.LogLevel)
+	var protected redact.Index
+	proc, err := telemetry.Boot(ctx, "hostworker", redact.LogWriter{Out: os.Stderr, Index: &protected}, cfg.LogLevel)
 	if err != nil {
 		return err
 	}
@@ -441,10 +451,34 @@ func run() error {
 		return err
 	}
 	var devices hostworker.DeviceAccess
-	if workSessions != nil && cfg.PersonalKeyRoot != "" {
+	var registry *variables.Registry
+	var supportsVariables bool
+	deviceLink := workSessions
+	if deviceLink == nil && cfg.PersonalKeyRoot != "" && cfg.VaultKeyID == config.DeviceVaultID && !cfg.Fake {
+		relay, err := hostclient.NewTerminalLink(cfg.OrchURL, cfg.HostID, signer)
+		if err != nil {
+			return err
+		}
+		account, err := worksession.LookupAccount()
+		if err != nil {
+			return err
+		}
+		deviceLink = hostworker.NewDeviceLink(relay, account.Home, logger)
+	}
+	if deviceLink != nil && cfg.PersonalKeyRoot != "" {
 		// The owner's computer opens full access, terminals and its screen by the signature of an approved device alone (IMPL-125).
-		devices = deviceBook(state, cfg.HostID, logger)
-		workSessions.UseDevices(devices)
+		book := deviceBook(state, cfg.HostID, logger)
+		devices = book
+		if cfg.VaultKeyID == config.DeviceVaultID {
+			registry = personalkey.NewVariableRegistry(cfg.PersonalKeyRoot, cfg.HostID, book)
+			if err := registry.Protect(protected.Add); err != nil {
+				// Keep the device channel alive to report a storage refusal and
+				// retry a temporarily locked vault on the next local snapshot.
+				logger.Warn("variable registry unavailable")
+			}
+			supportsVariables = deviceLink.UseVariables(registry)
+		}
+		deviceLink.UseDevices(devices)
 	}
 	transfers, err := newTransferWorker(cfg, state, signer, isolation)
 	if err != nil {
@@ -605,11 +639,21 @@ func run() error {
 	}
 	var hands *handsProbe
 	if assistant != nil && devices != nil {
-		home := workSessions.ComputerHome()
+		home := deviceLink.ComputerHome()
 		if filepath.IsAbs(home) {
 			hands = newHandsProbe(ctx, runner, bins, loginRegistry, filepath.Join(state, "assistant"), home, desktopWrapper, ownProviderEnv(baseEnv, cfg.ClaudeBin), cfg.Fake, logger)
 			assistant.UseHands(home, devices, hands.server, hands.invalidate, hands.threadFiles)
-			workSessions.UseAssistantHands(assistant)
+			if registry != nil {
+				assistant.Protected = &protected
+				assistant.UseVariables(registry, func(ctx context.Context, argv []string, dir string, values map[string]string, addresses []string) (string, error) {
+					protected.Add(values)
+					if len(argv) >= 2 && argv[0] == "workcore" && argv[1] == "demand" {
+						return demand.Run(ctx, workCoreDir, roletoolrun.DemandRequest(ctx), false, argv, values, addresses)
+					}
+					return variablerun.Run(ctx, argv, dir, values, addresses)
+				})
+			}
+			deviceLink.UseAssistantHands(assistant)
 		}
 	}
 	// A system host announces the loop only for the executors it runs in isolation (IMPL-083 F01); a personal computer announces as before.
@@ -749,7 +793,7 @@ func run() error {
 	}
 	var personalRoleCommandRunner ports.PersonalRoleCommandRunner
 	if workCoreDir != "" {
-		personalRoleCommandRunner = personalRoleRunner{policy: worksqlite.NewPersonalRolePolicy(workCoreDir), journal: journal}
+		personalRoleCommandRunner = personalRoleRunner{assistant: assistant, policy: worksqlite.NewPersonalRolePolicy(workCoreDir), journal: journal}
 	}
 	var fileChanges *hostworker.FileChanges
 	if cfg.PersonalKeyRoot != "" {
@@ -784,8 +828,16 @@ func run() error {
 		}
 		return exec, true
 	})
+	var noteWorkRead func(context.Context, string) error
+	if cfg.PersonalKeyRoot != "" && cfg.VaultKeyID == config.DeviceVaultID {
+		noteWorkRead = func(ctx context.Context, executionID string) error {
+			return demand.NoteWorkRead(ctx, workCoreDir, executionID)
+		}
+	}
 	worker = hostworker.New(link, hostworker.Config{
-		Logins: loginRoutes, LoginExecutor: loginExec,
+		NoteWorkRead:          noteWorkRead,
+		NoteHelperPrivateRead: assistant.NoteHelperPrivateRead,
+		Logins:                loginRoutes, LoginExecutor: loginExec,
 		DiscussionLink: loopLink,
 		Stage: func(ctx context.Context, s hostworker.TurnStage) {
 			writeHostTurnStage(ctx, proc.Telemetry, logger, s)
@@ -816,17 +868,19 @@ func run() error {
 		// announces cross_person_safe_v1 yet: an executor is declared here only after its profile is checked on
 		// the pinned binary itself (IMPL-059 acceptance), so participants' turns on an owner's computer are
 		// refused until then.
-		CrossPerson:         map[string]bool{},
-		AssistantLoop:       assistant != nil,
-		AssistantExecutor:   assistantExecutor,
-		AssistantWriteFence: assistant.SupportsWriteFence,
-		AssistantHandsProbe: hands.observe,
-		AssistantHandsReady: hands.ready,
+		CrossPerson:             map[string]bool{},
+		AssistantLoop:           assistant != nil,
+		AssistantExecutor:       assistantExecutor,
+		AssistantWriteFence:     assistant.SupportsWriteFence,
+		AssistantVariablesReady: assistant.VariablesReady,
+		AssistantHandsProbe:     hands.observe,
+		AssistantHandsReady:     hands.ready,
 		StartupProbesPending: func() bool {
 			return hands.pending() || workCore != nil && !workCore.Live()
 		},
 		ComputerUseCommand: codexComputerUseBridge(),
 		KeepAwake:          keepAwake,
+		SupportsVariables:  supportsVariables,
 		Personal:           cfg.PersonalKeyRoot != "", ToolServers: productmcp.Factory{},
 		ReadPage: func(ctx context.Context, address string) (string, string, string, error) {
 			page, err := webpage.Read(ctx, address)
@@ -844,7 +898,11 @@ func run() error {
 	// The file calls carry the registration generation of this process from now on (IMPL-084 phase 4-O4 C3).
 	registration.set(worker.Generation)
 	// A helper of a computer task runs by the skills of this computer its task named: their folders are copied into its working folder.
+	worker.Protected = &protected
 	worker.UseLocalSkills(localSkills)
+	if workSessions == nil && deviceLink != nil {
+		loops.Go(deviceLink.RunDeviceLink)
+	}
 	if workSessions != nil {
 		if workHost != nil && workHost.Shell != nil {
 			sup := &hostworker.ShellSupport{Host: workHost, Launcher: workHost.Shell.Launcher, Verified: worker.ShellVerified}

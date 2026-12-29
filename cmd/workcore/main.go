@@ -85,6 +85,9 @@ Commands:
             and its fingerprint; tools refuse DIGEST forbids that exact command on this computer, and tools allow DIGEST
             removes the refusal (a prefix of at least 8 characters of the fingerprint will do). A tool runs without any
             permission step unless you refused its exact command here. The site cannot refuse or allow.
+  demand    Yandex Wordstat through the owner's computer registry. Paid, read-only requests:
+            top PHRASE REGION COUNT | trend PHRASE REGION day|week|month | regions PHRASE.
+            REGION is a Yandex region ID or all. COUNT is 1 to 2000.
   doc       the program of the skill "Документы и таблицы" (D-179), in Russian: doc read|part|sheets|range|find|fields
             shows .docx, .xlsx, .pptx, .pdf, .csv/.tsv and text files as text; doc fill|from-text|from-table|change makes a
             new .docx or .xlsx and never writes over a file. A role tool runs it with the place it may use (WORKCORE_TOOL_WORK_FOLDER,
@@ -185,6 +188,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return folderCommand(ctx, rest, stdout, stderr)
 	case "tools":
 		return toolsCommand(ctx, rest, stdout, stderr)
+	case "demand":
+		return demandCommand(ctx, rest, stdout, stderr)
 	case "doc":
 		return docCommand(ctx, rest, stdout, stderr)
 	case "video":

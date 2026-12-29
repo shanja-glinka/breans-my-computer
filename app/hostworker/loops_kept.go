@@ -89,7 +89,7 @@ func (l *AssistantLoops) setAside(s *loopSession, args loopv1.InputArgs) {
 	if talk || st.Talk {
 		l.retireAside(s)
 	}
-	if talk || !st.Talk || !l.keepsThreads() || wire.APIExecutor(st.Executor) || !st.Opened || st.LastTurn.IsZero() {
+	if talk || !st.Talk || st.VariableSkillThread == st.ThreadID || !l.keepsThreads() || wire.APIExecutor(st.Executor) || !st.Opened || st.LastTurn.IsZero() {
 		l.retireThread(s)
 	} else {
 		st.Aside = &asideThread{

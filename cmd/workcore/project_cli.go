@@ -21,6 +21,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/gitbox"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/projectkit"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/roletoolexec"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/variablerun"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/webpage"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/projectjobs"
 )
@@ -118,6 +119,9 @@ func runProject(ctx context.Context, args []string, stdout, stderr io.Writer, en
 			return exitUsage
 		}
 		return exitOK
+	}
+	if len(args) == 1 && args[0] == variablerun.InsideCommand {
+		return variablerun.Inside()
 	}
 	if args[0] == projectInside {
 		return projectkit.Inside(args[1:], stderr)

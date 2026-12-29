@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/clisupport"
+	ws1 "github.com/shanja-glinka/agent-threads/services/main/internal/wire/worksessionv1"
 )
 
 // The bounds and the form of the tools the role author writes for a role (IMPL-070 B4, D-128 item 3). A tool is DATA of a
@@ -81,8 +82,9 @@ type Tool struct {
 	// the fixed version of the tree when every part of a batch delegated in one step is handed in and through its own checks and
 	// reviews, not at every hand-in. A tool is a check of the result or a check of the batch, never both.
 	ChecksBatch bool `json:"checksBatch,omitempty"`
-	// ImageOutputVersion selects a bounded, typed image result. Zero keeps the legacy text result; version 1 is the strict
-	// image/png plus standard-base64 JSON envelope delivered as typed MCP image content by the local role executor.
+	// Variables lists the registry names required by this command. Values never travel with a tool.
+	Variables []string `json:"variables,omitempty"`
+	// ImageOutputVersion selects the bounded PNG envelope. Variable commands return only text.
 	ImageOutputVersion int `json:"imageOutputVersion,omitempty"`
 }
 
@@ -166,7 +168,7 @@ func Placeholders(argv []string) ([]string, error) {
 func (t Tool) Argv() ([]string, error) { return CommandArgv(t.Command) }
 
 // Fingerprint identifies a tool for the confirmation of the owner and for its execution: the hex SHA-256 of the canonical JSON
-// of its name, command, arguments (name and required, by name) and changesState, and checksResult and checksBatch when they are set. The purpose, the when-to-use text and the
+// of its name, command, arguments (name and required, by name) and changesState, sorted variable names, image version and check flags when set. The purpose, the when-to-use text and the
 // descriptions are words for people and do not change it; a changed command, argument or state does.
 func (t Tool) Fingerprint() string {
 	type arg struct {
@@ -178,19 +180,22 @@ func (t Tool) Fingerprint() string {
 		args = append(args, arg{a.Name, a.Required})
 	}
 	slices.SortFunc(args, func(x, y arg) int { return strings.Compare(x.Name, y.Name) })
+	variables := slices.Clone(t.Variables)
+	slices.Sort(variables)
 	// A struct of strings, bools and a slice of them always marshals.
 	// checksResult is part of what the owner allows: a tool the computer runs by itself at every hand-in is another permission
 	// than one an agent calls. It is left out when false, so the fingerprint of a tool that is not a check stays what it was; so is
 	// checksBatch (IMPL-072).
 	raw, _ := json.Marshal(struct {
-		Name               string `json:"name"`
-		Command            string `json:"command"`
-		Arguments          []arg  `json:"arguments"`
-		ChangesState       bool   `json:"changesState"`
-		ChecksResult       bool   `json:"checksResult,omitempty"`
-		ChecksBatch        bool   `json:"checksBatch,omitempty"`
-		ImageOutputVersion int    `json:"imageOutputVersion,omitempty"`
-	}{t.Name, t.Command, args, t.ChangesState, t.ChecksResult, t.ChecksBatch, t.ImageOutputVersion})
+		Name               string   `json:"name"`
+		Command            string   `json:"command"`
+		Arguments          []arg    `json:"arguments"`
+		ChangesState       bool     `json:"changesState"`
+		ChecksResult       bool     `json:"checksResult,omitempty"`
+		ChecksBatch        bool     `json:"checksBatch,omitempty"`
+		Variables          []string `json:"variables,omitempty"`
+		ImageOutputVersion int      `json:"imageOutputVersion,omitempty"`
+	}{t.Name, t.Command, args, t.ChangesState, t.ChecksResult, t.ChecksBatch, variables, t.ImageOutputVersion})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
@@ -232,6 +237,13 @@ func ValidateTools(tools []Tool) ([]Tool, error) {
 			// The check of a batch runs once for the whole batch, without an agent: it takes no value and is not a check of one result.
 			return nil, toolsErr(CodeToolsInvalid, "a check of the batch takes no arguments and is not a check of the result")
 		}
+		if len(t.Variables) > 0 {
+			if !ws1.ValidVariableNames(t.Variables) || t.ImageOutputVersion != 0 || t.ChecksResult || t.ChecksBatch {
+				return nil, toolsErr(CodeToolsInvalid, "variables require distinct registry names and a manual text command")
+			}
+			t.Variables = slices.Clone(t.Variables)
+			slices.Sort(t.Variables)
+		}
 		if t.ImageOutputVersion < 0 || t.ImageOutputVersion > ToolImageOutputVersionPNGBase64V1 ||
 			(t.ImageOutputVersion != 0 && (t.ChecksResult || t.ChecksBatch)) {
 			return nil, toolsErr(CodeToolsInvalid, "the image output version is not supported")
@@ -251,6 +263,10 @@ func ValidateTools(tools []Tool) ([]Tool, error) {
 		argv, err := CommandArgv(t.Command)
 		if err != nil {
 			return nil, err
+		}
+		if len(t.Variables) > 0 && (argv[0] == "workcore" || strings.HasSuffix(argv[0], "/workcore")) &&
+			(t.ChangesState || !clisupport.DemandTemplate(argv, t.Variables)) {
+			return nil, toolsErr(CodeToolsInvalid, "workcore does not accept registry variables")
 		}
 		used, err := Placeholders(argv)
 		if err != nil {

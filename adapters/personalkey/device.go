@@ -3,6 +3,7 @@ package personalkey
 import (
 	"bytes"
 	"context"
+	"crypto/cipher"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
@@ -165,7 +166,7 @@ func newEnvelope(p protector) (envelope, error) {
 	if err != nil {
 		return envelope{}, err
 	}
-	for _, purpose := range []string{machine, telegram, provider} {
+	for _, purpose := range []string{machine, telegram, provider, variablePurpose} {
 		key, nonce := make([]byte, 32), make([]byte, aead.NonceSize())
 		rand.Read(key)
 		rand.Read(nonce)
@@ -176,6 +177,14 @@ func newEnvelope(p protector) (envelope, error) {
 }
 
 func (e envelope) open(p protector, purpose string) ([]byte, error) {
+	aead, err := e.wrapper(p)
+	if err != nil {
+		return nil, err
+	}
+	return e.unwrap(aead, purpose)
+}
+
+func (e envelope) wrapper(p protector) (cipher.AEAD, error) {
 	if id, err := hex.DecodeString(e.ID); err != nil || len(id) != 24 {
 		return nil, ErrUnavailable
 	}
@@ -184,10 +193,10 @@ func (e envelope) open(p protector, purpose string) ([]byte, error) {
 	if err != nil || len(secret) != 32 {
 		return nil, ErrUnavailable
 	}
-	aead, err := aeadFor(secret)
-	if err != nil {
-		return nil, err
-	}
+	return aeadFor(secret)
+}
+
+func (e envelope) unwrap(aead cipher.AEAD, purpose string) ([]byte, error) {
 	sealed := e.Keys[purpose]
 	if len(sealed) != aead.NonceSize()+aead.Overhead()+32 {
 		return nil, ErrUnavailable
@@ -250,6 +259,12 @@ func deviceKey(root, purpose string, create bool, p protector) ([]byte, error) {
 
 // writePrivate syncs the private temporary file before publishing the complete entry.
 func writePrivate(root, path string, raw []byte, replace bool) error {
+	return writePrivateContext(context.Background(), root, path, raw, replace)
+}
+
+// Check the individual command after syncing its temporary file, under the
+// vault lock. Once published, a cancellation must wait for the real outcome.
+func writePrivateContext(ctx context.Context, root, path string, raw []byte, replace bool) error {
 	f, err := os.CreateTemp(root, ".vault-*")
 	if err != nil {
 		return ErrUnavailable
@@ -258,6 +273,9 @@ func writePrivate(root, path string, raw []byte, replace bool) error {
 	_, err = f.Write(raw)
 	if errors.Join(err, f.Sync(), f.Close()) != nil {
 		return ErrUnavailable
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if replace {
 		err = os.Rename(f.Name(), path)

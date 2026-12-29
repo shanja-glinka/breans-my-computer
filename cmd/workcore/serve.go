@@ -20,6 +20,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/folderdialog"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/gitbox"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/personalkey"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/projectdeliveryfile"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/roletoolrun"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/workapi"
@@ -139,7 +140,10 @@ func depsOf(store *worksqlite.Store, rebinder workapi.Rebinder, register *workru
 	if assemblies != nil {
 		registrar = assemblies
 	}
-	roleExecutor := roletoolrun.Executor{}
+	roleExecutor := demandExecutor{DataDir: cfg.DataDir}
+	if cfg.HostID != "" && cfg.PersonalKeyRoot != "" && cfg.VaultKeyID == config.DeviceVaultID {
+		roleExecutor.Registry = personalkey.NewVariableRegistry(cfg.PersonalKeyRoot, cfg.HostID, nil)
+	}
 	// One scenario answers work_tool and the Telegram write gate of the host: both read the same tools journal and audience.
 	resources := resourcesOf(store, cfg)
 	workspace := workspaceOf(store, cfg, resources)

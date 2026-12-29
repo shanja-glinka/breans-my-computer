@@ -1,17 +1,15 @@
 package projectkit
 
 import (
-	"bytes"
 	"context"
-	"crypto/tls"
-	"errors"
-	"io"
 	"net"
 	"net/http"
 	"slices"
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/tlshello"
 )
 
 // The gate of the fonts is the one way of a run out of this computer (D-242): the build of an ordinary site of Next.js takes the fonts of
@@ -25,10 +23,8 @@ import (
 const onlyFonts = "при запуске наружу открыты только шрифты Google"
 
 const (
-	helloWait = 10 * time.Second
-	maxHello  = 64 << 10
-	// encryptedHello is the number of the extension of TLS that hides the true name of the server (RFC 9849).
-	encryptedHello = 0xfe0d
+	helloWait      = 10 * time.Second
+	maxHello       = 64 << 10
 	maxClosedShown = 5
 )
 
@@ -92,71 +88,9 @@ func (g *fontGate) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = up.Close() }()
-	down, buffered, err := http.NewResponseController(w).Hijack()
-	if err != nil {
-		return
-	}
-	defer func() { _ = down.Close() }()
-	defer context.AfterFunc(g.ctx, func() { _ = up.Close(); _ = down.Close() })()
-	if _, err := io.WriteString(down, "HTTP/1.1 200 Connection established\r\n\r\n"); err != nil {
-		return
-	}
-	_ = down.SetReadDeadline(time.Now().Add(helloWait))
-	named, hello := helloOf(buffered)
-	if named != server {
+	if named, wrong := tlshello.Forward(g.ctx, w, up, server); wrong {
 		g.refuse(named + " (под именем " + server + ")")
-		return
 	}
-	_ = down.SetReadDeadline(time.Time{})
-	if _, err := up.Write(hello); err != nil {
-		return
-	}
-	join(up, &buffer{Conn: down, from: buffered})
-}
-
-// helloOf reads the first message of a TLS connection and returns the server it names with every byte that was read; the name is "" for
-// anything else, and for a message that hides its true name.
-func helloOf(from io.Reader) (server string, read []byte) {
-	var kept bytes.Buffer
-	seen := errors.New("seen")
-	config := &tls.Config{MinVersion: tls.VersionTLS12, GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
-		if !slices.Contains(hello.Extensions, encryptedHello) {
-			server = hello.ServerName
-		}
-		return nil, seen // the gate only listens: the connection is of the two ends
-	}}
-	_ = tls.Server(&buffer{from: io.TeeReader(io.LimitReader(from, maxHello), &kept)}, config).HandshakeContext(context.Background())
-	return server, kept.Bytes()
-}
-
-// buffer is a connection whose reads come from another reader. Without a connection it swallows what is written to it.
-type buffer struct {
-	net.Conn
-	from io.Reader
-}
-
-func (b *buffer) Read(p []byte) (int, error) { return b.from.Read(p) }
-
-func (b *buffer) Write(p []byte) (int, error) {
-	if b.Conn == nil {
-		return len(p), nil
-	}
-	return b.Conn.Write(p)
-}
-
-func (b *buffer) Close() error {
-	if b.Conn == nil {
-		return nil
-	}
-	return b.Conn.Close()
-}
-
-// CloseWrite tells the other end that nothing more comes.
-func (b *buffer) CloseWrite() error {
-	if c, ok := b.Conn.(interface{ CloseWrite() error }); ok {
-		return c.CloseWrite()
-	}
-	return nil
 }
 
 // fontsEnv leads the programs of a command to the gate at address; what they ask this computer for goes past it.

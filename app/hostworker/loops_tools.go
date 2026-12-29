@@ -65,7 +65,7 @@ func loopTools() []ports.DynamicTool {
 // erasure mark, the protected mode or the executor changed, or the input opens a new thread by its own mark. A run that writes to another
 // person does not go on in a thread that knows the card of the owner or their computer.
 func loopThreadFresh(state loopState, args loopv1.InputArgs) bool {
-	return state.ThreadID == "" || state.Digest != args.Manifest.Digest || state.Generation != args.Manifest.Generation ||
+	return state.ThreadID == "" || state.VariableSkillThread == state.ThreadID || state.Digest != args.Manifest.Digest || state.Generation != args.Manifest.Generation ||
 		state.Hands != args.Manifest.Hands || state.Erased != args.Input.Erased || !state.Protected || executorOf(state.Executor) != executorOf(args.Manifest.Executor) ||
 		strings.HasPrefix(args.Input.Bootstrap, loopNewThreadMark) || state.ComputerSkills && args.Input.TelegramScope != "" || state.OwnerCard && args.Input.WithoutCard
 }
@@ -99,6 +99,9 @@ func (l *AssistantLoops) toolCall(ctx context.Context, call ports.ToolCall) port
 	defer s.mu.Unlock()
 	if s.st.ThreadID != call.ThreadID || s.st.ActiveTurn != call.TurnID {
 		return ports.ToolResult{Text: "This turn is over; nothing was done."}
+	}
+	if (out.Success && call.Tool == loopv1.ToolReadAttachment) || (out.Foreign && call.Tool == loopv1.ToolMail) {
+		s.markPrivateRead(call.TurnID)
 	}
 	if ownFiles {
 		s.st.OwnFilesTurn = call.TurnID
@@ -166,7 +169,7 @@ func (l *AssistantLoops) serveTool(ctx context.Context, call ports.ToolCall, ser
 	case loopv1.ToolGitHub, loopv1.ToolSay, loopv1.ToolReact, loopv1.ToolMood, loopv1.ToolRemember, loopv1.ToolAssignments,
 		loopv1.ToolRichCheck, loopv1.ToolListResources, loopv1.ToolReadMessage, loopv1.ToolReadAttachment, loopv1.ToolComputerTask,
 		loopv1.ToolAssignmentNotice, loopv1.ToolSkillsSearch, loopv1.ToolSkillRead, loopv1.ToolGenerateImage, loopv1.ToolTeamWork, loopv1.ToolCalendar, loopv1.ToolMail, loopv1.ToolSearchChat,
-		loopv1.ToolPersonCard, loopv1.ToolBreans, loopv1.ToolService:
+		loopv1.ToolPersonCard, loopv1.ToolBreans, loopv1.ToolService, loopv1.ToolVariables:
 	default:
 		if !loopv1.IsTelegramTool(call.Tool) {
 			return ports.ToolResult{Text: "Unknown tool."}
@@ -202,7 +205,7 @@ func (l *AssistantLoops) serveTool(ctx context.Context, call ports.ToolCall, ser
 		return ports.ToolResult{Text: "This turn is over; nothing was done."}
 	}
 	first := s.st.Inputs[firstOf(inputs)]
-	extended := loopv1.IsReadText(call.Tool) || call.Tool == loopv1.ToolRichCheck || call.Tool == loopv1.ToolComputerTask || call.Tool == loopv1.ToolAssignmentNotice ||
+	extended := call.Tool == loopv1.ToolVariables || loopv1.IsReadText(call.Tool) || call.Tool == loopv1.ToolRichCheck || call.Tool == loopv1.ToolComputerTask || call.Tool == loopv1.ToolAssignmentNotice ||
 		loopv1.IsTelegramTool(call.Tool) || loopv1.IsSkillTool(call.Tool) || call.Tool == loopv1.ToolGenerateImage || call.Tool == loopv1.ToolTeamWork || call.Tool == loopv1.ToolCalendar || call.Tool == loopv1.ToolMail ||
 		call.Tool == loopv1.ToolSearchChat || call.Tool == loopv1.ToolBreans || call.Tool == loopv1.ToolService
 	if extended && (first == nil || l.cfg.System && (call.Tool == loopv1.ToolComputerTask || loopv1.IsTelegramTool(call.Tool)) ||
@@ -242,6 +245,10 @@ func (l *AssistantLoops) serveTool(ctx context.Context, call ports.ToolCall, ser
 		attribute.String("turn_id", call.TurnID), attribute.String("call_id", call.CallID), attribute.String("tool", call.Tool),
 	))
 	defer span.End()
+	if call.Tool == loopv1.ToolVariables {
+		s.mu.Unlock()
+		return l.variableTool(ctx, s, req)
+	}
 	if loopv1.IsReadText(call.Tool) {
 		s.mu.Unlock()
 		out := l.textRead(ctx, req, call)
@@ -287,6 +294,9 @@ func (l *AssistantLoops) serveTool(ctx context.Context, call ports.ToolCall, ser
 		var args loopv1.ComputerTaskArgs
 		if err := json.Unmarshal(req.Arguments, &args); err != nil {
 			return ports.ToolResult{Text: "Invalid computer task arguments."}
+		}
+		if args.Op == loopv1.ComputerOpStart || args.Op == loopv1.ComputerOpContinue {
+			l.rememberVariableParent(s, req)
 		}
 		receipt, err := l.runComputerTool(ctx, req, args.Op, 10*time.Second, func() bool {
 			s.mu.Lock()
@@ -657,6 +667,9 @@ func (l *AssistantLoops) act(ctx context.Context, req loopv1.ActRequest) (loopv1
 
 // actOnce sends one action, retrying a failed transport under the same key.
 func (l *AssistantLoops) actOnce(ctx context.Context, req loopv1.ActRequest) (loopv1.ActReceipt, error) {
+	if l.Protected != nil && l.Protected.Contains(req.Arguments) {
+		return loopv1.ActReceipt{Status: loopv1.ActRefused, Code: "protected_variable", Text: "The message or action contains a protected value. Replace it with the variable name."}, nil
+	}
 	var last error
 	for attempt := range loopActTries {
 		if req.Tool == loopv1.ToolService && !l.serviceActive(req) {

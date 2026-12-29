@@ -19,7 +19,7 @@ func bootTime() (time.Time, error) {
 	if err != nil {
 		return time.Time{}, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		if v, ok := strings.CutPrefix(sc.Text(), "btime "); ok {
@@ -31,4 +31,13 @@ func bootTime() (time.Time, error) {
 		}
 	}
 	return time.Time{}, errNoBootTime
+}
+
+// systemBootID remains stable when the wall clock changes.
+func systemBootID() string {
+	id, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(id))
 }

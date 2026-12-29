@@ -266,7 +266,7 @@ func roleToolsOf(asm workbridgev1.AssemblyResponse) (map[string][]workrole.Tool,
 		for _, t := range r.Tools {
 			dt := workrole.Tool{
 				Name: t.Name, Purpose: t.Purpose, WhenToUse: t.WhenToUse, Command: t.Command, ChangesState: t.ChangesState,
-				ChecksResult: t.ChecksResult, ChecksBatch: t.ChecksBatch, ImageOutputVersion: t.ImageOutputVersion,
+				ChecksResult: t.ChecksResult, ChecksBatch: t.ChecksBatch, ImageOutputVersion: t.ImageOutputVersion, Variables: t.Variables,
 			}
 			for _, a := range t.Arguments {
 				dt.Arguments = append(dt.Arguments, workrole.ToolArgument{Name: a.Name, Description: a.Description, Required: a.Required})

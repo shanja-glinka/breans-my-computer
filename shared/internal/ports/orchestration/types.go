@@ -236,6 +236,8 @@ type Settlement struct {
 // Generation increases with every boot and re-registration of the host;
 // Digest fingerprints the announced inventory (SM-A10 step 4).
 type HostRegistration struct {
+	// SupportsVariables reports support for the computer variable registry independently of terminals and executors.
+	SupportsVariables bool `json:"supportsVariables,omitempty"`
 	// WorkShell is the computer-wide terminal probe result, independent of installed CLIs.
 	WorkShell  bool `json:"workShell,omitempty"`
 	HostID     string

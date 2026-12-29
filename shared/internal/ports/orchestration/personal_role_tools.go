@@ -134,8 +134,9 @@ type PersonalRoleToolQuery struct {
 
 // PersonalRoleToolPermit is derived from the current assignment and its frozen task grant.
 type PersonalRoleToolPermit struct {
-	Dispatch PermitRequest
-	Grant    orchv1.PersonalRoleGrant
+	VariableCall *orchv1.VariableRoleCall
+	Dispatch     PermitRequest
+	Grant        orchv1.PersonalRoleGrant
 	// FileChanges reports that the computer announced it can change the owner's files and return them (D-240).
 	FileChanges bool
 }
@@ -153,4 +154,9 @@ type PersonalRoleToolOrigin interface {
 // PersonalRoleToolLink asks Orchestrator for a fresh role authorization; it never sends command data or authority identity.
 type PersonalRoleToolLink interface {
 	PersonalRoleTool(context.Context, string, int64, string, map[string]string) (allowed bool, reason, ownerWords string, err error)
+}
+
+// VariableRoleLink checks the exact variable command on every poll for an owner's choice.
+type VariableRoleLink interface {
+	ConfirmVariableRole(context.Context, orchv1.PersonalRoleToolHostRequest) (orchv1.PersonalRoleToolHostResponse, error)
 }

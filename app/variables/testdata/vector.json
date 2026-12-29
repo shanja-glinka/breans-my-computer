@@ -1,0 +1,24 @@
+{
+  "input": {
+    "hostId": "host-1",
+    "deviceId": "fe00ab0f341901f863a49160cf554588d6928282d531b799addc4123f45ce85a",
+    "name": "TEST_KEY",
+    "purpose": "Example café",
+    "kind": "token",
+    "addresses": [
+      "api.example.test",
+      "example.test"
+    ],
+    "revision": 19,
+    "keyId": "256b1be32745d1d1c9d49121cc87bc451c4f2dfa756d89b4c910afaeb6258ae0",
+    "challenge": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU",
+    "publicKey": "BG_wO5SSQc4drdQ1GeaWDgqFtBppoFwygQOqK84VlMoWPE91OlW_AdxT9sCwx-7ni0DG_30lqW4igrmJzvccFEo"
+  },
+  "value": "sample-value-🦆",
+  "devicePublicKey": "BFUPRxAD89-Xw99QaseX9nIfsaH7e49vg9IkSYplyI4kE2CT1wEuUJpzcVy9CwCjzA_0tcAbP_oZarH7MnA2uOY",
+  "sealed": "BFkat3HrvP1tnLkJTRBlKK3Rpp1EwsH2J_CJ7Fi5xhrfn05qvw0EXAxpOjxorXyXynK-ZN70om_s0mPdmKkngPAEBAQEBAQEBAQEBASdV7EmbNP3zM3saaY-dSJja3aIkDwh-kDie8zHkFzHhso",
+  "statement": "breans-computer-variable/v1\nhost-1\nset\nTEST_KEY\n19\n256b1be32745d1d1c9d49121cc87bc451c4f2dfa756d89b4c910afaeb6258ae0\ntoken\nExample café\napi.example.test,example.test\nfe00ab0f341901f863a49160cf554588d6928282d531b799addc4123f45ce85a\n0296c25e6d5c54fb89abfce6d30383fbf55cfbad2b99681c16f70100dad5869a\nBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU",
+  "signature": "COTuZS1RLn9Z3Q66U4VOdomFSIT4gIVpBL-fPvoGnQtuvJni__YXuYN84vHwVhMn0_5BMClxTaIxVhHkEamKUw",
+  "remove": "breans-computer-variable/v1\nhost-1\nremove\nTEST_KEY\n19\n256b1be32745d1d1c9d49121cc87bc451c4f2dfa756d89b4c910afaeb6258ae0\n\n\n\nfe00ab0f341901f863a49160cf554588d6928282d531b799addc4123f45ce85a\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU",
+  "removeSignature": "GroYlh7z1swMKs_4DAqqnRey962kcFhs1jvXF0fsPM3bAOff7ZSfqc8ECQfm-iwv20KZ6P2HJK74JVPl9XXz3g"
+}

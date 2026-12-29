@@ -37,7 +37,7 @@ var ErrToolCommand = errors.New("workruntime: the computer refuses the command o
 var ErrDesktopBusy = errors.New("desktop_busy")
 
 // toolCommandRefusal is what the agent is told about a command [ErrToolCommand] refused.
-const toolCommandRefusal = "the computer refuses the command of this tool: a tool of a role runs the program of this computer only as \"workcore doc\", \"workcore video\" or an operation of \"workcore meeting\" or \"workcore project\""
+const toolCommandRefusal = "the computer refuses the command of this tool: a tool of a role runs the program of this computer only as \"workcore doc\", \"workcore video\" or an allowed operation of workcore meeting, project or demand (top, trend, regions)"
 
 // ToolRun is the outcome of a run of a tool.
 type ToolRun struct {
@@ -350,6 +350,9 @@ func (uc *RoleToolCalls) Call(ctx context.Context, binding workskillv1.Binding, 
 	if stored.OwnerID == "" || stored.OwnerID != state.Work.OwnerID {
 		return refuseTool(response, workskillv1.CodeToolUnavailable, "the tool is not held for the owner of this work on this computer"), nil
 	}
+	if len(stored.Tool.Variables) > 0 && !uc.privateDemand(ctx, state, *stored) {
+		return refuseTool(response, workskillv1.CodeToolRefused, "Registry commands need the owner's personal chat."), record(toolOutcomeRefused)
+	}
 	external := externalTool(uc.exec, *stored)
 	if external && state.ActionPending(at.ItemID, workstate.CommandAction(stored.Tool.Command)) {
 		return refuseTool(response, workskillv1.CodeToolRefused, "The owner has not confirmed the outcome of the previous action. Do not repeat it."), record(toolOutcomeNotStarted)
@@ -373,6 +376,9 @@ func (uc *RoleToolCalls) Call(ctx context.Context, binding workskillv1.Binding, 
 			return workskillv1.ToolResponse{}, err
 		}
 		return refuseTool(response, workskillv1.CodeToolUnavailable, "the tool has no directory to run in"), nil
+	}
+	if len(stored.Tool.Variables) > 0 && !place.AllowsDemand() {
+		return refuseTool(response, workskillv1.CodeToolRefused, "This turn can read a folder. Ask for Wordstat separately in a personal chat without folder access."), record(toolOutcomeRefused)
 	}
 	if state.Trial.Active() && !trialFolder(state, dir) {
 		return refuseTool(response, workskillv1.CodeToolRefused, work.TrialRefusal), record(toolOutcomeRefused)

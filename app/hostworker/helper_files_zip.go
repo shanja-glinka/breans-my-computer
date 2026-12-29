@@ -38,7 +38,7 @@ type packedFolder struct {
 // its own: a regular file read as the one listed, in full and no longer than it, never through a link, never under a name that marks
 // a secret, never a copy of a skill file; what is left out is named. Each folder is opened as the one that was listed, and every
 // path in the archive starts with the folder's name and cannot leave it. It stops when ctx ends.
-func packHelperFolder(ctx context.Context, out *os.Root, name, keepDir, zipName string, skillFiles map[string]bool) (packed packedFolder, err error) {
+func packHelperFolder(ctx context.Context, out *os.Root, name, keepDir, zipName string, skillFiles map[string]bool, protected VariableProtection) (packed packedFolder, err error) {
 	listed, err := out.Lstat(name)
 	if err != nil || !safeArchiveName(name) {
 		return packed, errFolderChanged
@@ -65,7 +65,7 @@ func packHelperFolder(ctx context.Context, out *os.Root, name, keepDir, zipName 
 			_ = keep.Remove(zipName)
 		}
 	}()
-	p := &folderPacker{ctx: ctx, archive: zip.NewWriter(dst), prefix: name, skillFiles: skillFiles, packed: &packed}
+	p := &folderPacker{protected: protected, ctx: ctx, archive: zip.NewWriter(dst), prefix: name, skillFiles: skillFiles, packed: &packed}
 	err = p.tree(sub, "")
 	if cerr := p.archive.Close(); err == nil {
 		err = cerr
@@ -175,8 +175,9 @@ func folderFacts(ctx context.Context, out *os.Root, name string) (files int, siz
 
 // folderPacker writes the files of one subfolder of out into its archive.
 type folderPacker struct {
-	ctx     context.Context
-	archive *zip.Writer
+	protected VariableProtection
+	ctx       context.Context
+	archive   *zip.Writer
 	// prefix is the name of the packed folder, which starts every path of the archive.
 	prefix     string
 	skillFiles map[string]bool
@@ -202,6 +203,9 @@ func (p *folderPacker) tree(dir *os.Root, inside string) error {
 		full := path.Join(p.prefix, at)
 		skip := func(reason string) { p.packed.skipped = append(p.packed.skipped, at+" ("+reason+")") }
 		switch {
+		case p.protected.Contains([]byte(full)):
+			p.packed.skipped = append(p.packed.skipped, protectedFileNote)
+			continue
 		case secretFileName(e.Name()):
 			skip("a name that marks a secret")
 			continue
@@ -267,7 +271,17 @@ func (p *folderPacker) file(dir *os.Root, name string, info fs.FileInfo, full st
 	}
 	defer f.Close() //nolint:errcheck // read-only
 	sum := sha256.New()
-	n, err := io.Copy(sum, contextReader{p.ctx, io.LimitReader(f, info.Size()+1)})
+	reader := contextReader{p.ctx, io.LimitReader(f, info.Size()+1)}
+	// The second pass is checked against the digest of the bytes we scanned.
+	var n int64
+	if p.protected != nil && p.protected.Active() {
+		if p.protected.Unsafe(io.TeeReader(reader, sum)) {
+			return protectedFileNote, nil
+		}
+		n, err = f.Seek(0, io.SeekCurrent)
+	} else {
+		n, err = io.Copy(sum, reader)
+	}
 	if err != nil {
 		return "", err
 	}

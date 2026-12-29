@@ -157,7 +157,7 @@ const envPrefix = "WORKCORE_TOOL_"
 
 // ErrSelfCommand is returned for a command whose first word is [SelfProgram] and whose next words are no command of an agent: the
 // run is refused before anything starts.
-var ErrSelfCommand = errors.New("roletoolexec: a tool of a role runs the program of this computer only as \"workcore doc\", \"workcore video\" or an operation of \"workcore meeting\", \"workcore project\", \"workcore page\", \"workcore file\", \"workcore notify\" or \"workcore note\"")
+var ErrSelfCommand = errors.New("roletoolexec: a role tool may run only workcore doc, video or an allowed operation of meeting, project, page, file, notify, note or demand (top, trend, regions)")
 
 // selfExecutable returns the path of the running executable; the tests replace it.
 var selfExecutable = os.Executable //nolint:gochecknoglobals // a hook of the tests, never set by the program
@@ -171,11 +171,11 @@ func programOf(argv []string) (program string, self bool, err error) {
 		return argv[0], false, nil
 	}
 	operation := len(argv) >= 3 && (argv[1] == SelfMeetingCommand && MeetingOperation(argv[2]) || argv[1] == SelfProjectCommand && ProjectOperation(argv[2]) ||
-		DeskOperation(argv[1], argv[2]))
+		argv[1] == "demand" && clisupport.DemandOperation(argv[2]) || DeskOperation(argv[1], argv[2]))
 	if len(argv) < 2 || (argv[1] != SelfCommand && argv[1] != SelfVideoCommand && !operation) {
 		sub := "with no subcommand"
 		switch {
-		case len(argv) >= 3 && (argv[1] == SelfMeetingCommand || argv[1] == SelfProjectCommand || argv[1] == "page" || argv[1] == "file" || argv[1] == "notify" || argv[1] == "note"):
+		case len(argv) >= 3 && (argv[1] == SelfMeetingCommand || argv[1] == SelfProjectCommand || argv[1] == "page" || argv[1] == "file" || argv[1] == "notify" || argv[1] == "note" || argv[1] == "demand"):
 			sub = fmt.Sprintf("with the subcommand %q %q", argv[1], argv[2])
 		case len(argv) >= 2:
 			sub = fmt.Sprintf("with the subcommand %q", argv[1])
@@ -349,6 +349,10 @@ func Argv(template []string, declared []Argument, values map[string]string) ([]s
 			return nil, fmt.Errorf("%w: the command is longer than %d bytes", ErrArgument, MaxArgvBytes)
 		}
 		argv = append(argv, out)
+	}
+	if len(argv) >= 2 && argv[0] == SelfProgram && argv[1] == "demand" &&
+		(len(argv) < 3 || len(template) < 3 || template[1] != "demand" || template[2] != argv[2] || !clisupport.DemandOperation(argv[2])) {
+		return nil, ErrSelfCommand
 	}
 	if err := checkDesktopSearchTemplate(template, argv); err != nil {
 		return nil, err

@@ -57,3 +57,15 @@ func TestPersonalRoleImageOutputVersionChangesOwnerFingerprint(t *testing.T) {
 		t.Fatalf("image fingerprint = %s, canonical = %s", imageFingerprint, canonical.Fingerprint())
 	}
 }
+
+func TestVariableFingerprintMatchesFrozenCommand(t *testing.T) {
+	tool := orchv1.PersonalRoleTool{Name: "request", Purpose: "Read", WhenToUse: "Read", Command: "client", Variables: []string{"REPORT_TOKEN"}}
+	got, err := roletoolrun.PersonalRoleFingerprint(tool)
+	canonical := workrole.Tool{Name: tool.Name, Command: tool.Command, Variables: tool.Variables}
+	if err != nil || got != canonical.Fingerprint() {
+		t.Fatalf("fingerprint mismatch: %v", err)
+	}
+	if _, err := (roletoolrun.Executor{}).RunPersonalRole(t.Context(), t.TempDir(), tool, nil); err == nil {
+		t.Fatal("unguarded call accepted")
+	}
+}

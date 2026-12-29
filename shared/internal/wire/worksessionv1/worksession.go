@@ -800,6 +800,8 @@ type LiveSession struct {
 type Frame struct {
 	// Devices says in a host report that the computer opens full access, terminals and the screen only by a signature of an approved device.
 	Devices bool `json:"devices,omitempty"`
+	// Variables advertises a computer that accepts encrypted registry changes.
+	Variables bool `json:"variables,omitempty"`
 	// ConversationID names, in an open frame, the conversation of the session: a session started before the computer kept it is bound to it.
 	ConversationID string `json:"conversationId,omitempty"`
 	// Screen advertises display support on host reports and selects the display instead of the PTY on a verified open.

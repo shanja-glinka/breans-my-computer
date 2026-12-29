@@ -552,6 +552,9 @@ type ActRequest struct {
 	ActionKey      string          `json:"actionKey"`
 	Tool           string          `json:"tool"`
 	Arguments      json.RawMessage `json:"arguments"`
+	// VariableAddresses is the intersection from the computer's report, set by Orchestrator for display only.
+	// Nil means unknown. An empty list means no network.
+	VariableAddresses []string `json:"variableAddresses,omitzero"`
 	// HelperTextLimitRunes is the Chat result limit copied from the input's frozen computer tool profile.
 	HelperTextLimitRunes int `json:"helperTextLimitRunes,omitempty"`
 	// HelperTextLimitBytes is the UTF-8 byte limit derived from that rune limit and ComputerResultMaxBytes.

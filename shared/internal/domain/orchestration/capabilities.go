@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/loopv1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workfilesv1"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/worksessionv1"
@@ -160,7 +161,7 @@ const MaxAnnouncedCapabilities = workbridgev1.MaxCapabilities + len([...]string{
 	workbridgev1.CapabilityWorkStopV1, workbridgev1.CapabilityWorkDueDutyV1, workbridgev1.CapabilityWorkNativeDutyFenceV1, workbridgev1.CapabilityWorkResumeOnlyV1,
 	workbridgev1.CapabilityWorkEngineerV1,
 	workbridgev1.CapabilityWorkNativeCoordinationV1,
-	CapabilityPersonalRoleToolsV1, CapabilityPersonalRoleImageOutputV1, CapabilityFileChanges,
+	CapabilityPersonalRoleToolsV1, CapabilityPersonalRoleImageOutputV1, CapabilityFileChanges, loopv1.CapabilityVariables,
 })
 
 // AnnouncedCapabilities returns the capabilities among an executor's announced features, in the order announced. A set
@@ -169,7 +170,7 @@ const MaxAnnouncedCapabilities = workbridgev1.MaxCapabilities + len([...]string{
 func AnnouncedCapabilities(features []string) []string {
 	var folderStack, resumeAcrossModels, workRetry, projectFolder, workResult, dueDuty, nativeDutyFence, nativeCoordination, sourceSheet, imageGeneration bool
 	var caps []string
-	var roleToolConsent bool
+	var roleToolConsent, variables bool
 	author, coop, core, enabled, folderUI, folderDialog, roleTools, roleImageOutput, stagesV2, box, files, shell, reply, note, resources, decisions := false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false
 	handoff, taskSession, sessionSettings, stopWork, resumeOnly, personalRoleTools, personalRoleImageOutput := false, false, false, false, false, false, false
 	var engineer bool
@@ -209,6 +210,8 @@ func AnnouncedCapabilities(features []string) []string {
 			// The computer can store the tools of the roles, ask its owner to allow one and run an allowed one (IMPL-070 B5a,
 			// D-129): a marker of the host, no capability a role or a grant can name.
 			roleTools = true
+		case f == loopv1.CapabilityVariables:
+			variables = true
 		case f == workbridgev1.CapabilityWorkRoleToolConsentV1:
 			roleToolConsent = true
 		case f == workbridgev1.CapabilityWorkRoleImageOutputV1:
@@ -338,6 +341,10 @@ func AnnouncedCapabilities(features []string) []string {
 	}
 	if roleTools && roleToolConsent {
 		caps = append(caps, workbridgev1.CapabilityWorkRoleToolConsentV1)
+		// Registry support is a protocol marker for the isolated reader, never a grant.
+		if variables {
+			caps = append(caps, loopv1.CapabilityVariables)
+		}
 	}
 	if roleImageOutput && roleTools {
 		caps = append(caps, workbridgev1.CapabilityWorkRoleImageOutputV1)

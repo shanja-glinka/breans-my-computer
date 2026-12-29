@@ -340,6 +340,10 @@ func (w *Worker) finishJob(ctx context.Context, a *attempt, receipt resultReceip
 	}
 	receipt.Files, receipt.RanMS = nil, a.job.ran
 	d.Receipt = receipt
+	if w.protectedOutput(d) {
+		_ = a.send(ctx, orch.ReceiptError, failure{Code: "executor_error", Message: "protected output"})
+		return
+	}
 	w.jobs.disk.Lock()
 	err := writeRootJSON(a.job.root, jobDeliveryName, d)
 	w.jobs.disk.Unlock()
@@ -416,6 +420,15 @@ func (w *Worker) deliverJob(ctx context.Context, root string) {
 	if !ok || d.Sealed {
 		return
 	}
+	if w.protectedOutput(d) {
+		if err := w.deliveryAttempt(d).send(ctx, orch.ReceiptError, failure{Code: "executor_error", RanMS: d.Receipt.RanMS, ReadForeign: new(true)}); err == nil {
+			// A safe terminal receipt is durable now, even while the server is offline.
+			if err := w.dropDelivery(root, d.Attempt); err != nil {
+				w.log.WarnContext(ctx, "protected job delivery not removed", slog.Any("error", withoutPlace(err)))
+			}
+		}
+		return
+	}
 	now := time.Now()
 	if slices.ContainsFunc(d.Files, func(f jobFile) bool { return f.waits(now) }) && !w.sendJobFiles(ctx, root, &d) {
 		return
@@ -489,6 +502,13 @@ func (w *Worker) sendJobFiles(ctx context.Context, root string, d *jobDelivery) 
 			continue
 		}
 		body, at := openJobFile(root, f)
+		if body != nil && w.Protected != nil && w.Protected.Active() {
+			unsafe := w.Protected.Unsafe(contextReader{turnCtx, body})
+			if _, err := body.Seek(0, 0); unsafe || err != nil {
+				_ = body.Close()
+				body = nil
+			}
+		}
 		if body == nil {
 			f.stay(at)
 			if !save() {

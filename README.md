@@ -103,6 +103,12 @@ For document and spreadsheet edits in a personal chat, the `owner-files` skill u
 
 The computer agent runs Claude Code or Codex in your home directory. Opening access from an approved device lets it run commands and change files with your user permissions, including outside the listed folders. Breans cannot undo direct commands. Close access in the computer chat when you finish. Reading a message from another person in email or an attachment pauses commands until you give a new instruction or confirm the action.
 
+### Search demand
+
+The **Search demand** skill can work from a Wordstat table you provide. For live requests, use your own Yandex Search API account and store `YANDEX_SEARCH_API_KEY` in the computer registry. Add `YANDEX_FOLDER_ID` only if you need to specify a folder. Allow `searchapi.api.cloud.yandex.net` on both entries. Yandex bills your account for each lookup. Keep credentials out of chat and command arguments.
+
+The skill proposes useful pages and visible internal links. Ask separately for changes to your site. Search rankings are never guaranteed. See the [Wordstat commands](guide/WORKCORE.md#wordstat-commands) for scope, limits and dates.
+
 ### Team trials
 
 A trial starts in its own Git worktree at the project's current commit. Uncommitted changes in your folder stay there. Your computer keeps the trial and its attempt number across restarts. It blocks external actions, including service calls and dependency downloads. A check counts only when the last run tested the version the team accepted.

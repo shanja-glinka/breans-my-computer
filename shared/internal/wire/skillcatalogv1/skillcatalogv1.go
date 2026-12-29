@@ -156,9 +156,11 @@ type Command struct {
 	// runs the command with the same fingerprint Work gives it, so the owner's decision on it holds in both (IMPL-085, D-137).
 	Params []CommandArgument `json:"params,omitempty"`
 	// ChecksResult, ChecksBatch and ImageOutputVersion are the parts of the command's fingerprint beyond its words (workrole.Tool).
-	ChecksResult       bool `json:"checksResult,omitempty"`
-	ChecksBatch        bool `json:"checksBatch,omitempty"`
-	ImageOutputVersion int  `json:"imageOutputVersion,omitempty"`
+	ChecksResult bool `json:"checksResult,omitempty"`
+	ChecksBatch  bool `json:"checksBatch,omitempty"`
+	// Variables lists the registry names required by this command. Values never travel with a tool.
+	Variables          []string `json:"variables,omitempty"`
+	ImageOutputVersion int      `json:"imageOutputVersion,omitempty"`
 }
 
 // CommandArgument is one argument of a command of a skill.

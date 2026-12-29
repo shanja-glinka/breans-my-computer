@@ -19,6 +19,10 @@ import (
 type DeviceAccess interface {
 	// Allowed reports whether an access from the conversation holds now.
 	Allowed(conversationID string) bool
+	// AccessUntil returns the live grant's expiry, or zero when access is denied.
+	AccessUntil(conversationID string) time.Time
+	// WatchAccess cancels stale or shortened grants and returns the unregister function.
+	WatchAccess(conversationID string, until time.Time, cancel context.CancelFunc) func()
 	// Closed returns the conversations whose access the person took away, until Ended confirms that what ran under it has stopped.
 	Closed() []string
 	Ended(conversationID string)
@@ -151,7 +155,9 @@ func (m *WorkSessions) devicesLoop(ctx context.Context) {
 	t := time.NewTicker(devicesTick)
 	defer t.Stop()
 	for {
-		m.retireLegacyPanes(ctx, false)
+		if m.cfg.Runtime != nil {
+			m.retireLegacyPanes(ctx, false)
+		}
 		m.applyDevices(ctx)
 		select {
 		case <-ctx.Done():

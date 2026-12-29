@@ -98,8 +98,9 @@ type state struct {
 }
 
 type challenge struct {
-	device string
-	until  time.Time
+	purpose string
+	device  string
+	until   time.Time
 }
 
 // Config configures [New].
@@ -119,6 +120,9 @@ type Config struct {
 type Book struct {
 	cfg  Config
 	path string
+
+	runsMu sync.Mutex
+	runs   map[*variableRun]struct{}
 
 	mu         sync.Mutex
 	challenges map[string]challenge
@@ -159,6 +163,16 @@ func (b *Book) read() (state, error) {
 
 // change applies fn to the list under the lock of the file and writes it whole. An error of fn writes nothing.
 func (b *Book) change(fn func(*state, time.Time) error) error {
+	return b.locked(func(s *state, now time.Time) error {
+		if err := fn(s, now); err != nil {
+			return err
+		}
+		return b.saveGrants(s)
+	})
+}
+
+// locked keeps approvals and revocations serialized with operations that rely on them.
+func (b *Book) locked(fn func(*state, time.Time) error) error {
 	if err := os.MkdirAll(b.cfg.Dir, 0o700); err != nil {
 		return err
 	}
@@ -179,9 +193,10 @@ func (b *Book) change(fn func(*state, time.Time) error) error {
 	for i := range s.Access {
 		s.Access[i].Over = !s.Access[i].open(now)
 	}
-	if err := fn(&s, now); err != nil {
-		return err
-	}
+	return fn(&s, now)
+}
+
+func (b *Book) save(s *state) error {
 	raw, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
@@ -201,18 +216,26 @@ func (b *Book) change(fn func(*state, time.Time) error) error {
 	return err
 }
 
-// Allowed reports whether an approved device opened an access from the conversation that still holds. A list that cannot be read opens
-// nothing.
+// Allowed reports whether the conversation has a live device grant.
 func (b *Book) Allowed(conversationID string) bool {
+	return !b.AccessUntil(conversationID).IsZero()
+}
+
+// AccessUntil returns the expiry of the live grant from an approved device.
+// Missing, expired or unreadable grants return the zero time.
+func (b *Book) AccessUntil(conversationID string) time.Time {
 	s, err := b.read()
 	if err != nil {
 		b.cfg.Log.Warn("the list of approved devices is not readable; nothing opens by it", slog.Any("error", err))
-		return false
+		return time.Time{}
 	}
 	now := b.cfg.Now()
-	return slices.ContainsFunc(s.Access, func(a access) bool {
-		return a.ConversationID == conversationID && a.open(now) && slices.ContainsFunc(s.Devices, func(d Device) bool { return d.ID == a.DeviceID })
-	})
+	for _, a := range s.Access {
+		if a.ConversationID == conversationID && a.open(now) && slices.ContainsFunc(s.Devices, func(d Device) bool { return d.ID == a.DeviceID }) {
+			return a.Until
+		}
+	}
+	return time.Time{}
 }
 
 // Closed returns the conversations whose access the person took away. Each stays in the answer, also after a restart, until [Book.Ended] says
@@ -304,7 +327,7 @@ func (b *Book) Handle(ctx context.Context, in ws1.DevicesRequest) ws1.DevicesRep
 	case ws1.DevicesApprove:
 		in.DeviceID, refusal = b.ask(ctx, in)
 	case ws1.DevicesChallenge:
-		made, refusal = b.challenge(in.DeviceID)
+		made, refusal = b.challenge(in.DeviceID, ws1.DevicesChallenge)
 	case ws1.DevicesOpen:
 		refusal = b.open(in)
 	case ws1.DevicesClose:
@@ -468,7 +491,7 @@ func (b *Book) window(ctx context.Context, r Request, code string) {
 }
 
 // challenge gives an approved device something to sign once. The challenges live in memory: after a restart the device asks again.
-func (b *Book) challenge(id string) (text, refusal string) {
+func (b *Book) challenge(id, purpose string) (text, refusal string) {
 	s, err := b.read()
 	if err != nil {
 		return "", ws1.DevicesRefusedStore
@@ -492,18 +515,13 @@ func (b *Book) challenge(id string) (text, refusal string) {
 	if len(b.challenges) >= maxChallenges {
 		return "", ws1.DevicesRefusedLimit
 	}
-	b.challenges[text] = challenge{device: id, until: now.Add(challengeFor)}
+	b.challenges[text] = challenge{purpose: purpose, device: id, until: now.Add(challengeFor)}
 	return text, ""
 }
 
 // open opens the access a signature names. The challenge is spent by the first attempt, whatever comes of it.
 func (b *Book) open(in ws1.DevicesRequest) (refusal string) {
-	now := b.cfg.Now()
-	b.mu.Lock()
-	c, known := b.challenges[in.Challenge]
-	delete(b.challenges, in.Challenge)
-	b.mu.Unlock()
-	if !known || c.device != in.DeviceID || !now.Before(c.until) {
+	if !b.consume(in.Challenge, in.DeviceID, ws1.DevicesChallenge) {
 		return ws1.DevicesRefusedChallenge
 	}
 	if in.TTLSeconds < 1 || in.TTLSeconds > int64(devicegrant.MaxTTL/time.Second) {
@@ -515,7 +533,7 @@ func (b *Book) open(in ws1.DevicesRequest) (refusal string) {
 	if _, err := statement.Bytes(); err != nil {
 		return ws1.DevicesRefusedInvalid
 	}
-	err := b.change(func(s *state, now time.Time) error {
+	err := b.locked(func(s *state, now time.Time) error {
 		i := slices.IndexFunc(s.Devices, func(d Device) bool { return d.ID == in.DeviceID })
 		if i < 0 {
 			refusal = ws1.DevicesRefusedDevice
@@ -543,9 +561,10 @@ func (b *Book) open(in ws1.DevicesRequest) (refusal string) {
 			refusal = ws1.DevicesRefusedLimit
 			return errFull
 		}
-		s.Access = append(s.Access, access{ConversationID: in.ConversationID, DeviceID: in.DeviceID, Opened: now.UTC(), Until: now.Add(statement.TTL).UTC()})
+		until := now.Add(statement.TTL).UTC()
+		s.Access = append(s.Access, access{ConversationID: in.ConversationID, DeviceID: in.DeviceID, Opened: now.UTC(), Until: until})
 		s.Devices[i].LastUsedAt = now.UTC().Truncate(time.Second)
-		return nil
+		return b.saveGrants(s)
 	})
 	if refusal != "" {
 		return refusal

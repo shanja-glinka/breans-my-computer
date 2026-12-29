@@ -118,18 +118,3 @@ func began() error {
 	_, err := f.Write([]byte{1})
 	return errors.Join(err, f.Close())
 }
-
-// join carries the bytes between two connections until both sides are done.
-func join(a, b net.Conn) {
-	defer func() { _ = a.Close(); _ = b.Close() }()
-	done := make(chan struct{})
-	half := func(to, from net.Conn) {
-		_, _ = io.Copy(to, from)
-		if c, ok := to.(interface{ CloseWrite() error }); ok {
-			_ = c.CloseWrite()
-		}
-	}
-	go func() { defer close(done); half(a, b) }()
-	half(b, a)
-	<-done
-}

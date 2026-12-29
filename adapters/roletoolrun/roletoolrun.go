@@ -122,6 +122,9 @@ func (Executor) GroupAbsent(pgid int) bool { return roletoolexec.GroupAbsent(pgi
 // take is an error that wraps [workruntime.ErrToolArguments]; a command that cannot run, or a program that cannot be started, is
 // any other error.
 func (Executor) Run(ctx context.Context, dir string, tool workrole.Tool, values map[string]string, timeout time.Duration) (workruntime.ToolRun, error) {
+	if len(tool.Variables) > 0 {
+		return workruntime.ToolRun{}, workruntime.ErrToolCommand
+	}
 	if tool.ImageOutputVersion != 0 {
 		return workruntime.ToolRun{}, errors.New("typed image output is available only through personal-role execution")
 	}
@@ -368,8 +371,8 @@ func personalRoleWorkTool(tool orchv1.PersonalRoleTool) (workrole.Tool, error) {
 	coreTool := workrole.Tool{
 		Name: tool.Name, Purpose: tool.Purpose, WhenToUse: tool.WhenToUse, Command: tool.Command, ChangesState: tool.ChangesState,
 		ChecksResult: tool.ChecksResult, ChecksBatch: tool.ChecksBatch,
-		ImageOutputVersion: tool.ImageOutputVersion,
-		Arguments:          make([]workrole.ToolArgument, 0, len(tool.Arguments)),
+		ImageOutputVersion: tool.ImageOutputVersion, Variables: tool.Variables,
+		Arguments: make([]workrole.ToolArgument, 0, len(tool.Arguments)),
 	}
 	for _, argument := range tool.Arguments {
 		coreTool.Arguments = append(coreTool.Arguments, workrole.ToolArgument{Name: argument.Name, Description: argument.Description, Required: argument.Required})

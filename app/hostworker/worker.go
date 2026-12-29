@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
 	"os"
@@ -61,6 +62,8 @@ type Config struct {
 	DiscussionLink ports.LoopHostLink
 	// Personal limits computer-help declaration to the enrolled owner computer.
 	Personal bool
+	// SupportsVariables reports whether the device link installed a registry handler.
+	SupportsVariables bool
 	// ComputerUseCommand is the host's lease-aware Codex Computer Use bridge, or empty when the native client is unavailable.
 	ComputerUseCommand string
 	// TaskJournals finds the native session a turn of a task session goes on in (IMPL-072 A1); nil keeps every Work turn a start of the whole input
@@ -176,6 +179,12 @@ type Config struct {
 	AssistantLoop bool
 	// AssistantWriteFence reports whether an executor serves a protected live session with a verified pipe deadline.
 	AssistantWriteFence func(executor string) bool
+	// AssistantVariablesReady reports whether the personal registry has a device gate and an isolated runner.
+	AssistantVariablesReady func() bool
+	// NoteHelperPrivateRead invalidates Wordstat access for the originating request.
+	NoteHelperPrivateRead func(*orchv1.LoopParent)
+	// NoteWorkRead records a private Work attachment before it reaches a provider.
+	NoteWorkRead func(context.Context, string) error
 	// AssistantHandsProbe starts a behavioral probe and AssistantHandsReady checks its result for one binary.
 	AssistantHandsProbe func(string, ports.Capabilities)
 	AssistantHandsReady func(executor, digest string) bool
@@ -227,8 +236,17 @@ type Config struct {
 	WorkFiles *WorkFileTransfer
 }
 
+// VariableProtection scans outgoing data against values used on this computer.
+type VariableProtection interface {
+	Active() bool
+	Contains([]byte) bool
+	Unsafe(io.Reader) bool
+}
+
 // Worker runs envelopes for one host. It is safe to Run once.
 type Worker struct {
+	// Protected checks outgoing data against variables used on this computer.
+	Protected VariableProtection
 	// Only an early empty response can wake the fenced command inbox.
 	// Ordinary long-poll expiry must not add traffic to an idle computer.
 	pollTimeoutNS atomic.Int64
@@ -771,7 +789,7 @@ func (w *Worker) sendRegistration(ctx context.Context, executors []ports.Executo
 	generation := max(w.cfg.Now().UnixNano(), w.Generation()+1)
 	result, lease, pollTimeout, err := w.link.Register(ctx, ports.HostRegistration{
 		HostID: w.cfg.HostID, Version: w.cfg.Version, Generation: generation, Digest: Digest(executors, principals),
-		WorkShell: w.shellEarned(), Executors: executors, Principals: principals, Program: w.program(),
+		SupportsVariables: w.cfg.Personal && w.cfg.SupportsVariables, WorkShell: w.shellEarned(), Executors: executors, Principals: principals, Program: w.program(),
 	})
 	if err != nil {
 		// Every registration the Orchestrator does not accept ends here: the start-up one, a re-registration and a
@@ -888,11 +906,17 @@ func (w *Worker) announcedInventory() []ports.ExecutorInfo {
 	return out
 }
 
-// withAssistantHands announces native approval for this executor and binary only.
+// The protected catalogue can list names and serve signed role commands without
+// a native shell. Only a successful probe can add native hands for this binary.
 func (w *Worker) withAssistantHands(features []string, executor, digest string) []string {
-	if w.cfg.Personal && slices.Contains(features, loopv1.CapabilityWriteFence) &&
-		w.cfg.AssistantHandsReady != nil && w.cfg.AssistantHandsReady(executor, digest) {
-		return append(features, loopv1.CapabilityHands)
+	if !w.cfg.Personal || !slices.Contains(features, loopv1.CapabilityWriteFence) {
+		return features
+	}
+	if w.cfg.AssistantVariablesReady != nil && w.cfg.AssistantVariablesReady() {
+		features = append(features, loopv1.CapabilityVariables)
+	}
+	if w.cfg.AssistantHandsReady != nil && w.cfg.AssistantHandsReady(executor, digest) {
+		features = append(features, loopv1.CapabilityHands)
 	}
 	return features
 }
@@ -1216,6 +1240,26 @@ func (a *attempt) send(ctx context.Context, kind orch.ReceiptKind, body any) err
 	raw, err := json.Marshal(body)
 	if err != nil {
 		raw = []byte("{}")
+	}
+	// Check only data-bearing payloads. Control and usage receipts consist of
+	// protocol codes and counters. A protected value can itself match a JSON key.
+	if a.w.Protected != nil && a.w.Protected.Active() {
+		switch kind {
+		case orch.ReceiptProgress:
+			if a.w.Protected.Contains(raw) {
+				return nil
+			}
+		case orch.ReceiptResult:
+			if a.w.Protected.Contains(raw) {
+				kind = orch.ReceiptError
+				raw, _ = json.Marshal(failure{Code: "executor_error", ReadForeign: new(true)})
+			}
+		case orch.ReceiptError, orch.ReceiptNoSend, orch.ReceiptCancelled:
+			if f, ok := body.(failure); ok && a.w.Protected.Contains([]byte(f.Message)) {
+				f.Message = ""
+				raw, _ = json.Marshal(f)
+			}
+		}
 	}
 	a.seq++
 	r := orch.Receipt{AttemptID: a.env.AttemptID, Kind: kind, Seq: a.seq, Fence: a.env.Fence, Body: raw, Trace: a.trace}
@@ -1852,12 +1896,15 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 		defer stopTimer()
 	}
 	var reads helperReads
-	if env.Payload.LoopParent != nil {
+	if parent := env.Payload.LoopParent; parent != nil {
+		if w.cfg.NoteHelperPrivateRead != nil {
+			reads.privateRead = func() { w.cfg.NoteHelperPrivateRead(parent) }
+		}
 		if a.helperFolder != nil {
 			reads.folder = a.helperFolder.Folder
 		}
 		if len(env.Payload.Attachments) > 0 {
-			reads.Foreign()
+			reads.privateFile()
 		}
 		turn.HelperReads = &reads
 	}
@@ -1878,7 +1925,8 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 		}
 		server, err := w.cfg.PersonalRoleTools.StartPersonalRole(runCtx, slices.Clone(grant.Tools), func(callCtx context.Context, call ports.PersonalRoleToolCall) (ports.PersonalRoleToolResult, error) {
 			if turn.HelperReads != nil {
-				reads.Foreign()
+				// Capture earlier reads before counting this command as an outside source.
+				callCtx = context.WithValue(callCtx, variableReadKey{}, reads.foreign.Swap(true))
 			}
 			callCtx = trace.ContextWithSpanContext(callCtx, attemptTrace)
 			if a.helperFolder != nil {
@@ -2318,6 +2366,16 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 			return
 		}
 	default:
+		// Check before file uploads, native capture, discussion candidates and job checkpoints.
+		if w.protectedOutput(result) {
+			if result.Usage != nil {
+				if err := a.send(ctx, orch.ReceiptUsage, result.Usage); err != nil {
+					return
+				}
+			}
+			_ = a.send(ctx, orch.ReceiptError, failure{Code: "executor_error", Message: "protected output"})
+			return
+		}
 		if turn.AdmitsToolImages() || env.Payload.LoopParent != nil {
 			// The answer of a turn that could see an image goes to Core without image data, in the result and in the journal of its receipt (D-156 point 6).
 			result = withoutImageData(result)
@@ -2384,6 +2442,14 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 			return
 		}
 	}
+}
+
+func (w *Worker) protectedOutput(v any) bool {
+	if w.Protected == nil || !w.Protected.Active() {
+		return false
+	}
+	raw, err := json.Marshal(v)
+	return err != nil || w.Protected.Contains(raw)
 }
 
 var errCancelRequested = errors.New("cancel requested by orchestrator")

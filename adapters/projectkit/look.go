@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/projectjobs"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/tlshello"
 )
 
 var (
@@ -214,7 +215,7 @@ func forward(ctx context.Context, address *url.URL, cage cage) (closed func(), e
 					_ = conn.Close()
 					return
 				}
-				join(conn, up)
+				tlshello.Join(conn, up)
 			}()
 		}
 	}()

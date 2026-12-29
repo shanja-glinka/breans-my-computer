@@ -127,6 +127,8 @@ type PersonalChallenge struct {
 // PersonalWorker stores the proved public machine credential and immutable scope.
 // Generation fences machine credentials; host inventory has a separate generation.
 type PersonalWorker struct {
+	// SupportsVariables reports support for the computer variable registry independently of terminals and executors.
+	SupportsVariables bool `json:"-"`
 	// WorkShell is the computer-wide terminal probe result, independent of installed CLIs.
 	WorkShell  bool          `json:"workShell,omitempty"`
 	HostID     string        `json:"hostId"`

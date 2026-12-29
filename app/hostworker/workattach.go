@@ -84,9 +84,10 @@ type StagedWorkFiles struct {
 // the images to the model and reads a file for a participant that asks for it by id. It is made of the transfer, which holds the store, and
 // the callback of the work core, which says which files the layer of the turn shows and who may read them.
 type WorkTurnFiles struct {
-	transfer *WorkFileTransfer
-	caller   ports.WorkParticipantCaller
-	log      *slog.Logger
+	noteWorkRead func(context.Context, string) error
+	transfer     *WorkFileTransfer
+	caller       ports.WorkParticipantCaller
+	log          *slog.Logger
 
 	// mu guards sessions: the pinned sessions of the turns that run, by the id of the attempt on this host. A read of a file by id
 	// copies into the session the turn was staged with, so the copies stay within the one budget of the turn.
@@ -135,6 +136,14 @@ func (t *WorkTurnFiles) sessionOf(attemptID string) *turnSession {
 	return t.sessions[attemptID]
 }
 
+func (t *WorkTurnFiles) allowRead(ctx context.Context, env ports.Envelope) bool {
+	if t.noteWorkRead == nil {
+		return true
+	}
+	ref := env.Payload.WorkAttempt
+	return ref != nil && ref.ExecutionRequestID != "" && t.noteWorkRead(ctx, ref.ExecutionRequestID) == nil
+}
+
 // NewWorkTurnFiles wires the service of the files of a turn; without a transfer or a caller it stages nothing and reads nothing.
 func NewWorkTurnFiles(transfer *WorkFileTransfer, caller ports.WorkParticipantCaller, log *slog.Logger) *WorkTurnFiles {
 	if log == nil {
@@ -147,6 +156,7 @@ func NewWorkTurnFiles(transfer *WorkFileTransfer, caller ports.WorkParticipantCa
 func (w *Worker) turnFiles() *WorkTurnFiles {
 	w.turnFilesOnce.Do(func() {
 		w.turnFilesSvc = NewWorkTurnFiles(w.cfg.WorkFiles, w.cfg.WorkParticipantCaller, w.log)
+		w.turnFilesSvc.noteWorkRead = w.cfg.NoteWorkRead
 	})
 	return w.turnFilesSvc
 }
@@ -309,8 +319,10 @@ func (t *WorkTurnFiles) Stage(ctx context.Context, env ports.Envelope, ws *orch.
 			kept.release()
 		}
 	}
+	// Reading by id later has its own check. Listing alone delivers no bytes.
+	allowRead := sync.OnceValue(func() bool { return t.allowRead(ctx, env) })
 	for _, f := range delivered {
-		if session == nil {
+		if session == nil || !allowRead() {
 			byID = append(byID, f.ID)
 			continue
 		}
@@ -332,7 +344,7 @@ func (t *WorkTurnFiles) Stage(ctx context.Context, env ports.Envelope, ws *orch.
 			continue
 		}
 		ext, ok := imageExtension(f.ContentType)
-		if !ok {
+		if !ok || !allowRead() {
 			continue
 		}
 		p, ok := t.prepareWorkImage(ctx, f, ext, imageDir)
@@ -418,6 +430,8 @@ func (t *WorkTurnFiles) ReadBytes(ctx context.Context, env ports.Envelope, call 
 		return refuseWorkAttachment(resp, "file_failed", facts+": the computer could not take it ("+f.Reason+")")
 	case t.transfer == nil:
 		return refuseWorkAttachment(resp, "file_unavailable", facts+": this computer keeps no files")
+	case !t.allowRead(ctx, env):
+		return refuseWorkAttachment(resp, "file_unavailable", "The private read history is unavailable.")
 	}
 	r, ok, err := t.transfer.Reader(f.storeID())
 	if err != nil || !ok {

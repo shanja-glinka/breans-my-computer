@@ -8,6 +8,40 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/attachment"
 )
 
+const (
+	// DemandKey names the owner's Search API credential in the computer registry.
+	DemandKey = "YANDEX_SEARCH_API_KEY"
+	// DemandFolder names the optional Yandex Cloud folder in the same registry.
+	DemandFolder = "YANDEX_FOLDER_ID"
+)
+
+// DemandOperation reports a read-only operation of the Wordstat client.
+func DemandOperation(name string) bool {
+	return name == "top" || name == "trend" || name == "regions"
+}
+
+// DemandVariables reports the two declared registry names in either order.
+// The folder may be absent on the computer, but its possible use is visible.
+func DemandVariables(names []string) bool {
+	return len(names) == 2 && (names[0] == DemandKey && names[1] == DemandFolder || names[0] == DemandFolder && names[1] == DemandKey)
+}
+
+// DemandTemplate recognizes only the three fixed commands of the demand skill.
+// The executable, operation, argument positions and registry names are all fixed.
+func DemandTemplate(argv, names []string) bool {
+	if !DemandVariables(names) {
+		return false
+	}
+	if len(argv) < 4 || argv[0] != "workcore" || argv[1] != "demand" || argv[3] != "{phrase}" {
+		return false
+	}
+	if argv[2] == "regions" {
+		return len(argv) == 4
+	}
+	return len(argv) == 6 && argv[4] == "{region}" &&
+		(argv[2] == "top" && argv[5] == "{count}" || argv[2] == "trend" && argv[5] == "{period}")
+}
+
 // CommandFault names the first rule a stored command of a tool breaks when it is read as one program call.
 type CommandFault string
 

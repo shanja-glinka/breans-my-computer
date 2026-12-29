@@ -23,12 +23,12 @@ const CapabilityGroupThoughts = "group_thoughts_v1"
 // CapabilityFeature reports whether a question about a host may name the feature. An unnamed one fails the whole question, and the assistant then
 // behaves as if no computer had it.
 func CapabilityFeature(feature string) bool {
-	return slices.Contains([]string{"", Capability, CapabilityInitiativeReturn, CapabilityHands, CapabilityComputerJob, CapabilityBreans, CapabilityGroupThoughts}, feature)
+	return slices.Contains([]string{"", Capability, CapabilityInitiativeReturn, CapabilityHands, CapabilityVariables, CapabilityComputerJob, CapabilityBreans, CapabilityGroupThoughts}, feature)
 }
 
 // OwnComputerFeature reports a feature only the owner's own computer has: a shared host never does, whatever it announces.
 func OwnComputerFeature(feature string) bool {
-	return feature == CapabilityHands || feature == CapabilityComputerJob
+	return feature == CapabilityHands || feature == CapabilityVariables || feature == CapabilityComputerJob
 }
 
 // ComputerJobHostConcurrency bounds concurrent server-assigned turns on a personal computer that supports jobs.
