@@ -27,12 +27,14 @@ func TestListResourcesPaginationContract(t *testing.T) {
 		{name: "ordinary conversation", work: false},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			exerciseListResourcesPaginationContract(t, scenario.work)
+			exerciseListResourcesPaginationContract(t, scenario.work, false)
+			exerciseListResourcesPaginationContract(t, scenario.work, true)
 		})
 	}
 }
 
-func exerciseListResourcesPaginationContract(t *testing.T, work bool) {
+func exerciseListResourcesPaginationContract(t *testing.T, work, voice bool) {
+	factory := Factory{ServesVoice: func() bool { return voice }}
 	t.Helper()
 	var calls []producttools.Call
 	ctx, cancel := context.WithCancel(context.Background())
@@ -48,9 +50,9 @@ func exerciseListResourcesPaginationContract(t *testing.T, work bool) {
 	var session ports.ToolSession
 	var err error
 	if work {
-		session, err = (Factory{}).StartWork(ctx, "", "", read)
+		session, err = factory.StartWork(ctx, "", "", read)
 	} else {
-		session, err = (Factory{}).Start(ctx, read)
+		session, err = factory.Start(ctx, read)
 	}
 	if err != nil {
 		cancel()
@@ -100,6 +102,12 @@ func exerciseListResourcesPaginationContract(t *testing.T, work bool) {
 		}
 	} else if tools[producttools.OpRecordMemory] != nil || tools[producttools.OpWorkPortfolio] != nil {
 		t.Fatal("an ordinary chat server offers a native session tool")
+	}
+	if voice {
+		want++
+	}
+	if (tools[producttools.OpTranscribeAudio] != nil) != voice {
+		t.Fatalf("transcribe_audio availability differs from Core (voice %v)", voice)
 	}
 	if len(tools) != want {
 		t.Fatalf("actual tools/list returned %d tools, want %d", len(tools), want)

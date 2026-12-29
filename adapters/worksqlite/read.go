@@ -714,7 +714,7 @@ func scanFile(rows *sql.Rows) (work.MessageFile, error) {
 		f     work.MessageFile
 		state string
 	)
-	err := rows.Scan(&f.ID, &f.MessageID, &f.Name, &f.ContentType, &f.Bytes, &f.SHA256, &state, &f.Reason, &f.Of)
+	err := rows.Scan(&f.ID, &f.MessageID, &f.Name, &f.ContentType, &f.Bytes, &f.SHA256, &state, &f.Reason, &f.Of, &f.VoiceDurationMs, &f.VoiceOwn)
 	f.State = work.FileState(state)
 	return f, err
 }

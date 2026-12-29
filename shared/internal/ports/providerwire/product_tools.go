@@ -55,12 +55,12 @@ func toolResourceFrom(r toolv1.Resource) contextstate.ToolResource {
 
 // ToolResult projects bounded content without reserializing bytes or timestamps.
 func ToolResult(r producttools.Result) toolv1.Result {
-	return toolv1.Result{Resources: projectSlice(r.Resources, toolResource), NextCursor: r.NextCursor, Truncated: r.Truncated, Source: projectPointer(r.Source, func(s contextstate.Source) toolv1.Source { return toolv1.Source(s) }), Message: projectPointer(r.Message, toolMessage), File: projectPointer(r.File, ToolFile), Data: r.Data, MIME: r.MIME, Status: r.Status, Reason: r.Reason, LocalPath: r.LocalPath, Representation: r.Representation, Memory: projectSlice(r.Memory, func(m producttools.MemoryOutcome) toolv1.MemoryOutcome { return toolv1.MemoryOutcome(m) })}
+	return toolv1.Result{Voice: r.Voice, Resources: projectSlice(r.Resources, toolResource), NextCursor: r.NextCursor, Truncated: r.Truncated, Source: projectPointer(r.Source, func(s contextstate.Source) toolv1.Source { return toolv1.Source(s) }), Message: projectPointer(r.Message, toolMessage), File: projectPointer(r.File, ToolFile), Data: r.Data, MIME: r.MIME, Status: r.Status, Reason: r.Reason, LocalPath: r.LocalPath, Representation: r.Representation, Memory: projectSlice(r.Memory, func(m producttools.MemoryOutcome) toolv1.MemoryOutcome { return toolv1.MemoryOutcome(m) })}
 }
 
 // ToolResultFrom restores selected values without changing nil/empty or digest semantics.
 func ToolResultFrom(r toolv1.Result) producttools.Result {
-	return producttools.Result{Resources: projectSlice(r.Resources, toolResourceFrom), NextCursor: r.NextCursor, Truncated: r.Truncated, Source: projectPointer(r.Source, func(s toolv1.Source) contextstate.Source { return contextstate.Source(s) }), Message: projectPointer(r.Message, toolMessageFrom), File: projectPointer(r.File, ToolFileFrom), Data: r.Data, MIME: r.MIME, Status: r.Status, Reason: r.Reason, LocalPath: r.LocalPath, Representation: r.Representation, Memory: projectSlice(r.Memory, func(m toolv1.MemoryOutcome) producttools.MemoryOutcome { return producttools.MemoryOutcome(m) })}
+	return producttools.Result{Voice: r.Voice, Resources: projectSlice(r.Resources, toolResourceFrom), NextCursor: r.NextCursor, Truncated: r.Truncated, Source: projectPointer(r.Source, func(s toolv1.Source) contextstate.Source { return contextstate.Source(s) }), Message: projectPointer(r.Message, toolMessageFrom), File: projectPointer(r.File, ToolFileFrom), Data: r.Data, MIME: r.MIME, Status: r.Status, Reason: r.Reason, LocalPath: r.LocalPath, Representation: r.Representation, Memory: projectSlice(r.Memory, func(m toolv1.MemoryOutcome) producttools.MemoryOutcome { return producttools.MemoryOutcome(m) })}
 }
 
 // WorkScope projects the frozen reference, preserving absent legacy scopes.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the unsigned package of one «Breans — My Computer» program release (IMPL-059 B15a): hostpair, hostworker and workcore
+# Builds the unsigned package of one «Breans — My Computer» program release (IMPL-059 B15a): hostpair, hostworker, breans-speech and workcore
 # (the local Work core, IMPL-067 B5c) for darwin/linux on amd64 and arm64 (no CGO, reproducible paths, the release label
 # embedded), plus the WorkCore guide payload, CLI metadata and installer scripts.
 # Python 3 renders the guide from the product operations in guide/. Nothing here runs npm or signs.
@@ -90,7 +90,7 @@ while IFS= read -r -d '' entry; do
   if [[ $name == .release.lock ]]; then
     continue
   fi
-  if [[ $name =~ ^(hostpair|hostworker|workcore)-(darwin|linux)-(amd64|arm64)(-[0-9a-f]{16})?$ || $name =~ ^(cli|tools|workcore-guide)(-[0-9a-f]{16})?$ || $name == release.json || $name == release.json.sig || $name == breans.sh || $name == install.sh || $name == shim.sh ]]; then
+  if [[ $name =~ ^(hostpair|hostworker|workcore|speech)-(darwin|linux)-(amd64|arm64)(-[0-9a-f]{16})?$ || $name =~ ^(cli|tools|workcore-guide)(-[0-9a-f]{16})?$ || $name == release.json || $name == release.json.sig || $name == breans.sh || $name == install.sh || $name == shim.sh ]]; then
     rm -f -- "$entry"
   else
     echo "personal build: $out holds $name; use an empty folder" >&2
@@ -98,17 +98,17 @@ while IFS= read -r -d '' entry; do
   fi
 done < <(find "$out" -mindepth 1 -maxdepth 1 -print0)
 
-# embedded_label <binary>: 0 when the -X value reached main.buildRelease, 2 when the program does not declare it, 1 when it
-# is declared but holds no -X value. The linker gives a -X string a data symbol (type D) and a main.buildRelease.str symbol;
+# embedded_label <binary> <variable>: 0 when the -X value reached the variable, 2 when the program does not declare it, 1 when it
+# is declared but holds no -X value. The linker gives a -X string a data symbol (type D) and a corresponding .str symbol;
 # a variable without the flag stays in bss (type B). The value bytes cannot be read with go tool nm, and a search for the
 # label is no proof: Go embeds the VCS revision, which contains the commit.
 embedded_label() {
   local symbols
   symbols=$(go tool nm -size "$1" 2>/dev/null) || return 1
-  if ! grep -q ' main\.buildRelease$' <<<"$symbols"; then
+  if ! grep -q " main\.$2$" <<<"$symbols"; then
     return 2
   fi
-  if grep -q ' D main\.buildRelease$' <<<"$symbols" && grep -q ' main\.buildRelease\.str$' <<<"$symbols"; then
+  if grep -q " D main\.$2$" <<<"$symbols" && grep -q " main\.$2\.str$" <<<"$symbols"; then
     return 0
   fi
   return 1
@@ -153,11 +153,17 @@ cd "$root"
   done
   echo "personal build: ${#checks[@]} upgrade checks passed"
 )
+speech_module=github.com/shanja-glinka/breans-speech
+speech_version=$(go list -mod=readonly -m -f '{{.Version}}' "$speech_module")
+[[ -n $speech_version ]] || { echo "personal build: missing speech module version" >&2; exit 1; }
 for target in "${targets[@]}"; do
   os=${target%/*}
   arch=${target#*/}
   # workcore keeps its database in SQLite through a driver without cgo (github.com/ncruces/go-sqlite3), so it builds with
   # CGO_ENABLED=0 like the others.
+  # This command lives in the same pinned Go module as the client linked into both consumers.
+  CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -mod=readonly -p "${GO_BUILD_PARALLELISM:-4}" -trimpath \
+    -ldflags="-w -X main.version=$speech_version" -o "$out/speech-$os-$arch" "$speech_module/cmd/breans-speech"
   for command in hostpair hostworker workcore; do
     flags="-w -X main.buildRelease=$label"
     if [[ $command == hostworker || $command == workcore ]]; then
@@ -186,18 +192,25 @@ cp "$cli_manifest" "$out/cli"
 cp "$tools_manifest" "$out/tools"
 chmod 644 "$out/install.sh" "$out/breans.sh" "$out/shim.sh" "$out/cli" "$out/tools" "$out/workcore-guide"
 
-# The label must be the value of main.buildRelease in each program, or the program would report another release.
+# The label must be the value of main.buildRelease in each local command, or the program would report another release.
 # A command whose source does not declare the variable only gets a warning (until IMPL-059 B15b declares it). A command
 # that declares it must carry the -X value: the linker drops a variable that nothing reachable reads, so a declaration
 # without a use fails the build here instead of shipping without the label.
-for binary in "$out"/hostworker-* "$out"/hostpair-* "$out"/workcore-*; do
+for binary in "$out"/hostworker-* "$out"/hostpair-* "$out"/workcore-* "$out"/speech-*; do
   name=${binary##*/}
-  if [[ ! $name =~ ^(hostpair|hostworker|workcore)-(darwin|linux)-(amd64|arm64)$ ]]; then
+  if [[ ! $name =~ ^(hostpair|hostworker|workcore|speech)-(darwin|linux)-(amd64|arm64)$ ]]; then
     continue
   fi
   command=${name%%-*}
+  if [[ $command == speech ]]; then
+    if ! embedded_label "$binary" version; then
+      echo "personal build: $name does not carry the speech module version in main.version" >&2
+      exit 1
+    fi
+    continue
+  fi
   status=0
-  embedded_label "$binary" || status=$?
+  embedded_label "$binary" buildRelease || status=$?
   if [[ $status -eq 0 ]]; then
     continue
   fi

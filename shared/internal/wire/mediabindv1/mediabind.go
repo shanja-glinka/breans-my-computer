@@ -79,6 +79,7 @@ type PrepareRequest struct {
 
 // Media is the metadata Messenger stores with the attachment.
 type Media struct {
+	Voice       *Voice `json:"voice,omitempty"`
 	MediaID     string `json:"mediaId"`
 	Kind        string `json:"kind"`
 	ContentType string `json:"contentType"`
@@ -190,6 +191,7 @@ type ConversationReadRequest struct {
 // field, set only when Allowed. An older Messenger omits it, so Core treats an
 // empty owner as unavailable (fail closed) and never guesses the owner.
 type ConversationReadResponse struct {
+	Direct bool `json:"direct,omitempty"`
 	// Personal marks an allowed personal conversation with an agent.
 	Personal bool `json:"personal,omitempty"`
 	// Group marks an allowed group conversation outside Work.
@@ -208,4 +210,34 @@ const MarkPrivatePath = wire.MachinePathPrefix + "media:private-conversation"
 type MarkPrivateRequest struct {
 	wire.Header
 	ConversationID string `json:"conversationId"`
+}
+
+// Voice is what Core knows about a voice message now.
+type Voice struct {
+	DurationMs  int    `json:"durationMs"`
+	LimitMs     int    `json:"limitMs"`
+	Peaks       []byte `json:"peaks"`
+	State       string `json:"state"` // none, working, done, failed: waiting is working for everyone outside Core
+	Text        string `json:"text,omitempty"`
+	Language    string `json:"language,omitempty"`
+	ProcessedMs int    `json:"processedMs,omitempty"`
+	Truncated   bool   `json:"truncated,omitempty"`
+	Failure     string `json:"failure,omitempty"`
+	Revision    int64  `json:"revision"`
+}
+
+// VoiceChangedPath is served by Messenger, issuer Core, route class media-bind.
+const VoiceChangedPath = wire.MachinePathPrefix + "media:voice-changed"
+
+// VoiceChangedRequest tells the present state of a voice message; a repeat is safe.
+type VoiceChangedRequest struct {
+	wire.Header
+	MediaID string `json:"mediaId"`
+	Voice   Voice  `json:"voice"`
+}
+
+// VoiceChangedResponse tells how many messages took it.
+type VoiceChangedResponse struct {
+	wire.Header
+	Messages int `json:"messages"`
 }

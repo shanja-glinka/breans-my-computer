@@ -31,7 +31,7 @@ func TestProjectChoiceMigrationAndExpiryAcrossRestarts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, downgrade := db.ExecContext(ctx, "DROP TABLE work_team_trials; DROP TABLE project_choices; PRAGMA user_version=83")
+	_, downgrade := db.ExecContext(ctx, dropFileTranscriptsSQL+"DROP TABLE work_team_trials; DROP TABLE project_choices; PRAGMA user_version=83")
 	if err := db.Close(); err != nil || downgrade != nil {
 		t.Fatalf("version 83: %v, %v", downgrade, err)
 	}

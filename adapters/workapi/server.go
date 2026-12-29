@@ -85,6 +85,9 @@ type DutyTimers interface {
 // Deps are the use cases and reads the server dispatches to. Each one is required except Rebinder: it is nil when the
 // work core has no link to Core (executor none), and the rebind operation is then refused with CodeInvalidRequest.
 type Deps struct {
+	Transcripts interface {
+		FileTranscript(context.Context, string, string, *workv1.FileTranscript) (workv1.FileTranscript, error)
+	}
 	Commands  Commands
 	Registrar Registrar
 	Rebinder  Rebinder
@@ -417,6 +420,8 @@ func (s *Server) answer(ctx context.Context, body []byte) workv1.Response {
 		return s.pendingOutFiles(ctx, req)
 	case OpSettleOutFile:
 		return s.settleOutFile(ctx, req)
+	case OpFileTranscript:
+		return s.fileTranscript(ctx, req)
 	case OpKnownFiles:
 		return s.knownFiles(ctx, req)
 	}

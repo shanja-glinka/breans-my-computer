@@ -160,7 +160,8 @@ func testProjectParallelWorks(t *testing.T, parallel int) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, migrateErr := db.ExecContext(ctx, `DROP TABLE work_team_trials; DROP TABLE project_choices;
+		_, migrateErr := db.ExecContext(ctx, `DROP TABLE file_transcripts; ALTER TABLE message_files DROP COLUMN voice_duration_ms; ALTER TABLE message_files DROP COLUMN voice_own;
+			DROP TABLE work_team_trials; DROP TABLE project_choices;
 			ALTER TABLE work_resource DROP COLUMN result; DROP TABLE work_participant_names;
 			ALTER TABLE items DROP COLUMN retried_generation; ALTER TABLE items DROP COLUMN retried_seq;
 			ALTER TABLE items DROP COLUMN cooperator_retried; ALTER TABLE attempt_snapshots DROP COLUMN pressure_from;

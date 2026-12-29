@@ -21,6 +21,7 @@ type WorkHostRequest struct {
 
 // WorkOriginRequest carries the session-derived authority to its source owner.
 type WorkOriginRequest struct {
+	Host *ToolHost `json:"host,omitempty"`
 	wire.Header
 	Authority WorkAuthority `json:"authority"`
 	Call      Call          `json:"call"`
@@ -28,6 +29,7 @@ type WorkOriginRequest struct {
 
 // WorkSelectedRequest is source-admitted Messenger byte retrieval.
 type WorkSelectedRequest struct {
+	Voice *VoiceAsk `json:"voice,omitempty"`
 	wire.Header
 	Authority      WorkAuthority `json:"authority"`
 	MessageID      string        `json:"messageId"`

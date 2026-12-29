@@ -149,6 +149,16 @@
   },
   "format": 2,
   "goModules": {
+    "github.com/BurntSushi/toml": {
+      "files": [
+        {
+          "path": "third-party/go/github.com/BurntSushi/toml/COPYING",
+          "sha256": "d21cb1c60785d6d3a84a7059323ccafc45c645b1bbda281c76a62d66ad2d7dc3"
+        }
+      ],
+      "status": "copied",
+      "version": "v1.5.0"
+    },
     "github.com/andybalholm/brotli": {
       "files": [
         {
@@ -504,6 +514,16 @@
       ],
       "status": "copied",
       "version": "v0.5.4"
+    },
+    "github.com/shanja-glinka/breans-speech": {
+      "files": [
+        {
+          "path": "third-party/go/github.com/shanja-glinka/breans-speech/LICENSE",
+          "sha256": "de872ac3744eacc534471b61d2a13875558b773d0437df2083a2db9bf742650b"
+        }
+      ],
+      "status": "copied",
+      "version": "v0.1.0"
     },
     "github.com/tetratelabs/wazero": {
       "files": [

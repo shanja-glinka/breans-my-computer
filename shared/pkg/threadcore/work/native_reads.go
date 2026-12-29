@@ -191,7 +191,7 @@ func (s State) nativeAttachments(ii int) []NativeAttachmentRecord {
 	var out []NativeAttachmentRecord
 	incoming := s.incomingMessage(ii)
 	for _, f := range s.ShownFiles(ii) {
-		r := NativeAttachmentRecord{ID: f.ID, MessageID: f.MessageID, Name: f.Name, ContentType: f.ContentType, Bytes: f.Bytes, SHA256: f.SHA256, State: f.State, Reason: f.Reason, Incoming: f.MessageID == incoming}
+		r := NativeAttachmentRecord{VoiceDurationMs: f.VoiceDurationMs, VoiceOwn: f.VoiceOwn, ID: f.ID, MessageID: f.MessageID, Name: f.Name, ContentType: f.ContentType, Bytes: f.Bytes, SHA256: f.SHA256, State: f.State, Reason: f.Reason, Incoming: f.MessageID == incoming}
 		if mi := s.messageIndex(f.MessageID); mi >= 0 {
 			r.MessageSeq = s.Messages[mi].Seq
 		}

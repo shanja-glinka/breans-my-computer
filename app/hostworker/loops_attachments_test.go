@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/attachment"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/media"
@@ -73,7 +74,7 @@ func TestLoopStagesTheSampledVideoAsAnImageUnderInputBudget(t *testing.T) {
 	if data, err := os.ReadFile(started.Images[0]); err != nil || !bytes.Equal(data, frame.Bytes()) {
 		t.Fatalf("unexpected staged image bytes: len=%d, %v", len(data), err)
 	}
-	_, _, dir := f.loops.prepareLoopAttachments(t.Context(), "s1", input.Input.Attachments, 600)
+	_, _, _, dir := f.loops.prepareLoopAttachments(t.Context(), "s1", input.Input.Attachments, 600)
 	if fetched.Load() != 1 || dir != "" {
 		t.Fatal("a video was fetched even though the input budget could not carry its preview")
 	}
@@ -362,7 +363,7 @@ func TestSystemStagedImagesAreSharedOnceTheFileExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := []loopv1.Attachment{{MediaID: "image", MessageID: "message", Name: "photo.png", MIME: "image/png", Kind: "image", Status: "full", FetchURL: "image"}}
-	images, _, _ := l.prepareLoopAttachments(t.Context(), "s1", files, 1<<20)
+	images, _, _, _ := l.prepareLoopAttachments(t.Context(), "s1", files, 1<<20)
 	if len(images) != 1 {
 		t.Fatalf("images = %v", images)
 	}
@@ -398,7 +399,7 @@ func TestPersonalStagedImagesKeepTheirModes(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := []loopv1.Attachment{{MediaID: "image", MessageID: "message", Name: "photo.png", MIME: "image/png", Kind: "image", Status: "full", FetchURL: "image"}}
-	images, _, dir := l.prepareLoopAttachments(t.Context(), "s1", files, 1<<20)
+	images, _, _, dir := l.prepareLoopAttachments(t.Context(), "s1", files, 1<<20)
 	if len(images) != 1 {
 		t.Fatalf("images = %v", images)
 	}
@@ -434,7 +435,7 @@ func TestSystemStagingRefusedByTheShareGivesNoImage(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := []loopv1.Attachment{{MediaID: "image", MessageID: "message", Name: "photo.png", MIME: "image/png", Kind: "image", Status: "full", FetchURL: "image"}}
-	if images, _, _ := l.prepareLoopAttachments(t.Context(), "s1", files, 1<<20); len(images) != 0 {
+	if images, _, _, _ := l.prepareLoopAttachments(t.Context(), "s1", files, 1<<20); len(images) != 0 {
 		t.Fatalf("images %v reach the unit though their directory is not shared", images)
 	}
 }
@@ -484,5 +485,43 @@ func TestSystemRestartSweepsStagedAttachmentsOfRecordedSessions(t *testing.T) {
 	}
 	if _, err := os.Stat(notes); err != nil {
 		t.Fatalf("a directory that is not staged was removed: %v", err)
+	}
+}
+
+func TestVoiceIsIndependentOfImageBudgetAndUsesAudioDeadline(t *testing.T) {
+	wav := make([]byte, loopAudioBytes)
+	copy(wav, "RIFF")
+	copy(wav[8:], "WAVE")
+	fetch := loopAttachmentFetchFunc(func(ctx context.Context, url string, limit int64) ([]byte, error) {
+		end, ok := ctx.Deadline()
+		if !ok || time.Until(end) < 25*time.Second || time.Until(end) > 30*time.Second || url != "audio" || limit != loopAudioBytes {
+			t.Errorf("audio request: %s %d %v", url, limit, end)
+		}
+		return wav, nil
+	})
+	f := newLoopFixture(t, "", 0, nil, fetch)
+	in := loopArgs("s1", "c1", 1, "d1")
+	in.MaxInputBytes = 8192
+	in.Input.Attachments = []loopv1.Attachment{{MediaID: "file", MessageID: "message", Name: "voice.wav", Kind: "audio", MIME: media.MIMEWAV, Status: "partial", FetchURL: "audio", Own: true}}
+	if foreignInputHere(in.Input) {
+		t.Fatal("the owner's recording became foreign")
+	}
+	f.send(t, in)
+	eventually(t, "voice delivered", func() bool { return f.status("c1") == loopv1.StatusDelivered })
+	sent := f.launcher.last().input("c1")
+	if data, err := os.ReadFile(sent.Audio); err != nil || !bytes.Equal(data, wav) || len(sent.Images) != 0 {
+		t.Fatalf("staged audio: %d bytes, %v", len(data), err)
+	}
+	in.Input.Attachments[0].Own = false
+	if !foreignInputHere(in.Input) {
+		t.Fatal("untrusted audio became an instruction")
+	}
+	for _, v := range []struct {
+		name, version string
+		want          bool
+	}{{"codex", "0.179.9", false}, {"codex", "0.180.0", true}, {"codex", "0.181.0", true}, {"claude", "2.1.1", false}, {"codex", "", false}} {
+		if audioInputSupported(v.name, v.version) != v.want {
+			t.Errorf("wrong capability: %+v", v)
+		}
 	}
 }

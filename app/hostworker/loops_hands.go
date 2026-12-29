@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/providerlogins"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
@@ -163,7 +164,7 @@ func (l *AssistantLoops) nativeCall(ctx context.Context, source *loopServer, cal
 
 // Older inputs can have a document (or its name alone) without a foreign mark.
 func foreignInputHere(in loopv1.Input) bool {
-	return in.ForeignHere || privateInput(in)
+	return in.ForeignHere || len(in.Images) > 0 || slices.ContainsFunc(in.Attachments, func(f loopv1.Attachment) bool { return !f.Own })
 }
 
 func privateInput(in loopv1.Input) bool {

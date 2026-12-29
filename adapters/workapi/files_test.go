@@ -86,3 +86,29 @@ func TestOutboundAndKnownFilesAreListedThroughTheSocket(t *testing.T) {
 		}
 	}
 }
+
+type transcriptStore struct{}
+
+func (transcriptStore) FileTranscript(_ context.Context, workID, fileID string, finish *workv1.FileTranscript) (workv1.FileTranscript, error) {
+	if finish == nil {
+		return workv1.FileTranscript{State: "working", Lease: workID + "/" + fileID}, nil
+	}
+	return workv1.FileTranscript{State: "done", Text: finish.Text, ProcessedMs: finish.ProcessedMs}, nil
+}
+
+func TestFileTranscriptStaysOnTheWorkSocket(t *testing.T) {
+	client := NewClient(startServer(t, Deps{Commands: &fakeCommands{}, Registrar: &fakeRegistrar{}, States: &fakeStates{}, Catalog: &fakeCatalog{}, Transcripts: transcriptStore{}}), 5*time.Second)
+	got, err := client.FileTranscript(t.Context(), "work", "audio", nil)
+	if err != nil || got.Lease != "work/audio" {
+		t.Fatalf("begin: %+v %v", got, err)
+	}
+	finish := workv1.FileTranscript{Text: "local", ProcessedMs: 1000}
+	if _, err := client.FileTranscript(t.Context(), "work", "audio", &finish); err == nil {
+		t.Fatal("accepted a finish without a lease")
+	}
+	finish.Lease = got.Lease
+	got, err = client.FileTranscript(t.Context(), "work", "audio", &finish)
+	if err != nil || got.State != "done" || got.Text != finish.Text || got.ProcessedMs != 1000 {
+		t.Fatalf("finish: %+v %v", got, err)
+	}
+}

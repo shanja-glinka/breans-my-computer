@@ -55,18 +55,19 @@ func speak(t *testing.T, media videoengine.Toolset, voice, path string, lines ..
 }
 
 func TestLiveSpeechToText(t *testing.T) {
-	tools, media := liveTools(t)
+	_, media := liveTools(t)
+	recognizer := liveRecognizer(t)
 	for _, c := range []struct {
-		voice, lang string
-		lines       []string
+		voice string
+		lines []string
 	}{
-		{"ru", "auto", []string{"Добрый день, начинаем обсуждение плана работы.", "Отчёт нужно подготовить до пятницы."}},
-		{"en", "auto", []string{"Good morning, let us discuss the release plan.", "The report is due on Friday."}},
+		{"ru", []string{"Добрый день, начинаем обсуждение плана работы.", "Отчёт нужно подготовить до пятницы."}},
+		{"en", []string{"Good morning, let us discuss the release plan.", "The report is due on Friday."}},
 	} {
 		wav := filepath.Join(*liveDir, "speech-"+c.voice+".wav")
 		speak(t, media, c.voice, wav, c.lines...)
 		start := time.Now()
-		segments, err := speechengine.TranscribeFile(context.Background(), tools.Toolset, media, wav, speechengine.TranscribeOptions{Language: c.lang})
+		segments, err := recognizer.TranscribeFile(t.Context(), wav)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -78,4 +79,14 @@ func TestLiveSpeechToText(t *testing.T) {
 			t.Error("nothing recognised")
 		}
 	}
+}
+
+func liveRecognizer(t *testing.T) speechengine.Recognizer {
+	t.Helper()
+	c, err := speechengine.Attach(t.Context(), os.Getenv(speechengine.WorkerSocket))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	return speechengine.Recognizer{Client: c}
 }

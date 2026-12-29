@@ -744,6 +744,9 @@ func inputItems(in ports.TurnInput) []userInput {
 	for _, p := range in.Images {
 		items = append(items, userInput{Type: "localImage", Path: p})
 	}
+	if in.Audio != "" {
+		items = append(items, userInput{Type: "localAudio", Path: in.Audio})
+	}
 	return items
 }
 

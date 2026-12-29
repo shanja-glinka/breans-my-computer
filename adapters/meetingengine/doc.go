@@ -3,7 +3,7 @@
 // visible participant with the microphone and camera off, takes the incoming sound of the page, and turns it into text on
 // the computer (package speechengine). Neither the sound nor the text leaves the computer.
 //
-// [Ensure] installs the pinned browser, speech programs and models beside the program; [Run] attends one meeting and reports
+// [Ensure] installs the pinned browser beside the program; [Run] attends one meeting and reports
 // to a [Sink]. A meeting that asks for an account is
 // entered with a profile the owner signed in by hand: [EnsureSignIn] installs the full browser, [SignIn] shows its window.
 // [Toolset.Check] says whether this computer can run the programs. Everything a page says (speech, names,

@@ -318,18 +318,19 @@ func TestThreadAndTurnRequests(t *testing.T) {
 	if err := srv.ResumeThread(ctx, "gone", ports.ThreadSpec{}); !errors.Is(err, ports.ErrThreadNotFound) {
 		t.Fatalf("ResumeThread of a gone thread = %v", err)
 	}
-	turn, err := srv.StartTurn(ctx, "th-1", ports.TurnInput{ClientMessageID: "cmd-1", Text: "hi", Images: []string{"/tmp/a.png"}, Effort: "low"})
+	turn, err := srv.StartTurn(ctx, "th-1", ports.TurnInput{ClientMessageID: "cmd-1", Text: "hi", Images: []string{"/tmp/a.png"}, Audio: "/tmp/voice.wav", Effort: "low"})
 	if err != nil || turn != "tu-1" {
 		t.Fatalf("StartTurn = %q, %v", turn, err)
 	}
 	tp := f.lastParams(t, "turn/start")
 	input, _ := tp["input"].([]any)
-	if tp["clientUserMessageId"] != "cmd-1" || tp["effort"] != "low" || len(input) != 2 {
+	if tp["clientUserMessageId"] != "cmd-1" || tp["effort"] != "low" || len(input) != 3 {
 		t.Fatalf("turn/start params = %v", tp)
 	}
 	first, _ := input[0].(map[string]any)
 	second, _ := input[1].(map[string]any)
-	if first["type"] != "text" || first["text"] != "hi" || second["type"] != "localImage" || second["path"] != "/tmp/a.png" {
+	third, _ := input[2].(map[string]any)
+	if third["type"] != "localAudio" || third["path"] != "/tmp/voice.wav" || len(third) != 2 || first["type"] != "text" || first["text"] != "hi" || second["type"] != "localImage" || second["path"] != "/tmp/a.png" {
 		t.Fatalf("turn/start input = %v", input)
 	}
 	if got, err := srv.SteerTurn(ctx, "th-1", "tu-1", ports.TurnInput{ClientMessageID: "cmd-2", Text: "more"}); err != nil || got != "tu-1" {

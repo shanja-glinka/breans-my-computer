@@ -237,6 +237,7 @@ esac''',
         for target in (self.target, self.wrong_target):
             shutil.copyfile(self.verifier, self.feed / f"hostworker-{target}")
             (self.feed / f"hostpair-{target}").write_text(FAKE_HOSTPAIR)
+            (self.feed / f"speech-{target}").write_text(f"speech fixture {target}")
         completed = subprocess.run(
             [self.signer, "sign", "--release", LABEL, "--package", self.feed,
              "--key-file", self.key_file, "--trust", self.trust_file, "--serial", str(serial)],
@@ -251,7 +252,7 @@ esac''',
         for name in ("install.sh", "breans.sh", "shim.sh", "cli", "tools", "workcore-guide"):
             (self.feed / name).write_text(f"fixture {name}\n")
         for target in targets:
-            for cmd in ("hostworker", "hostpair", "workcore"):
+            for cmd in ("hostworker", "hostpair", "workcore", "speech"):
                 name = f"{cmd}-{target}"
                 if name != omit:
                     (self.feed / name).write_text(f"fixture {name}\n")
@@ -304,7 +305,7 @@ esac''',
                                  (self.feed / "release.json.sig").read_bytes())
                 files = [entry for entry in json.loads(raw)["files"] if
                          not any(target in entry["name"] for target in targets if target != item["target"])]
-                self.assertEqual(len(files), 9)
+                self.assertEqual(len(files), 10)
                 self.assertCountEqual(packed.getnames(), ["release.json", "release.json.sig",
                                                           *(entry["name"] for entry in files)])
                 for entry in files:
@@ -341,6 +342,12 @@ esac''',
         self.prepare_downloads(output)
         self.assertFalse(output.exists())
 
+    def test_draft_requires_speech_on_every_platform(self):
+        self.make_matrix(omit="speech-darwin-arm64")
+        output = self.base / "absent"
+        self.prepare_downloads(output)
+        self.assertFalse(output.exists())
+
     def run_lifecycle(self, *args):
         return subprocess.run([self.app / "bin/breans", *args], env=self.env, text=True,
                               capture_output=True, timeout=30, stdin=subprocess.DEVNULL, start_new_session=True)
@@ -361,6 +368,8 @@ esac''',
         package = self.app / "versions" / f"{LABEL}-42"
         self.assertEqual((package / "release.json").read_bytes(), (self.feed / "release.json").read_bytes())
         self.assertTrue((package / "complete").is_file())
+        self.assertEqual((package / "breans-speech").read_text(), f"speech fixture {self.target}")
+        self.assertTrue(os.access(package / "breans-speech", os.X_OK))
         self.assertFalse((self.app / "computer/machine").exists(), "a machine identity was created")
 
         data = self.home / ".breans/workcore"

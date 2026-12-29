@@ -90,7 +90,8 @@ func (l *AssistantLoops) toolCall(ctx context.Context, call ports.ToolCall) port
 	}
 	var serviceID string
 	out := l.serveTool(ctx, call, &serviceID)
-	ownFiles := out.Success && (call.Tool == loopv1.ToolComputerTask || call.Tool == loopv1.ToolReadAttachment)
+	readFile := call.Tool == loopv1.ToolReadAttachment || call.Tool == loopv1.ToolTranscribeAudio
+	ownFiles := out.Success && (call.Tool == loopv1.ToolComputerTask || readFile)
 	if (!out.Foreign && !ownFiles) || s == nil {
 		return out
 	}
@@ -100,7 +101,7 @@ func (l *AssistantLoops) toolCall(ctx context.Context, call ports.ToolCall) port
 	if s.st.ThreadID != call.ThreadID || s.st.ActiveTurn != call.TurnID {
 		return ports.ToolResult{Text: "This turn is over; nothing was done."}
 	}
-	if (out.Success && call.Tool == loopv1.ToolReadAttachment) || (out.Foreign && call.Tool == loopv1.ToolMail) {
+	if (out.Success && readFile) || (out.Foreign && call.Tool == loopv1.ToolMail) {
 		s.markPrivateRead(call.TurnID)
 	}
 	if ownFiles {
@@ -147,7 +148,7 @@ func webSearchTool(tool string) bool {
 	return tool == ports.WebSearchTool || tool == "WebSearch" || tool == "WebFetch"
 }
 
-// foreignTool reports the tools of the host whose answer always holds another person's words. The names of chats are not counted: the assistant
+// foreignTool classifies reads unless Core confirms the recording is the owner's. The names of chats are not counted: the assistant
 // needs them to find whom the owner means.
 func foreignTool(tool string) bool {
 	switch tool {
@@ -167,7 +168,7 @@ func (l *AssistantLoops) serveTool(ctx context.Context, call ports.ToolCall, ser
 	}
 	switch call.Tool {
 	case loopv1.ToolGitHub, loopv1.ToolSay, loopv1.ToolReact, loopv1.ToolMood, loopv1.ToolRemember, loopv1.ToolAssignments,
-		loopv1.ToolRichCheck, loopv1.ToolListResources, loopv1.ToolReadMessage, loopv1.ToolReadAttachment, loopv1.ToolComputerTask,
+		loopv1.ToolRichCheck, loopv1.ToolListResources, loopv1.ToolReadMessage, loopv1.ToolReadAttachment, loopv1.ToolTranscribeAudio, loopv1.ToolComputerTask,
 		loopv1.ToolAssignmentNotice, loopv1.ToolSkillsSearch, loopv1.ToolSkillRead, loopv1.ToolGenerateImage, loopv1.ToolTeamWork, loopv1.ToolCalendar, loopv1.ToolMail, loopv1.ToolSearchChat,
 		loopv1.ToolPersonCard, loopv1.ToolBreans, loopv1.ToolService, loopv1.ToolVariables:
 	default:
@@ -251,8 +252,10 @@ func (l *AssistantLoops) serveTool(ctx context.Context, call ports.ToolCall, ser
 	}
 	if loopv1.IsReadText(call.Tool) {
 		s.mu.Unlock()
-		out := l.textRead(ctx, req, call)
-		out.Foreign = out.Foreign || foreignTool(call.Tool)
+		out := l.textRead(ctx, s, req, call)
+		if !out.Success || call.Tool != loopv1.ToolReadAttachment {
+			out.Foreign = out.Foreign || foreignTool(call.Tool)
+		}
 		return out
 	}
 	if loopv1.IsSkillTool(call.Tool) {
@@ -511,7 +514,7 @@ func helperToolResult(receipt loopv1.ActReceipt) ports.ToolResult {
 	}
 }
 
-func (l *AssistantLoops) textRead(ctx context.Context, req loopv1.ActRequest, call ports.ToolCall) ports.ToolResult {
+func (l *AssistantLoops) textRead(ctx context.Context, s *loopSession, req loopv1.ActRequest, call ports.ToolCall) ports.ToolResult {
 	link, ok := l.cfg.Link.(ports.LoopBarrierLink)
 	if !ok {
 		return ports.ToolResult{Text: "Text reads are unavailable on this computer."}
@@ -547,7 +550,27 @@ func (l *AssistantLoops) textRead(ctx context.Context, req loopv1.ActRequest, ca
 	if err := in.Validate(); err != nil {
 		return ports.ToolResult{Text: "Invalid text read arguments."}
 	}
-	response, err := link.Read(ctx, in)
+	var response toolv1.Response
+	var err error
+	if call.Tool == loopv1.ToolTranscribeAudio {
+		read := func(ctx context.Context, recheck bool) (toolv1.Result, error) {
+			request := in
+			request.Call.Recheck = recheck
+			reply, err := link.Read(ctx, request)
+			if err != nil {
+				return toolv1.Result{}, err
+			}
+			return reply.Result, loopv1.ValidateReadResponse(reply)
+		}
+		key := voiceSource{selected.MessageID, selected.MediaID, selected.Revision}
+		response.Result, err = s.voices.transcribe(ctx, l.ctx, l.speech, key, read)
+		response.Foreign = response.Result.Voice != nil && !response.Result.Voice.Own && response.Result.Voice.State == "ready"
+	} else {
+		response, err = link.Read(ctx, in)
+		if call.Tool == loopv1.ToolReadAttachment && (response.Result.Voice == nil || !response.Result.Voice.Own) {
+			response.Foreign = true
+		}
+	}
 	if err != nil || loopv1.ValidateReadResponse(response) != nil {
 		return ports.ToolResult{Text: "The product did not confirm this text read."}
 	}
@@ -564,7 +587,7 @@ func (l *AssistantLoops) textRead(ctx context.Context, req loopv1.ActRequest, ca
 	if err != nil {
 		return ports.ToolResult{Text: "The product returned an invalid text read."}
 	}
-	return ports.ToolResult{Success: response.Result.Reason == "" || call.Tool == loopv1.ToolReadAttachment && (response.Result.Status == "partial" || response.Result.Status == "full"), Text: string(result), Foreign: response.Foreign}
+	return ports.ToolResult{Success: response.Result.Reason == "" || (call.Tool == loopv1.ToolReadAttachment || call.Tool == loopv1.ToolTranscribeAudio) && (response.Result.Status == "partial" || response.Result.Status == "full"), Text: string(result), Foreign: response.Foreign}
 }
 
 // loopTurnUnknownTries bounds the repeats of an action Messenger refused because it does not yet know the turn of its inputs: the

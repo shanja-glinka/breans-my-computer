@@ -33,12 +33,12 @@ type factsSession struct {
 }
 
 // StartFacts starts the author's private listener with only the check, page reader and citation tools.
-func (Factory) StartFacts(ctx context.Context, read func(context.Context, string) (string, string, string, error)) (ports.FactsSession, error) {
+func (f Factory) StartFacts(ctx context.Context, read func(context.Context, string) (string, string, string, error)) (ports.FactsSession, error) {
 	if read == nil {
 		return nil, producttools.ErrInvalid
 	}
 	j := &factJournal{read: read, pages: map[string]*readPage{}}
-	s, err := start(ctx, "", "", false, true, nil, nil, workerTimeouts{}, j)
+	s, err := f.start(ctx, "", "", false, true, nil, nil, workerTimeouts{}, j)
 	if err != nil {
 		return nil, err
 	}

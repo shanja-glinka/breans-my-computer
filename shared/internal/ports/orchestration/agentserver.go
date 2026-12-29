@@ -173,6 +173,8 @@ type TurnInput struct {
 	ClientMessageID string
 	Text            string
 	Images          []string
+	// Audio is the staged recording for an executor that accepts local audio.
+	Audio string
 	// ImagePrompt is the exact current human request admitted by the product, without conversation history.
 	ImagePrompt string
 	// Effort and Model override the thread's values for this turn when not empty.

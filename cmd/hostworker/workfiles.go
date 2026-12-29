@@ -69,7 +69,7 @@ func (g *registrationGeneration) value() int64 {
 // and session of a turn), and a loop sweeps it on the configured interval. The transfer is held for stage 4: no turn calls it
 // yet. A platform without the store, and a signer that cannot sign a stream, give no transfer and the host announces nothing.
 // The returned function closes the store and is called after every loop ended.
-func newWorkFiles(cfg config.HostWorkerConfig, state, workCoreDir string, workCoreOn bool, signer machinehttp.Signer, loops *hostworker.Loops, logger *slog.Logger, generation *registrationGeneration) (*hostworker.WorkFileTransfer, func(), error) {
+func newWorkFiles(cfg config.HostWorkerConfig, state, workCoreDir string, workCoreOn bool, signer machinehttp.Signer, loops *hostworker.Loops, logger *slog.Logger, generation *registrationGeneration, speech *speechTools) (*hostworker.WorkFileTransfer, func(), error) {
 	streamSigner, ok := signer.(hostclient.WorkFileSigner)
 	if !ok || cfg.Fake {
 		return nil, func() {}, nil
@@ -129,13 +129,15 @@ func newWorkFiles(cfg config.HostWorkerConfig, state, workCoreDir string, workCo
 	}
 	transfer.SetAttachmentReader(attachmentmedia.New(attachmentmedia.Config{
 		FFmpeg: cfg.FFmpeg, FindFFmpeg: installedAttachmentFFmpeg,
-		Whisper: cfg.Whisper, Model: cfg.WhisperModel,
 	}))
 	interval := cfg.WorkFilesSweepInterval
 	var facts func(context.Context) ([]workv1.KnownFile, error)
 	if workCoreOn && workCoreDir != "" {
 		known := workapi.NewClient(filepath.Join(workCoreDir, workSocketName), workFilesCoreTimeout)
 		facts = known.KnownFiles
+		if speech != nil {
+			transfer.SetTranscripts(known, speech)
+		}
 	}
 	sweeper := &workFileSweeper{store: store, facts: facts, logger: logger, busy: busy}
 	sweepRef.set(sweeper)

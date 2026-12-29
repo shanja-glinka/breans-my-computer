@@ -256,11 +256,12 @@ const (
 
 // Attachment is one file of an input: as Core described it for the command, the fetch locator excepted.
 type Attachment struct {
+	Own       bool   `json:"own,omitempty"`
 	MediaID   string `json:"mediaId"`
 	MessageID string `json:"messageId"`
 	Name      string `json:"name,omitempty"`
 	MIME      string `json:"mime,omitempty"`
-	// Kind is image or document.
+	// Kind is image, document, or audio for one directly delivered recording.
 	Kind string `json:"kind"`
 	// Status is full, partial, unsupported or unreadable; only full and partial carry FetchURL.
 	Status string `json:"status"`

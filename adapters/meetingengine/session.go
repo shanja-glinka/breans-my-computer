@@ -39,8 +39,8 @@ type Request struct {
 	ProfileDir string
 	// SignInTools is the full browser, needed with ProfileDir.
 	SignInTools SignInTools
-	// Language is "", [speechengine.LanguageAuto], "ru" or another language code.
-	Language string
+	// Speech uses the worker's local service.
+	Speech speechengine.Recognizer
 	// Origin is what segment times count from; zero is the moment of entering.
 	Origin time.Time
 	// The limits; zero takes 10 minutes of waiting room, 4 hours of meeting and 3 minutes alone.
@@ -57,8 +57,6 @@ type Command struct {
 	Say string
 	// Leave ends the meeting for the bot.
 	Leave bool
-	// Language changes the recognition language.
-	Language string
 }
 
 // Status is the state of the bot.
@@ -69,6 +67,8 @@ type Status struct {
 	Reason Reason
 	// Detail describes a refusal or names a trouble: "chat_unavailable", "recognition_failed", "no_sound_capture".
 	Detail string
+	// SpeechFailure carries only a stable diagnostic, never service text.
+	SpeechFailure speechengine.Failure
 	// Participants are the others, when the page tells.
 	Participants []string
 	// Screenshot is the path of a picture of the page at a refusal.
@@ -113,10 +113,8 @@ func Run(ctx context.Context, req Request, sink Sink) error {
 	if err != nil {
 		return err
 	}
-	// The program and the models are checked against their pins once for the meeting.
-	asr, err := req.Tools.Recognizer()
-	if err != nil {
-		return err
+	if req.Speech.Client == nil {
+		return speechengine.Failure("service_unavailable")
 	}
 	if req.ProfileDir != "" {
 		release, err := lockProfile(req.ProfileDir)
@@ -132,8 +130,7 @@ func Run(ctx context.Context, req Request, sink Sink) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = os.RemoveAll(a.scratch) }()
-	a.transcribe = speechengine.Recognizer{Tools: req.Tools.Toolset, Program: asr, Scratch: a.scratch}.Batch
+	a.transcribe = req.Speech.Batch
 	config, _ := json.Marshal(map[string]bool{"telemost": link.Platform == Telemost})
 	b, err := webpage.Launch(ctx, webpage.Options{
 		Executable: program, ProfileDir: req.ProfileDir, Lang: s.lang, Args: args,
@@ -170,12 +167,11 @@ func pageScript(config string) string {
 
 // attendance is the state of one Run.
 type attendance struct {
-	req     Request
-	sink    Sink
-	scratch string
-	audio   string
+	req   Request
+	sink  Sink
+	audio string
 	// transcribe turns stored utterances into text.
-	transcribe func(context.Context, *speechengine.Language, [][]int16) ([][]speechengine.Line, error)
+	transcribe func(context.Context, [][]int16) ([][]speechengine.Line, error)
 	tick       time.Duration
 
 	sinkMu  sync.Mutex
@@ -199,10 +195,6 @@ type attendance struct {
 	heard     time.Time // when sound last arrived
 	lead      string    // who was last marked as speaking alone
 	backlog   int       // the samples that may wait for recognition
-
-	lang speechengine.Language
-	// wanted is a language change waiting for the recognition goroutine.
-	wanted *string
 
 	sent []string
 }
@@ -256,15 +248,9 @@ func newAttendance(req Request, sink Sink) (*attendance, error) {
 		req: req, sink: sink, audio: filepath.Join(req.WorkDir, "audio"), tick: 500 * time.Millisecond,
 		seg: newSegmenter(), wake: make(chan struct{}, 1), labels: map[string]int{}, origin: req.Origin, backlog: maxBacklog,
 	}
-	a.lang.Set(req.Language)
 	if err := os.MkdirAll(a.audio, 0o700); err != nil {
 		return nil, err
 	}
-	scratch, err := os.MkdirTemp(req.WorkDir, ".asr-")
-	if err != nil {
-		return nil, err
-	}
-	a.scratch = scratch
 	a.recover()
 	return a, nil
 }
@@ -476,7 +462,7 @@ func (a *attendance) pending() bool {
 	return len(a.queue) > 0
 }
 
-// recognizeQueued recognises what waits, several utterances at a run when recognition falls behind. Sound is removed only
+// recognizeQueued recognises what waits, keeping each speaker and time relative to its own utterance. Sound is removed only
 // after the sink took its words; a sink that failed leaves it on disk.
 func (a *attendance) recognizeQueued(ctx context.Context) {
 	for ctx.Err() == nil && a.failed() == nil {
@@ -491,10 +477,6 @@ func (a *attendance) recognizeQueued(ctx context.Context) {
 		}
 		batch := append([]piece(nil), a.queue[:n]...)
 		a.queue = a.queue[n:]
-		if a.wanted != nil {
-			a.lang.Set(*a.wanted)
-			a.wanted = nil
-		}
 		origin := a.origin
 		a.mu.Unlock()
 		if n == 0 {
@@ -517,32 +499,8 @@ func (a *attendance) recognizeQueued(ctx context.Context) {
 		if len(pieces) == 0 {
 			continue
 		}
-		heard, err := a.transcribe(ctx, &a.lang, sound)
-		if err != nil {
-			stopped := ctx.Err() != nil
-			if !stopped {
-				a.state(Status{Phase: PhaseInMeeting, Detail: "recognition_failed"})
-			}
-			// The sound is tried again later; after the third failure only the mark of it stays.
-			var back []piece
-			for _, p := range pieces {
-				if !stopped {
-					p.tries++
-				}
-				if p.tries >= 3 {
-					p = p.lose()
-				}
-				back = appendPiece(back, p)
-			}
-			a.mu.Lock()
-			a.queue = append(back, a.queue...)
-			a.mu.Unlock()
-			if back[0].gap {
-				continue
-			}
-			return
-		}
-		for i, p := range pieces {
+		heard, err := a.transcribe(ctx, sound)
+		for i, p := range pieces[:len(heard)] {
 			for _, ln := range heard[i] {
 				text := cleanText(ln.Text, 4000)
 				if text == "" {
@@ -558,6 +516,30 @@ func (a *attendance) recognizeQueued(ctx context.Context) {
 				}
 			}
 			_ = os.Remove(p.path)
+		}
+		if err != nil {
+			stopped := ctx.Err() != nil
+			if !stopped {
+				a.state(Status{Phase: PhaseInMeeting, Detail: "recognition_failed", SpeechFailure: speechengine.Problem(err)})
+			}
+			// The sound is tried again later; after the third failure only the mark of it stays.
+			var back []piece
+			for _, p := range pieces[len(heard):] {
+				if !stopped {
+					p.tries++
+				}
+				if p.tries >= 3 {
+					p = p.lose()
+				}
+				back = appendPiece(back, p)
+			}
+			a.mu.Lock()
+			a.queue = append(back, a.queue...)
+			a.mu.Unlock()
+			if back[0].gap {
+				continue
+			}
+			return
 		}
 	}
 }
@@ -728,10 +710,6 @@ func (a *attendance) stay(ctx context.Context, m adapter, entered time.Time) (Re
 				return ReasonLeft, nil
 			case c.Say != "":
 				a.say(ctx, m, c.Say)
-			case c.Language != "":
-				a.mu.Lock()
-				a.wanted = &c.Language
-				a.mu.Unlock()
 			}
 			continue
 		case <-ticker.C:

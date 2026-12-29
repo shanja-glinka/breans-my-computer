@@ -57,14 +57,14 @@ func TestLaunchClaudeProductMCPReadAddsOnlyNarrowApprovalHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	entries := settings.Hooks.PermissionRequest
-	if len(entries) != 1 || entries[0].Matcher != "^(mcp__breans__list_resources|mcp__breans__read_message|mcp__breans__read_attachment|mcp__breans__rich_check)$" || len(entries[0].Hooks) != 1 {
+	if len(entries) != 1 || entries[0].Matcher != "^(mcp__breans__list_resources|mcp__breans__read_message|mcp__breans__read_attachment|mcp__breans__transcribe_audio|mcp__breans__rich_check)$" || len(entries[0].Hooks) != 1 {
 		t.Fatalf("PermissionRequest hook = %#v", entries)
 	}
 	wantCommand := "exec /usr/bin/env -i '/opt/Breans Home/O'\\''Brien/hostworker' " + worksession.MCPReadApprovalCommand
 	if got := entries[0].Hooks[0]; got.Type != "command" || got.Command != wantCommand || got.Timeout != 5 {
 		t.Fatalf("hook = %#v, want fixed env-free command %q", got, wantCommand)
 	}
-	if got := flagValue(t, argv, "--allowedTools"); got != "mcp__breans__list_resources,mcp__breans__read_message,mcp__breans__read_attachment,mcp__breans__rich_check,WebSearch" {
+	if got := flagValue(t, argv, "--allowedTools"); got != "mcp__breans__list_resources,mcp__breans__read_message,mcp__breans__read_attachment,mcp__breans__transcribe_audio,mcp__breans__rich_check,WebSearch" {
 		t.Fatalf("READ allowedTools = %q", got)
 	}
 	if flagPresent(argv, "--mcp-config") != (flagValue(t, argv, "--mcp-config") == args.ProductMCPFile) {

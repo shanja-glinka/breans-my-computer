@@ -118,7 +118,7 @@ func attendanceFor(t *testing.T, req Request, sink Sink) *attendance {
 		t.Fatal(err)
 	}
 	a.tick = 5 * time.Millisecond
-	a.transcribe = func(_ context.Context, _ *speechengine.Language, sound [][]int16) ([][]speechengine.Line, error) {
+	a.transcribe = func(_ context.Context, sound [][]int16) ([][]speechengine.Line, error) {
 		out := make([][]speechengine.Line, len(sound))
 		for i := range sound {
 			out[i] = []speechengine.Line{{Start: 0.1, End: 0.6, Text: "сказано"}}
@@ -287,5 +287,54 @@ func TestAccountMeetingKeepsNothingBeforeTheAnnouncement(t *testing.T) {
 				t.Fatalf("%d utterances, %d files left", len(sink.said), len(left))
 			}
 		})
+	}
+}
+
+func TestQueuedSpeakersAndOffsets(t *testing.T) {
+	sink := &memorySink{}
+	origin := time.Unix(100, 0)
+	a := attendanceFor(t, Request{Origin: origin}, sink)
+	for i, speaker := range []string{"Alice", "Bob"} {
+		path := filepath.Join(a.audio, speaker+".wav")
+		if err := speechengine.WriteWAV(path, tone(sampleRate)); err != nil {
+			t.Fatal(err)
+		}
+		a.queue = append(a.queue, piece{path: path, samples: sampleRate, start: origin.Add(time.Duration(i+1) * time.Second), speaker: speaker, track: speaker})
+	}
+	a.recognizeQueued(t.Context())
+	if len(sink.said) != 2 {
+		t.Fatal(sink.said)
+	}
+	for i, speaker := range []string{"Alice", "Bob"} {
+		got := sink.said[i]
+		if got.Speaker != speaker || got.Track != speaker || got.Start != float64(i+1)+0.1 || got.At != origin.Add(time.Duration(i+1)*time.Second+100*time.Millisecond) {
+			t.Fatalf("%+v", got)
+		}
+	}
+}
+
+func TestBatchRetryKeepsDeliveredPrefix(t *testing.T) {
+	sink := &memorySink{}
+	a := attendanceFor(t, Request{}, sink)
+	for _, speaker := range []string{"Alice", "Bob"} {
+		path := filepath.Join(a.audio, speaker+".wav")
+		if err := speechengine.WriteWAV(path, tone(sampleRate)); err != nil {
+			t.Fatal(err)
+		}
+		a.queue = append(a.queue, piece{path: path, samples: sampleRate, start: time.Unix(1, 0), speaker: speaker})
+	}
+	ok := a.transcribe
+	a.transcribe = func(ctx context.Context, sound [][]int16) ([][]speechengine.Line, error) {
+		heard, _ := ok(ctx, sound[:1])
+		return heard, speechengine.Failure("queue_full")
+	}
+	a.recognizeQueued(t.Context())
+	if len(a.queue) != 1 || a.queue[0].speaker != "Bob" || len(sink.said) != 1 || sink.said[0].Speaker != "Alice" {
+		t.Fatal(a.queue, sink.said)
+	}
+	a.transcribe = ok
+	a.recognizeQueued(t.Context())
+	if len(sink.said) != 2 || sink.said[1].Speaker != "Bob" {
+		t.Fatal(sink.said)
 	}
 }

@@ -308,7 +308,7 @@ func TestBatchContextControlsPreserveManagedReadAndExactProductTools(t *testing.
 			}
 		}
 		if tools == "product-read-v1" {
-			for _, want := range []string{`features.goals=false`, `features.image_generation=false`, `features.code_mode={enabled=false,direct_only_tool_namespaces=["mcp__breans"]}`, `mcp_servers.breans.enabled_tools=["list_resources","read_message","read_attachment","rich_check"]`, `mcp_servers.breans.required=true`, `permissions.breans.network.enabled=false`, `features.shell_tool=false`, `features.unified_exec=false`, `features.view_image=false`, `shell_environment_policy.inherit="none"`} {
+			for _, want := range []string{`features.goals=false`, `features.image_generation=false`, `features.code_mode={enabled=false,direct_only_tool_namespaces=["mcp__breans"]}`, `mcp_servers.breans.enabled_tools=["list_resources","read_message","read_attachment","transcribe_audio","rich_check"]`, `mcp_servers.breans.required=true`, `permissions.breans.network.enabled=false`, `features.shell_tool=false`, `features.unified_exec=false`, `features.view_image=false`, `shell_environment_policy.inherit="none"`} {
 				if !slices.Contains(args, want) {
 					t.Fatal("product boundary or direct namespace altered")
 				}

@@ -26,6 +26,7 @@ import (
 
 // WorkSessionsConfig describes the interactive sessions of one host.
 type WorkSessionsConfig struct {
+	Speech   *Speech
 	Runtime  ports.WorkSessionRuntime
 	Launcher ports.InteractiveLauncher
 	Link     ports.TerminalLink

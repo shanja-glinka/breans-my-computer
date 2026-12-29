@@ -31,12 +31,12 @@ import (
 //
 //nolint:unused // used by the Linux-only end-to-end tests of this package
 func newWorkSessions(cfg config.HostWorkerConfig, state string, signer machinehttp.Signer, isolation *agentlauncher.Launcher, principals []ports.PrincipalInfo, credentials ports.CredentialStore, baseEnv []string, versions map[string]string, reports ports.CommandReporter, logger *slog.Logger) (*hostworker.WorkSessions, error) {
-	return newGatedWorkSessions(cfg, state, signer, isolation, principals, credentials, baseEnv, versions, reports, logger, nil, nil)
+	return newGatedWorkSessions(cfg, state, signer, isolation, principals, credentials, baseEnv, versions, reports, logger, nil, nil, nil)
 }
 
 // newGatedWorkSessions is newWorkSessions with the admission barrier of the worker (IMPL-059 B15c): the sessions admit
 // their transitions, messages and tool calls through gate, so a personal update waits for them.
-func newGatedWorkSessions(cfg config.HostWorkerConfig, state string, signer machinehttp.Signer, isolation *agentlauncher.Launcher, principals []ports.PrincipalInfo, credentials ports.CredentialStore, baseEnv []string, versions map[string]string, reports ports.CommandReporter, logger *slog.Logger, gate *hostworker.Gate, cli *cliFallbacks) (*hostworker.WorkSessions, error) {
+func newGatedWorkSessions(cfg config.HostWorkerConfig, state string, signer machinehttp.Signer, isolation *agentlauncher.Launcher, principals []ports.PrincipalInfo, credentials ports.CredentialStore, baseEnv []string, versions map[string]string, reports ports.CommandReporter, logger *slog.Logger, gate *hostworker.Gate, cli *cliFallbacks, speech *hostworker.Speech) (*hostworker.WorkSessions, error) {
 	wcfg, err := config.LoadHostWorkSessions()
 	if err != nil || !wcfg.Enabled {
 		return nil, err
@@ -124,7 +124,7 @@ func newGatedWorkSessions(cfg config.HostWorkerConfig, state string, signer mach
 	// The worker profile snapshot of a session comes from the Orchestrator over the same signed link (B8c, B8d2b).
 	profiles, _ := reports.(ports.WorkSessionProfileSource)
 	return hostworker.NewWorkSessions(hostworker.WorkSessionsConfig{
-		WorkTools: productmcp.Factory{}, ToolLink: toolLink,
+		Speech: speech, WorkTools: productmcp.Factory{ServesVoice: speech.ServesVoice}, ToolLink: toolLink,
 		Runtime: tmux, Launcher: sessionLauncher(launcher, cfg, cli), Link: link, Root: root, OwnLogin: ownLogin, ComputerHome: computerHome, FakeComputer: fakeComputer,
 		InputTimeout: wcfg.InputTimeout, QuestionGrace: wcfg.QuestionGrace, ListTimeout: wcfg.ListTimeout, Gate: gate,
 		Env: env, Principals: principals, Credentials: credentials,

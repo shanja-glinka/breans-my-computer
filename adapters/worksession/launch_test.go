@@ -298,7 +298,7 @@ func TestLaunchCodexStrictConfigIsLimitedToIsolatedProductMCP(t *testing.T) {
 				"mcp_servers.breans.url=\"http://127.0.0.1:18613/mcp\"",
 				`mcp_servers.breans.bearer_token_env_var="BREANS_TOOL_TOKEN"`,
 				`mcp_servers.breans.required=true`,
-				`mcp_servers.breans.enabled_tools=["list_resources","read_message","read_attachment","record_memory","work_portfolio","rich_check"]`,
+				`mcp_servers.breans.enabled_tools=["list_resources","read_message","read_attachment","transcribe_audio","record_memory","work_portfolio","rich_check"]`,
 				`mcp_servers.breans.default_tools_approval_mode="auto"`,
 				`mcp_servers.breans.tool_timeout_sec=30`,
 			}

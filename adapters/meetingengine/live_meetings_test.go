@@ -144,7 +144,7 @@ func TestLiveJitsi(t *testing.T) {
 	result := make(chan error, 1)
 	work := filepath.Join(*liveDir, "jitsi-meeting")
 	_ = os.RemoveAll(work)
-	req := Request{Link: link, Name: "Notes bot", Tools: tools, WorkDir: work, Control: control}
+	req := Request{Link: link, Name: "Notes bot", Tools: tools, Speech: liveRecognizer(t), WorkDir: work, Control: control}
 	if *liveAccount {
 		if req.SignInTools, err = LocateSignIn(filepath.Join(*liveDir, "tools")); err != nil {
 			t.Fatal(err)
@@ -313,7 +313,7 @@ func TestLivePlatforms(t *testing.T) {
 				}
 			}()
 			err = Run(ctx, Request{
-				Link: link, Name: "Notes bot", Tools: tools, WorkDir: work, Control: control,
+				Link: link, Name: "Notes bot", Tools: tools, Speech: liveRecognizer(t), WorkDir: work, Control: control,
 				WaitingRoomLimit: 40 * time.Second, MaxDuration: 45 * time.Second,
 			}, sink)
 			var r *Refusal

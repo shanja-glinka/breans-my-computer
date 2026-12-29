@@ -28,11 +28,49 @@ const (
 	loopAttachmentDirPrefix = ".loop-input-"
 	// Match Core's default MEDIA_MAX_PIXELS before allocating the decoded raster.
 	loopAttachmentMaxPixels = 30_000_000
+	loopAudioBytes          = 5_760_044
+	// LoopAudioTimeout also bounds the underlying HTTP request for the WAV prefix.
+	LoopAudioTimeout = 30 * time.Second
 )
 
-func (l *AssistantLoops) prepareLoopAttachments(ctx context.Context, key string, files []loopv1.Attachment, budget int64) (images []string, text, dir string) {
+func (l *AssistantLoops) prepareLoopAttachments(ctx context.Context, key string, files []loopv1.Attachment, budget int64) (images []string, audio, text, dir string) {
+	// Core selects one recording. Stage it outside the document deadline and byte budget.
+	var prefix string
+	ordinary := make([]loopv1.Attachment, 0, len(files))
+	for i, f := range files {
+		if f.Kind != "audio" {
+			ordinary = append(ordinary, f)
+			continue
+		}
+		if audio != "" || (f.Status != "full" && f.Status != "partial") {
+			continue
+		}
+		a := ports.Attachment{Name: f.Name, Kind: f.Kind, MIME: f.MIME, Status: f.Status, Reason: f.Reason, FetchURL: f.FetchURL}
+		call, cancel := context.WithTimeout(ctx, LoopAudioTimeout)
+		var reason string
+		audio, _, reason = l.prepareLoopFile(call, key, len(files)+i, a, 0, &dir)
+		cancel()
+		if reason != "" {
+			f.FetchURL, f.Status, f.Reason = "", "unreadable", reason
+			ordinary = append(ordinary, f)
+			continue
+		}
+		// The message itself says that there is no text yet: without this line a model that hears would still ask for one.
+		prefix = "Звук голосового сообщения приложен. Слушай его сам, transcribe_audio нужен, только если не расслышал."
+		if f.Status == "partial" {
+			prefix += " Передано только начало записи. Уточни остальное у автора."
+		}
+	}
+	images, text = l.prepareOrdinary(ctx, key, ordinary, budget, &dir)
+	if prefix != "" && int64(len(text)+len(prefix)+4) <= budget {
+		text = joinInput(prefix, text)
+	}
+	return images, audio, text, dir
+}
+
+func (l *AssistantLoops) prepareOrdinary(ctx context.Context, key string, files []loopv1.Attachment, budget int64, dir *string) (images []string, text string) {
 	if len(files) == 0 {
-		return nil, "", ""
+		return nil, ""
 	}
 	call, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -70,7 +108,7 @@ func (l *AssistantLoops) prepareLoopAttachments(ctx context.Context, key string,
 				continue
 			}
 		}
-		path, document, reason := l.prepareLoopFile(call, key, i, a, videoBytes, &dir)
+		path, document, reason := l.prepareLoopFile(call, key, i, a, videoBytes, dir)
 		if reason != "" {
 			a.Status, a.Reason = "unreadable", reason
 		}
@@ -96,9 +134,9 @@ func (l *AssistantLoops) prepareLoopAttachments(ctx context.Context, key string,
 		line := fmt.Sprintf("Вложений не передано: %d — не помещаются в объём входа.", len(files))
 		if int64(len(line))+2 > budget {
 			// Not even this line fits: nothing about the files is added (the bound is signed; the input text itself is Messenger's).
-			return nil, "", dir
+			return nil, ""
 		}
-		return nil, line, dir
+		return nil, line
 	}
 	var content strings.Builder
 	for _, p := range prepared {
@@ -111,7 +149,7 @@ func (l *AssistantLoops) prepareLoopAttachments(ctx context.Context, key string,
 		}
 		content.WriteString("\n\n")
 	}
-	return images, strings.TrimSpace(content.String()), dir
+	return images, strings.TrimSpace(content.String())
 }
 
 func (l *AssistantLoops) prepareLoopFile(ctx context.Context, key string, index int, a ports.Attachment, videoBytes int64, dir *string) (path, document, reason string) {
@@ -124,6 +162,11 @@ func (l *AssistantLoops) prepareLoopFile(ctx context.Context, key string, index 
 	limit := int64(maxAttachmentBytes)
 	var ext, imageMIME string
 	switch a.Kind {
+	case "audio":
+		if a.MIME != "audio/wav" {
+			return "", "", "неожиданный формат звука"
+		}
+		ext, limit = "wav", loopAudioBytes
 	case "image":
 		var ok bool
 		ext, ok = imageExtension(a.MIME)
@@ -143,33 +186,36 @@ func (l *AssistantLoops) prepareLoopFile(ctx context.Context, key string, index 
 	if err != nil || len(body) == 0 || int64(len(body)) > limit {
 		return "", "", "не удалось получить содержимое"
 	}
-	if imageMIME == "" {
+	if ext == "" {
 		if !utf8.Valid(body) {
 			return "", "", "не удалось прочитать текст документа"
 		}
 		return "", string(body), ""
 	}
-	if !decodesLoopImage(body, imageMIME) {
+	if a.Kind == "audio" && (len(body) < 44 || string(body[:4]) != "RIFF" || string(body[8:12]) != "WAVE") {
+		return "", "", "не удалось прочитать запись"
+	}
+	if imageMIME != "" && !decodesLoopImage(body, imageMIME) {
 		return "", "", "не удалось декодировать изображение"
 	}
 	thread := l.workDir(key)
 	if *dir == "" {
 		*dir, err = os.MkdirTemp(thread, loopAttachmentDirPrefix)
 		if err != nil {
-			return "", "", "не удалось сохранить изображение"
+			return "", "", "не удалось сохранить вложение"
 		}
 		// A system host shares the thread directory with the agent group before the unit reads what the host stages in it (IMPL-083 F01).
 		if err := l.shareStaged(thread); err != nil {
-			return "", "", "не удалось сохранить изображение"
+			return "", "", "не удалось сохранить вложение"
 		}
 	}
 	path = filepath.Join(*dir, fmt.Sprintf("%d.%s", index, ext))
 	if err := writeTurnFile(path, body); err != nil {
-		return "", "", "не удалось сохранить изображение"
+		return "", "", "не удалось сохранить вложение"
 	}
 	// writeTurnFile creates the file with mode 0600, so the share runs once more after the file exists (IMPL-083 F01).
 	if err := l.shareStaged(thread); err != nil {
-		return "", "", "не удалось сохранить изображение"
+		return "", "", "не удалось сохранить вложение"
 	}
 	return path, "", ""
 }
@@ -253,6 +299,7 @@ func gifColorTableBytes(flags byte) int {
 }
 
 func (l *AssistantLoops) clearLoopAttachments(s *loopSession) {
+	s.voices.stop()
 	for _, dir := range s.attachmentDirs {
 		l.removeLoopAttachmentDir(dir)
 	}

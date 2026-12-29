@@ -295,6 +295,7 @@ type Request struct {
 // operation and holds one page. Works, Messages, Message, Item, Question, Result, History and Timer carry read or timer
 // answers, and Error is set when the call failed. A refused command carries its receipt and the touched items too.
 type Response struct {
+	Transcript        *FileTranscript           `json:"transcript,omitempty"`
 	V                 int                       `json:"v"`
 	Receipt           *Receipt                  `json:"receipt,omitempty"`
 	State             *State                    `json:"state,omitempty"`
@@ -321,6 +322,17 @@ type Response struct {
 	LocalChat         *localchatv1.Answer       `json:"local_chat,omitempty"`
 	LocalDiscussion   *localdiscussionv1.Answer `json:"local_discussion,omitempty"`
 	Error             *Error                    `json:"error,omitempty"`
+}
+
+// FileTranscript is the local Work core's answer for one file. Only a new holder gets a lease.
+type FileTranscript struct {
+	State       string `json:"state"`
+	Lease       string `json:"lease,omitempty"`
+	Text        string `json:"text,omitempty"`
+	Language    string `json:"language,omitempty"`
+	Model       string `json:"model,omitempty"`
+	ProcessedMs int    `json:"processed_ms,omitempty"`
+	Reason      string `json:"reason,omitempty"`
 }
 
 // Receipt is the stored answer to one command: whether it applied, its refusal code, the journal range it

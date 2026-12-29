@@ -322,7 +322,7 @@ func TestMissingSpeechIsMarked(t *testing.T) {
 	t.Run("recognition fails", func(t *testing.T) {
 		sink := &memorySink{}
 		a, dir := prepare(t, sink, 2)
-		a.transcribe = func(context.Context, *speechengine.Language, [][]int16) ([][]speechengine.Line, error) {
+		a.transcribe = func(context.Context, [][]int16) ([][]speechengine.Line, error) {
 			return nil, errors.New("no")
 		}
 		for a.pending() {

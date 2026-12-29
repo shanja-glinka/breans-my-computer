@@ -329,12 +329,12 @@ func TestStatusLinesPastTheBoundBecomeOneLine(t *testing.T) {
 	for i := range files {
 		files[i] = loopv1.Attachment{MediaID: "m" + strconv.Itoa(i), MessageID: "msg", Name: strings.Repeat("x", 60) + ".png", Kind: "image", Status: "unreadable", Reason: "битый файл"}
 	}
-	images, text, dir := f.loops.prepareLoopAttachments(context.Background(), "s1", files, 200)
+	images, _, text, dir := f.loops.prepareLoopAttachments(context.Background(), "s1", files, 200)
 	if len(images) != 0 || dir != "" || !strings.Contains(text, "Вложений не передано: 8") || int64(len(text))+2 > 200 {
 		t.Fatalf("images %v dir %q text %q (%d bytes)", images, dir, text, len(text))
 	}
 	// A bound smaller than the line itself gets nothing about the files.
-	if images, text, _ := f.loops.prepareLoopAttachments(context.Background(), "s1", files, 40); len(images) != 0 || text != "" {
+	if images, _, text, _ := f.loops.prepareLoopAttachments(context.Background(), "s1", files, 40); len(images) != 0 || text != "" {
 		t.Fatalf("a 40-byte bound got %q", text)
 	}
 }

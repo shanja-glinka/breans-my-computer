@@ -21,7 +21,7 @@ TARGET = "linux-amd64"
 def fixture(root):
     records = []
     for stem in ("breans.sh", "shim.sh", "install.sh", "tools", "workcore-guide", "cli",
-                 "hostworker-linux-amd64", "hostpair-linux-amd64", "workcore-linux-amd64"):
+                 "hostworker-linux-amd64", "hostpair-linux-amd64", "workcore-linux-amd64", "speech-linux-amd64"):
         content = f"example {stem}\n".encode()
         digest = hashlib.sha256(content).hexdigest()
         name = stem if stem.endswith(".sh") else stem + "-" + digest[:16]

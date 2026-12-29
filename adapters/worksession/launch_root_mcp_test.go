@@ -73,7 +73,7 @@ func TestPersonalClaudeArgvKeepsTheHomeFile(t *testing.T) {
 	}
 	// The read hook is inline in argv on a personal machine; the tail is the home file and the read allow-list.
 	i := argvIndex(launch.Argv, "--settings")
-	tail := []string{"--mcp-config", file, "--allowedTools", "mcp__breans__list_resources,mcp__breans__read_message,mcp__breans__read_attachment,mcp__breans__rich_check,WebSearch"}
+	tail := []string{"--mcp-config", file, "--allowedTools", "mcp__breans__list_resources,mcp__breans__read_message,mcp__breans__read_attachment,mcp__breans__transcribe_audio,mcp__breans__rich_check,WebSearch"}
 	if i < 0 || i+2 >= len(launch.Argv) || !strings.Contains(launch.Argv[i+1], "PermissionRequest") || !slices.Equal(launch.Argv[i+2:], tail) || !slices.Contains(launch.Argv, "plan") {
 		t.Fatalf("personal read argv lost its inline hook or tail: %v", launch.Argv)
 	}

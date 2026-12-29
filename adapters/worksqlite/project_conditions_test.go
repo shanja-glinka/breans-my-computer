@@ -160,7 +160,7 @@ func TestProjectConditionMigrationKeepsTheOldJournal(t *testing.T) {
 	}
 }
 
-const dropProjectConditionsSQL = `DROP TABLE work_team_trials; DROP TABLE project_choices; DROP INDEX project_condition_scope; ALTER TABLE work_creations DROP COLUMN project_source;
+const dropProjectConditionsSQL = dropFileTranscriptsSQL + `DROP TABLE work_team_trials; DROP TABLE project_choices; DROP INDEX project_condition_scope; ALTER TABLE work_creations DROP COLUMN project_source;
 ALTER TABLE works DROP COLUMN project_memory;
 ALTER TABLE work_decisions DROP COLUMN kind;
 ALTER TABLE work_decisions DROP COLUMN condition_key;

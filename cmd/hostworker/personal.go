@@ -68,7 +68,7 @@ func hostTransport(cfg config.HostWorkerConfig) (machinehttp.Signer, ports.Attac
 		}
 		signer = process
 	}
-	return signer, hostclient.NewPersonalFetcher(cfg.OrchURL, cfg.MachineHTTPTimeout, signer), nil
+	return signer, hostclient.NewPersonalFetcher(cfg.OrchURL, max(cfg.MachineHTTPTimeout, hostworker.LoopAudioTimeout), signer), nil
 }
 
 // selectSharedRuntime restricts a shared connected worker to the providers it installs

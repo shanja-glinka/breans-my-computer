@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/toolv1"
+
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/contextstate"
 )
 
@@ -35,6 +37,9 @@ const (
 // deletes entries of the conversation memory (D-163 item 1). The origin applies it with the same owner and the same checks as the
 // memory of a chat result (D-157), once per CallID; every other operation only reads. A funded chat turn's read path refuses it.
 const OpRecordMemory = "record_memory"
+
+// OpTranscribeAudio requests the text of one selected recording.
+const OpTranscribeAudio = "transcribe_audio"
 
 // OpWorkPortfolio reads current portfolio metadata only for an explicitly authorized owner input.
 const OpWorkPortfolio = "work_portfolio"
@@ -104,7 +109,10 @@ func (c Call) Validate() error {
 		if c.MessageID == "" || c.Revision < 1 || c.MediaID != "" || c.Cursor != 0 || c.Limit != 0 || c.Representation != "" {
 			return ErrInvalid
 		}
-	case "read_attachment":
+	case "read_attachment", OpTranscribeAudio:
+		if c.Operation == OpTranscribeAudio && c.Representation != "" {
+			return ErrInvalid
+		}
 		if c.MessageID == "" || c.Revision < 1 || c.MediaID == "" || c.Cursor != 0 || c.Limit != 0 {
 			return ErrInvalid
 		}
@@ -119,16 +127,20 @@ func (c Call) Validate() error {
 
 // Result carries truthful metadata, selected text or one bounded content block.
 type Result struct {
-	Resources  []contextstate.ToolResource `json:"resources,omitempty"`
-	NextCursor *int                        `json:"nextCursor,omitempty"`
-	Truncated  bool                        `json:"truncated,omitempty"`
-	Source     *contextstate.Source        `json:"source,omitempty"`
-	Message    *contextstate.MessageData   `json:"message,omitempty"`
-	File       *contextstate.File          `json:"file,omitempty"`
-	Data       []byte                      `json:"data,omitempty"`
-	MIME       string                      `json:"mime,omitempty"`
-	Status     string                      `json:"status,omitempty"`
-	Reason     string                      `json:"reason,omitempty"`
+	// HumanSource and OwnSource are origin-only authorship facts for selected files.
+	HumanSource bool                        `json:"-"`
+	OwnSource   bool                        `json:"-"`
+	Voice       *toolv1.VoiceRead           `json:"voice,omitempty"`
+	Resources   []contextstate.ToolResource `json:"resources,omitempty"`
+	NextCursor  *int                        `json:"nextCursor,omitempty"`
+	Truncated   bool                        `json:"truncated,omitempty"`
+	Source      *contextstate.Source        `json:"source,omitempty"`
+	Message     *contextstate.MessageData   `json:"message,omitempty"`
+	File        *contextstate.File          `json:"file,omitempty"`
+	Data        []byte                      `json:"data,omitempty"`
+	MIME        string                      `json:"mime,omitempty"`
+	Status      string                      `json:"status,omitempty"`
+	Reason      string                      `json:"reason,omitempty"`
 	// LocalPath is set only by the worker after selected original materialization.
 	LocalPath      string `json:"localPath,omitempty"`
 	Representation string `json:"representation,omitempty"`

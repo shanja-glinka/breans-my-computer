@@ -44,14 +44,16 @@ const (
 
 // NativeAttachmentRecord is one file of a message the participant may read.
 type NativeAttachmentRecord struct {
-	ID          string
-	MessageID   string
-	Name        string
-	ContentType string
-	Bytes       int64
-	SHA256      string
-	State       FileState
-	Reason      string `json:",omitempty"`
+	VoiceDurationMs int  `json:",omitempty"`
+	VoiceOwn        bool `json:",omitempty"`
+	ID              string
+	MessageID       string
+	Name            string
+	ContentType     string
+	Bytes           int64
+	SHA256          string
+	State           FileState
+	Reason          string `json:",omitempty"`
 	// MessageSeq orders the messages: the computer copies the files of the newest first.
 	MessageSeq int64
 	// Incoming marks the files of the message the turn answers: the message of the goal of the item, or the newest answer to one of

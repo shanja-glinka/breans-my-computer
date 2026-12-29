@@ -12,6 +12,8 @@ import (
 )
 
 type speechStand struct {
+	voice    func(context.Context, []byte, string, float64, func(float64)) (VoiceText, error)
+	renewals []speechv1.PollBody
 	ready    bool
 	jobs     []speechv1.PollResponse
 	stop     bool
@@ -22,6 +24,9 @@ type speechStand struct {
 }
 
 func (s *speechStand) PollSpeech(ctx context.Context, body speechv1.PollBody) (speechv1.PollResponse, error) {
+	if body.Working != nil {
+		s.renewals = append(s.renewals, body)
+	}
 	if body.Working != nil && s.stop {
 		return speechv1.PollResponse{Stop: true}, nil
 	}
@@ -63,6 +68,10 @@ func (s *speechStand) Prepare(context.Context) error {
 
 func (s *speechStand) Recognize(ctx context.Context, _ []byte, _ string) (string, error) {
 	return s.hear(ctx)
+}
+
+func (s *speechStand) Voice(ctx context.Context, data []byte, language string, seconds float64, progress func(float64)) (VoiceText, error) {
+	return s.voice(ctx, data, language, seconds, progress)
 }
 
 func runSpeech(t *testing.T, s *speechStand, eager bool) {

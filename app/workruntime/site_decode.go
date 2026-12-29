@@ -153,7 +153,11 @@ func siteInput(op, ref string, raw json.RawMessage) (any, error) {
 		}
 		var files []work.MessageFileFacts
 		for _, f := range a.Files {
-			files = append(files, work.MessageFileFacts{ID: f.ID, Name: f.Name, ContentType: f.ContentType, Bytes: f.Bytes, SHA256: f.SHA256})
+			facts := work.MessageFileFacts{ID: f.ID, Name: f.Name, ContentType: f.ContentType, Bytes: f.Bytes, SHA256: f.SHA256}
+			if f.Voice != nil {
+				facts.VoiceDurationMs, facts.VoiceOwn = f.Voice.DurationMs, f.Voice.Own
+			}
+			files = append(files, facts)
 		}
 		reply, replyFiles, err := replyInput(a.Reply)
 		if err != nil {

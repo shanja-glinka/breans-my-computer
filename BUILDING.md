@@ -1,6 +1,6 @@
 # Building Breans — My Computer
 
-Three programs are built from this repository: `hostpair` (connects the computer), `hostworker` (carries out tasks) and `workcore` (the local Work core). They target macOS and Linux on arm64 and amd64. Being able to build for a system does not by itself confirm that every function works there.
+The build produces four programs. `hostpair` connects the computer, `hostworker` carries out tasks, `workcore` runs the local Work core and `speech` handles recognition. Installation renames `speech` to `breans-speech`. The speech command and the Go client come from one module pinned in `go.mod`. The service reports that module version. They target macOS and Linux on arm64 and amd64. Being able to build for a system does not by itself confirm that every function works there.
 
 ## Quick start
 
@@ -10,7 +10,7 @@ Use Python 3.9 or later and the exact Go version of `go.mod`. The result appears
 python3 -B build.py ../breans-bin --target darwin/arm64
 ```
 
-Choose darwin/arm64, darwin/amd64, linux/arm64 or linux/amd64. Omit `--target` to build all 12 executables. Go downloads modules from the public Go Module Proxy and checks them against `go.sum`. Use `--offline` with a populated module cache. The build needs no account, no `.env`, no Breans server and no Telegram application variables.
+Choose darwin/arm64, darwin/amd64, linux/arm64 or linux/amd64. Omit `--target` to build all 16 executables. Go downloads modules from the public Go Module Proxy and checks them against `go.sum`. Use `--offline` with a populated module cache. The build needs no account, no `.env`, no Breans server and no Telegram application variables.
 
 In the output directory `BUILD.json` names the commit, the Go version, the targets, and the size and SHA-256 of every file, and `SHA256SUMS` lists the checksums. `WORKCORE.md` is generated from the `guide` inputs. Local builds are labeled `dev-source-…`. The official package adds trust keys, CLI and tool metadata, the Telegram application parameters and its own label, so its bytes differ.
 
@@ -18,7 +18,7 @@ In the output directory `BUILD.json` names the commit, the Go version, the targe
 
 | Folder | What it holds |
 | --- | --- |
-| `cmd` | The three programs, and `personalclis`, which prepares the list of provider CLIs for a release |
+| `cmd` | The three local programs, and `personalclis`, which prepares the list of provider CLIs for a release |
 | `app`, `domain`, `ports` | What the program does, its rules and the interfaces it needs |
 | `adapters`, `platform` | Provider CLIs, files, SQLite, Telegram, the browser, meetings, video and other outside things |
 | `shared` | A copy of the code that the program has in common with the Breans server, see [its README](shared/README.md). Do not edit it here |
@@ -45,6 +45,12 @@ Start with [the launcher](release/breans.sh) for an installed command. Its `help
 | `breans update`, automatic updates | [`runPersonalAction`](cmd/hostworker/update.go) handles manual checks. [`startPersonalUpdates`](cmd/hostworker/personal_lifecycle.go) runs the background path. Follow [release selection](shared/internal/app/personalupdate/updater.go) through [activation and confirmation](shared/internal/app/personalupdate/activate.go). | [Local state](cmd/hostworker/personal_lifecycle_test.go), [`--cli` selection](release/test_update_cli.py), [signed package lifecycle](release/test_release_bundle.py) |
 
 The device and folder dialogs use macOS. On Linux, compare the code in the terminal, use the [device and folder commands](README.md#manage-access) and enter a project path in Work. Screen setup requires Apple Silicon and macOS 13 or later.
+
+## Local speech
+
+The worker verifies the installed command against its own signed release and repairs it by digest when an older updater omitted it. It owns the service in a private `speech` directory under the worker state root. The Work core asks the worker to start the service before connecting. The service receives audio directly from the client. The first successful transcription retires only the previous <code>tools/meetings/2026.12.1</code> recognition set.
+
+The executable ships without engines or models. The pinned catalogue fetches published engines and models on demand. The opt-in tests TestLiveDictation and TestLiveVoice use empty temporary homes. Run with -tags live and supply -speech.exe (the matching executable) and -speech.wav (a speech recording).
 
 ## Tests
 
@@ -78,7 +84,7 @@ Process control needs `ps` with the `lstart` field (procps or procps-ng on Linux
 
 `release/build.sh` is the official recipe. It needs the lists of provider CLIs and tools (`go run ./cmd/personalclis`) and takes the release label from the deployment that will publish the package. Signing happens in the Breans pipeline. The archive tool takes an already signed feed, checks the selected files against its manifest and writes an archive. Signature trust and installation are checked separately on an approved package.
 
-The CycloneDX 1.6 inventory is marked incomplete: it lists the linked Go modules and the embedded third-party video assets. The Rust toolchain and WASI system components, the provider CLIs, the desktop agent, ffmpeg, speech tools and voices are supplied separately.
+The CycloneDX 1.6 inventory is marked incomplete: it lists the linked Go modules and the embedded third-party video assets. The Rust toolchain and WASI system components, the provider CLIs, the desktop agent, ffmpeg, speech engine packs, models and voices are supplied separately.
 
 ## Contributions and support
 

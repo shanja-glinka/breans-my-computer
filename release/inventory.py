@@ -21,7 +21,7 @@ import zipfile
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from build import COMMANDS, TARGETS, go_environment, sha256, write_json  # noqa: E402
+from build import COMMANDS, TARGETS, command_package, go_environment, sha256, write_json  # noqa: E402
 
 
 SCHEMA = "https://cyclonedx.org/schema/bom-1.6.schema.json"
@@ -41,12 +41,12 @@ def load_json_stream(output):
 
 
 def used_modules(offline):
-    """The third-party modules of the three programs: name -> version, checksums and the targets that link it."""
+    """The third-party modules of the four programs: name -> version, checksums and the targets that link it."""
     modules = {}
     for target in TARGETS:
         listing = subprocess.check_output(
             ["go", "list", "-mod=readonly", "-deps", "-f", "{{with .Module}}{{.Path}} {{.Version}}{{end}}",
-             *("./cmd/" + command for command in COMMANDS)],
+             *(command_package(command) for command in COMMANDS)],
             cwd=ROOT, env=go_environment(offline, target), text=True,
         )
         for name, version in {tuple(line.split(" ")) for line in listing.splitlines() if line}:

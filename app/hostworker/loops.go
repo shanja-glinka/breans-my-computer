@@ -165,6 +165,7 @@ func executorOf(executor string) string {
 
 // AssistantLoops runs the assistant sessions of one host. It implements [ports.CommandHandler] for the loop command kinds.
 type AssistantLoops struct {
+	speech *Speech
 	// Protected checks outgoing data against variables used on this computer.
 	Protected   VariableProtection
 	variables   VariableRegistry
@@ -259,6 +260,7 @@ type loopServer struct {
 }
 
 type loopSession struct {
+	voices          voiceJobs
 	variableCall    *variableCall
 	variableParents map[string]variableParent
 	handsUpdate     bool
@@ -886,6 +888,7 @@ func (l *AssistantLoops) interrupt(ctx context.Context, principal string, args l
 		s.poke()
 		return loopv1.InvalidateWithdrawn
 	case s.st.ActiveTurn != "" && firstOf(s.st.TurnInputs) == args.CommandID && s.server != nil:
+		s.voices.stop()
 		srv, thread, turn := s.server.srv, s.st.ThreadID, s.st.ActiveTurn
 		hands := s.st.Hands
 		s.mu.Unlock()
@@ -1438,12 +1441,16 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 	if args.Manifest.GenerateImages {
 		files = nil
 	}
-	if args.MaxInputBytes > 0 && budget <= 0 {
+	spent := args.MaxInputBytes > 0 && budget <= 0
+	if spent {
 		// A positive bound already spent by the input itself leaves no room for a single file line (review round 5, F1B-23); a zero
 		// bound keeps the status lines only, as before.
-		files = nil
+		files = slices.DeleteFunc(slices.Clone(files), func(f loopv1.Attachment) bool { return f.Kind != "audio" })
 	}
-	images, attachments, dir := l.prepareLoopAttachments(ctx, s.key, files, budget)
+	images, audio, attachments, dir := l.prepareLoopAttachments(ctx, s.key, files, budget)
+	if spent {
+		attachments = ""
+	}
 	defer func() { l.removeLoopAttachmentDir(dir) }()
 	if !fresh {
 		// An existing thread is loaded without a protected write, so the input's basis is confirmed right before it is marked given
@@ -1517,7 +1524,7 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 		in.handsSteer = expected
 	}
 	s.mu.Unlock()
-	input := ports.TurnInput{ClientMessageID: id, Text: joinInput(text, attachments), Images: images, ImagePrompt: args.Input.ImagePrompt, Model: args.Manifest.Model, Effort: args.Manifest.Effort}
+	input := ports.TurnInput{ClientMessageID: id, Text: joinInput(text, attachments), Images: images, Audio: audio, ImagePrompt: args.Input.ImagePrompt, Model: args.Manifest.Model, Effort: args.Manifest.Effort}
 	if expected != "" {
 		turn, err := srv.srv.SteerTurn(callCtx, thread, expected, input)
 		if dir != "" && !errors.Is(err, ports.ErrNoActiveTurn) {

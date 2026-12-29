@@ -240,6 +240,7 @@ type MessageView struct {
 	BranchReplyCount  int
 	Attachments       []media.Media
 	AttachmentCount   int
+	VoiceDurationMs   *int // Length of the first attachment when it is a voice message.
 	ThumbnailMediaID  string
 	// ThumbnailPlaceholder is the base64 ThumbHash of the image behind
 	// ThumbnailMediaID (media.placeholder), so a reply header can draw the

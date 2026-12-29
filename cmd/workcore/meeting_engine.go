@@ -54,7 +54,7 @@ func meetingRoom(link meetingengine.Link) string {
 
 // meetingEngine attends meetings and transcribes recordings with the installed programs.
 type meetingEngine struct {
-	tools, video string
+	tools string
 	// store knows the browser profiles the owner signed in to.
 	store *meetings.Store
 }
@@ -63,8 +63,7 @@ var _ meetings.Engine = meetingEngine{}
 
 func newMeetingEngine(store *meetings.Store) meetingEngine {
 	tools, _ := meetingToolsRoot()
-	video, _ := toolsRoot()
-	return meetingEngine{tools: tools, video: video, store: store}
+	return meetingEngine{tools: tools, store: store}
 }
 
 // engineError turns the errors of the engine that the jobs tell apart.
@@ -94,6 +93,11 @@ func (e meetingEngine) Meeting(ctx context.Context, r meetings.MeetingRequest, c
 	if err != nil {
 		return err
 	}
+	speech, closeSpeech, err := meetingSpeech(ctx)
+	if err != nil {
+		return err
+	}
+	defer closeSpeech()
 	commands := make(chan meetingengine.Command, 1)
 	over := make(chan struct{})
 	defer close(over)
@@ -113,7 +117,7 @@ func (e meetingEngine) Meeting(ctx context.Context, r meetings.MeetingRequest, c
 			}
 		}
 	}()
-	request := meetingengine.Request{Link: link, Name: r.BotName, Tools: tools, WorkDir: r.AudioDir, Origin: r.Origin, Control: commands}
+	request := meetingengine.Request{Link: link, Name: r.BotName, Tools: tools, Speech: speech, WorkDir: r.AudioDir, Origin: r.Origin, Control: commands}
 	// The profile of a platform is used only for its own meetings, and only after the owner went through its sign-in.
 	if profile, signedIn := e.store.ProfileDir(string(link.Platform)); signedIn {
 		browser, err := meetingengine.LocateSignIn(e.tools)
@@ -125,26 +129,28 @@ func (e meetingEngine) Meeting(ctx context.Context, r meetings.MeetingRequest, c
 	return engineError(meetingengine.Run(ctx, request, meetingSink{sink}))
 }
 
+func meetingSpeech(ctx context.Context) (speechengine.Recognizer, func(), error) {
+	c, err := speechengine.Attach(ctx, os.Getenv(speechengine.WorkerSocket))
+	if err != nil {
+		return speechengine.Recognizer{}, nil, err
+	}
+	return speechengine.Recognizer{Client: c, ProgramHome: programHomeOf(os.Executable)}, c.Close, nil
+}
+
 // Transcribe implements [meetings.Engine].
 func (e meetingEngine) Transcribe(ctx context.Context, r meetings.FileRequest, sink meetings.Sink) error {
-	tools, err := e.toolset()
+	speech, closeSpeech, err := meetingSpeech(ctx)
 	if err != nil {
 		return err
 	}
-	media, err := videoengine.Locate(e.video)
-	if err != nil {
-		return engineError(err)
-	}
-	segments, err := speechengine.TranscribeFile(ctx, tools.Toolset, media, r.Path, speechengine.TranscribeOptions{WorkDir: r.AudioDir})
-	if err != nil {
-		return engineError(err)
-	}
+	defer closeSpeech()
+	segments, problem := speech.TranscribeFile(ctx, r.Path)
 	for _, s := range segments {
 		if err := sink.Utterance(meetings.Utterance{Start: s.Start, End: s.End, Text: s.Text}); err != nil {
 			return err
 		}
 	}
-	return nil
+	return problem
 }
 
 // meetingSink gives what the engine observes to the job.
@@ -154,7 +160,11 @@ type meetingSink struct{ to meetings.Sink }
 func (s meetingSink) State(st meetingengine.Status) error {
 	switch st.Detail {
 	case meetings.TroubleRecognition, meetings.TroubleNoSound, meetings.TroubleChat:
-		if err := s.to.Trouble(st.Detail); err != nil {
+		code := st.Detail
+		if st.SpeechFailure != "" {
+			code += ":" + string(st.SpeechFailure)
+		}
+		if err := s.to.Trouble(code); err != nil {
 			return err
 		}
 	}
@@ -199,18 +209,15 @@ type meetingTools struct {
 }
 
 func (t *meetingTools) unready(kind meetings.Kind) string {
+	if kind == meetings.KindFile {
+		return ""
+	}
 	root, installed := meetingToolsRoot()
-	if _, ok := speechengine.Pins(webpage.Target()); !ok || root == "" {
+	if _, ok := webpage.Pins(webpage.Target()); !ok || root == "" {
 		return meetings.ReasonEngineUnavailable
 	}
 	_, err := meetingengine.Locate(root)
 	ready := err == nil
-	if kind == meetings.KindFile {
-		video, _ := toolsRoot()
-		if _, err := videoengine.Locate(video); err != nil {
-			return meetings.ReasonToolsMissing // the video programs are installed at the start of the core
-		}
-	}
 	if ready {
 		return ""
 	}
@@ -245,7 +252,7 @@ func (t *meetingTools) install(root string) {
 // meetingSetup installs the programs of the meetings and of the transcription of recordings and tries them.
 func meetingSetup(ctx context.Context, out func(format string, args ...any)) error {
 	root, _ := meetingToolsRoot()
-	if _, ok := speechengine.Pins(webpage.Target()); !ok || root == "" {
+	if _, ok := webpage.Pins(webpage.Target()); !ok || root == "" {
 		return refused("для этой платформы инструментов встреч нет: пришли запись на компьютер с поддерживаемой системой")
 	}
 	progress := func(line string) { out("%s", line) }
@@ -263,7 +270,7 @@ func meetingSetup(ctx context.Context, out func(format string, args ...any)) err
 		reportHost(err, out)
 		return refused("инструменты скачаны, но не запускаются на этом компьютере: исправь названное выше и повтори")
 	}
-	out("Инструменты встреч готовы.")
+	out("Браузер готов. При первой расшифровке «Мой компьютер» подготовит распознавание речи.")
 	return nil
 }
 
@@ -292,21 +299,22 @@ func reportHost(err error, out func(format string, args ...any)) {
 func meetingDoctor(ctx context.Context, out func(format string, args ...any)) error {
 	root, installed := meetingToolsRoot()
 	out("Платформа: %s; программа: %s", webpage.Target(), map[bool]string{true: "установленная «Мой компьютер»", false: "сборка разработчика"}[installed])
-	if _, ok := speechengine.Pins(webpage.Target()); !ok {
+	if _, ok := webpage.Pins(webpage.Target()); !ok {
 		out("Инструментов встреч для этой платформы нет.")
 		return nil
 	}
+	out("Распознавание речи выполняет «Мой компьютер» через breans-speech %s. Если служба недоступна, обнови и перезапусти программу.", speechengine.Version())
 	tools, err := meetingengine.Locate(root)
 	switch {
 	case err == nil:
-		out("Браузер %s и распознавание речи %s: установлены.", webpage.ChromeVersion, speechengine.ToolsetVersion)
+		out("Браузер %s установлен.", webpage.ChromeVersion)
 		if err := tools.Check(ctx); err != nil {
 			reportHost(err, out)
 		}
 	case meetingengine.Installing(root):
-		out("Браузер и распознавание речи: устанавливаются сейчас.")
+		out("Браузер устанавливается.")
 	default:
-		out("Браузер и распознавание речи: не установлены (workcore meeting setup).")
+		out("Браузер не установлен (workcore meeting setup).")
 	}
 	if browser, err := meetingengine.LocateSignIn(root); err == nil {
 		out("Браузер для входа в аккаунты: установлен.")
@@ -336,7 +344,7 @@ func meetingSignIn(ctx context.Context, store *meetings.Store, platform string, 
 	if platform == string(meetingengine.Jitsi) {
 		return refused("у Jitsi нет входа в аккаунт: бот входит гостем")
 	}
-	if _, ok := speechengine.Pins(webpage.Target()); !ok || root == "" {
+	if _, ok := webpage.Pins(webpage.Target()); !ok || root == "" {
 		return refused("для этой платформы инструментов встреч нет: пришли запись на компьютер с поддерживаемой системой")
 	}
 	browser, err := meetingengine.EnsureSignIn(ctx, root, webpage.Client(), func(line string) { out("%s", line) })

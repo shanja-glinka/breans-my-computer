@@ -262,3 +262,10 @@ func TestASignInIsKeptOnlyOnTheOwnersWord(t *testing.T) {
 		}
 	}
 }
+
+func TestMeetingSpeechTroubleNamesCauseAndAction(t *testing.T) {
+	got := troubleText(meetings.TroubleRecognition + ":decoder_missing")
+	if !strings.Contains(got, "ffmpeg") || !strings.Contains(got, "workcore meeting setup") || strings.Contains(got, "decoder_missing") {
+		t.Fatal(got)
+	}
+}

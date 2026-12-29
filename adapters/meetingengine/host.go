@@ -6,7 +6,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/webpage"
 )
 
-// Check starts the headless browser and the recognition program for a moment. A computer that cannot run them answers a
+// Check starts the headless browser for a moment. A computer that cannot run it answers a
 // *[HostError].
 func (t Toolset) Check(ctx context.Context) error {
 	browser, err := t.Browser()
@@ -16,10 +16,7 @@ func (t Toolset) Check(ctx context.Context) error {
 	if err := webpage.CheckLibraries(ctx, webpage.Libraries(browser)...); err != nil {
 		return err
 	}
-	if err := webpage.CheckBrowser(ctx, browser, webpage.Options{Binding: bindingName, Script: pageScript("{}")}); err != nil {
-		return err
-	}
-	return t.Toolset.Check(ctx)
+	return webpage.CheckBrowser(ctx, browser, webpage.Options{Binding: bindingName, Script: pageScript("{}")})
 }
 
 // Check starts the full browser without a window for a moment, as [Toolset.Check] does.

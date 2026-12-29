@@ -89,10 +89,6 @@ type HostWorkerConfig struct {
 	HealthAddr string `env:"HOST_HEALTH_ADDR" envDefault:"127.0.0.1:18617"`
 	// StateRoot is HOST_STATE_ROOT; default .artifacts/hostworker.
 	StateRoot string `env:"HOST_STATE_ROOT" envDefault:".artifacts/hostworker"`
-	// SpeechDir is HOST_SPEECH_DIR: where a server installs the speech recogniser (about 1 GB) for the dictation of people without a
-	// computer of their own (D-225). Empty means that this server does not recognise speech. The installed program of a person's computer
-	// keeps the recogniser in its own directory and does not need it.
-	SpeechDir string `env:"HOST_SPEECH_DIR"`
 	// TelegramAPIID is OPS_TELEGRAM_APP_API_ID: the application id of Breans at Telegram. Zero leaves Telegram unconfigured on this computer;
 	// a release build supplies it through [LoadHostWorkerWithBuildKey]. It is set together with TelegramAPIHash, never alone.
 	TelegramAPIID int `env:"OPS_TELEGRAM_APP_API_ID"`

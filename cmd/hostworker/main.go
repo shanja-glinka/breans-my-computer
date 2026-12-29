@@ -446,7 +446,12 @@ func run() error {
 	if desktop != nil {
 		desktopWrapper = desktop.Wrapper
 	}
-	workSessions, err := newGatedWorkSessions(cfg, state, signer, isolation, principals, credentials, baseEnv, versions, link, logger, gate, cliPlan.Fallbacks)
+	speech := startSpeech(loops, cfg, machine, state, layout, started, logger)
+	var voice *hostworker.Speech
+	if speech != nil {
+		voice = speech.loop
+	}
+	workSessions, err := newGatedWorkSessions(cfg, state, signer, isolation, principals, credentials, baseEnv, versions, link, logger, gate, cliPlan.Fallbacks, voice)
 	if err != nil {
 		return err
 	}
@@ -486,7 +491,7 @@ func run() error {
 	}
 	// The store of the files of a Work and its transfer to Core (IMPL-071 P7, stage 3); no turn calls it yet.
 	registration := &registrationGeneration{}
-	workFiles, closeWorkFiles, err := newWorkFiles(cfg, state, workCoreDir, workCoreRequested(os.Args[1:]), signer, loops, logger, registration)
+	workFiles, closeWorkFiles, err := newWorkFiles(cfg, state, workCoreDir, workCoreRequested(os.Args[1:]), signer, loops, logger, registration, speech)
 	if err != nil {
 		return err
 	}
@@ -604,14 +609,14 @@ func run() error {
 	var localSkills *hostworker.LocalSkills
 	switch {
 	case fakeLoopOn(cfg):
-		loopFiles := hostclient.NewPersonalFetcher(cfg.OrchURL, cfg.MachineHTTPTimeout, signer)
+		loopFiles := hostclient.NewPersonalFetcher(cfg.OrchURL, max(cfg.MachineHTTPTimeout, hostworker.LoopAudioTimeout), signer)
 		assistant = newFakeAssistantLoops(executors, filepath.Join(state, "assistant-fake"), link.Loops(), loopFiles, link.UpdateCommand, logger)
 	case cfg.Fake && devices != nil:
 		assistant = fakeAssistantLoops(true, executors, filepath.Join(state, "assistant-fake"), link.Loops(), fetcher, link.UpdateCommand, logger)
 	case systemLoop:
 		// Loop claims use Orchestrator's host/fence-bound artifact locators
 		// even on a system host that fetches ordinary chat attachments from Core.
-		loopFiles := hostclient.NewPersonalFetcher(cfg.OrchURL, cfg.MachineHTTPTimeout, signer)
+		loopFiles := hostclient.NewPersonalFetcher(cfg.OrchURL, max(cfg.MachineHTTPTimeout, hostworker.LoopAudioTimeout), signer)
 		assistant, err = newSystemAssistantLoops(bins, executors, runner, isolation, credentials, filepath.Join(state, "assistant-system"), filepath.Join(state, "sessions"), link.Loops(), loopFiles, link.UpdateCommand, logger)
 	default:
 		assistant, err = newAssistantLoops(cfg.PersonalKeyRoot != "" && !cfg.Fake, cfg.CodexBin, cfg.ClaudeBin, executors, runner,
@@ -687,14 +692,8 @@ func run() error {
 		assistant.UseLocalSkills(localSkills)
 		loops.Go(localSkills.Run)
 	}
-	speech, err := newSpeech(cfg, machine, state, logger)
-	if err != nil {
-		return err
-	}
-	if speech != nil {
-		loops.Go(speech.Run)
-	}
 	if assistant != nil {
+		assistant.UseSpeech(voice)
 		assistant.WithStage(func(ctx context.Context, s hostworker.TurnStage) {
 			writeHostTurnStage(ctx, proc.Telemetry, logger, s)
 		}).WithStageDrops(proc.DropTurnStage)
@@ -761,6 +760,7 @@ func run() error {
 				lane.relay = link.AssistantRelay
 			}
 			workCore.configureImageProvider(workHostConfig.ImageGenerationAPIKey)
+			speech.share(loops, workCore)
 		}
 		workCoreState = func() hostworker.WorkCoreState {
 			return hostworker.WorkCoreState{
@@ -881,7 +881,7 @@ func run() error {
 		ComputerUseCommand: codexComputerUseBridge(),
 		KeepAwake:          keepAwake,
 		SupportsVariables:  supportsVariables,
-		Personal:           cfg.PersonalKeyRoot != "", ToolServers: productmcp.Factory{},
+		Personal:           cfg.PersonalKeyRoot != "", Speech: voice, ToolServers: productmcp.Factory{ServesVoice: voice.ServesVoice},
 		ReadPage: func(ctx context.Context, address string) (string, string, string, error) {
 			page, err := webpage.Read(ctx, address)
 			return page.Title, page.URL, page.Text, err

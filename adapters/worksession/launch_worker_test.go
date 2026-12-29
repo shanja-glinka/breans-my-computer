@@ -273,7 +273,7 @@ func TestLaunchWorkerClaudeReadAddsTheApprovalHookAndReadOnlyPermissions(t *test
 	if launch.Argv[1] != "--permission-mode" || launch.Argv[2] != "plan" {
 		t.Fatalf("read session is not in plan mode: %v", launch.Argv[:3])
 	}
-	if allowed := launch.Argv[argvIndex(launch.Argv, "--allowedTools")+1]; allowed != "mcp__breans__list_resources,mcp__breans__read_message,mcp__breans__read_attachment,mcp__breans__rich_check,WebSearch" {
+	if allowed := launch.Argv[argvIndex(launch.Argv, "--allowedTools")+1]; allowed != "mcp__breans__list_resources,mcp__breans__read_message,mcp__breans__read_attachment,mcp__breans__transcribe_audio,mcp__breans__rich_check,WebSearch" {
 		t.Fatalf("read allow rule = %q", allowed)
 	}
 	var settings struct {
@@ -313,7 +313,7 @@ func TestLaunchWithoutProfileKeepsTheArgumentsOfEverySession(t *testing.T) {
 		"-c", `mcp_servers.breans.url="http://127.0.0.1:4567/mcp"`,
 		"-c", `mcp_servers.breans.bearer_token_env_var="BREANS_TOOL_TOKEN"`,
 		"-c", "mcp_servers.breans.required=true",
-		"-c", `mcp_servers.breans.enabled_tools=["list_resources","read_message","read_attachment","record_memory","work_portfolio","rich_check"]`,
+		"-c", `mcp_servers.breans.enabled_tools=["list_resources","read_message","read_attachment","transcribe_audio","record_memory","work_portfolio","rich_check"]`,
 		"-c", `mcp_servers.breans.default_tools_approval_mode="auto"`,
 		"-c", "mcp_servers.breans.tool_timeout_sec=30",
 		"-c", `history.persistence="none"`,

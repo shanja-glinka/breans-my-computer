@@ -16,9 +16,14 @@ import (
 	orch "github.com/shanja-glinka/agent-threads/services/main/internal/domain/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/producttools"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/ports/providerwire"
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/toolv1"
 )
 
 type toolReads struct {
+	voices         voiceJobs
+	turn           context.Context
+	speech         *Speech
 	mu             sync.Mutex
 	closed         bool
 	workKey        string
@@ -102,11 +107,21 @@ func (s *toolReads) readOnce(ctx context.Context, c producttools.Call) (productt
 	key := contextstate.Digest(keyBytes)
 	entry, cached := s.cache[key]
 	// Memory writes and current portfolio reads always go to the origin. A portfolio page is never replayed after its audience or facts change.
-	uncacheable := c.Operation == producttools.OpRecordMemory || c.Operation == producttools.OpWorkPortfolio
+	uncacheable := c.Operation == producttools.OpTranscribeAudio || c.Operation == producttools.OpRecordMemory || c.Operation == producttools.OpWorkPortfolio
 	cached = cached && !uncacheable
 	out := entry.result
 	var err error
-	if cached && c.Operation != "list_resources" {
+	switch {
+	case c.Operation == producttools.OpTranscribeAudio:
+		key := voiceSource{c.MessageID, c.MediaID, c.Revision}
+		result, e := s.voices.transcribe(ctx, s.turn, s.speech, key, func(ctx context.Context, recheck bool) (toolv1.Result, error) {
+			call := c
+			call.Recheck = recheck
+			res, err := invoke(ctx, call)
+			return providerwire.ToolResult(res), err
+		})
+		out, err = providerwire.ToolResultFrom(result), e
+	case cached && c.Operation != "list_resources":
 		// A reused result is not an authority. The source owner rechecks current
 		// access, scope and exact version before the cached bytes are disclosed.
 		check := c
@@ -118,7 +133,7 @@ func (s *toolReads) readOnce(ctx context.Context, c producttools.Call) (productt
 			cached = false
 			out, err = invoke(ctx, c)
 		}
-	} else {
+	default:
 		out, err = invoke(ctx, c)
 	}
 	if err != nil {
@@ -144,10 +159,12 @@ func (s *toolReads) readOnce(ctx context.Context, c producttools.Call) (productt
 		contentDigest = ""
 		contentSize = int64(len(out.Data))
 	}
-	if len(out.Data) > 0 || (!cached && c.Representation == "original" && out.Status == "full") {
+	// A bounded WAV prefix is a usable local file, even when it is marked partial.
+	materialize := c.Representation == "original" && !cached && (out.Status == "full" || out.Status == "partial" && out.Voice != nil && len(out.Data) != 0)
+	if len(out.Data) > 0 || materialize {
 		contentDigest = contextstate.Digest(out.Data)
 	}
-	if c.Representation == "original" && !cached && out.Status == "full" {
+	if materialize {
 		if uuid.Validate(c.MediaID) != nil {
 			return producttools.Result{}, producttools.ErrInvalid
 		}

@@ -111,9 +111,11 @@ func (p WorkFileRetry) wait(ctx context.Context, failures int) error {
 // an upload of the same bytes is the same call. A refusal that repeating cannot change ends the transfer at once. The
 // calls of a turn are not wired to it yet.
 type WorkFileTransfer struct {
-	store  WorkFileStore
-	client WorkFileClient
-	retry  WorkFileRetry
+	transcripts FileTranscripts
+	voice       VoiceRecognizer
+	store       WorkFileStore
+	client      WorkFileClient
+	retry       WorkFileRetry
 	// delivery and deliveryWait are set once at the start of the program (SetDelivery) and only read afterwards.
 	delivery     WorkFileDelivery
 	deliveryWait time.Duration

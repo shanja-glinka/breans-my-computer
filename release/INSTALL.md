@@ -1,6 +1,6 @@
 # Install from a downloaded archive
 
-The archive holds the programs for one platform (`hostworker`, `hostpair`, `workcore`), the commands, the WorkCore guide and signed data about additional tools. macOS and Linux on arm64 and amd64 are supported. Screen viewing needs a graphical session, a compatible desktop and OS permissions.
+The archive holds the programs for one platform (`hostworker`, `hostpair`, `workcore`, `breans-speech`), the commands, the WorkCore guide and signed data about additional tools. macOS and Linux on arm64 and amd64 are supported. Screen viewing needs a graphical session, a compatible desktop and OS permissions.
 
 There are two independent ways to check an archive before anything from it runs:
 

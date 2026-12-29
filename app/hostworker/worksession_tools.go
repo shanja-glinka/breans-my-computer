@@ -361,6 +361,7 @@ func retireWorkReads(r *toolReads) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.closed = true
+		r.voices.stop()
 		r.cache = nil
 		if r.resourceRoot != nil {
 			_ = r.resourceRoot.Close()
@@ -533,7 +534,7 @@ func (m *WorkSessions) readWorkTool(ctx context.Context, key string, c productto
 			return out, e
 		}
 		remaining := producttools.MainReadBytes - in.Args.ToolScope.InputBytes - producttools.ToolFramingBytes
-		reads = &toolReads{workKey: key, workdir: dir, resourceRoot: resourceRoot, resourcePrefix: relative, nativeAllowed: true, remaining: remaining, cache: map[string]cachedToolResult{}}
+		reads = &toolReads{speech: m.cfg.Speech, turn: context.WithoutCancel(ctx), workKey: key, workdir: dir, resourceRoot: resourceRoot, resourcePrefix: relative, nativeAllowed: true, remaining: remaining, cache: map[string]cachedToolResult{}}
 		reads.invoke = func(ctx context.Context, call producttools.Call) (producttools.Result, error) {
 			m.inputMu.Lock()
 			active, e := m.currentWorkInput(ctx, key, call)

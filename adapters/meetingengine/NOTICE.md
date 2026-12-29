@@ -11,17 +11,17 @@ https://github.com/Vexa-ai/vexa, commit 6b26f7b921756d6db128d42cd70b4b7046381407
 contributors".
 
 - `webrtc-audio-hook.ts`: taking incoming sound by wrapping RTCPeerConnection (`hook.js`).
-- `join/src/googlemeet`, `gmeet-capture`: selectors of Google Meet (`meet.go`).
-- `join/src/msteams`, `teams-capture`: selectors of Microsoft Teams (`teams.go`).
-- `join/src/zoom`, `zoom-capture`: selectors of the Zoom web client and the address that leads to it (`zoom.go`,
+- <code>join/src/googlemeet</code>, `gmeet-capture`: selectors of Google Meet (`meet.go`).
+- <code>join/src/msteams</code>, `teams-capture`: selectors of Microsoft Teams (`teams.go`).
+- <code>join/src/zoom</code>, `zoom-capture`: selectors of the Zoom web client and the address that leads to it (`zoom.go`,
   `platform.go`).
-- `join/src/jitsi`: selectors and address options of Jitsi Meet (`jitsi.go`).
+- <code>join/src/jitsi</code>: selectors and address options of Jitsi Meet (`jitsi.go`).
 
 ## vexa-audio-run
 
 https://github.com/CHex0K/vexa-audio-run, commit f2a114099290557bab89caa4c95b36c1111d1b83, Apache License 2.0.
 
-- `join/src/telemost`: selectors of Yandex Telemost (`telemost.go`).
+- <code>join/src/telemost</code>: selectors of Yandex Telemost (`telemost.go`).
 
 ## telemost-rec-bot
 
@@ -54,5 +54,5 @@ SOFTWARE.
 
 ## Downloaded at run time
 
-The browser, the speech programs and the models are not part of the package or of Breans releases: the computer
-downloads them from their authors. Their licences are named in `pins.go`.
+The browser is downloaded separately. See the browser pins in `webpage` and `signin_pins.go`.
+The bundled breans-speech command manages its own engine and model packs.

@@ -5,7 +5,7 @@
 #   sh <verified-extracted-bundle>/install.sh --local-feed <verified-extracted-bundle> <origin>
 #
 # It downloads the signed release feed from the same address: release.json and its signature, the key transitions
-# that the feed adds to the built-in keys, and this platform's files (hostworker, hostpair, optional workcore and the
+# that the feed adds to the built-in keys, and this platform's files (hostworker, hostpair, optional workcore, speech and the
 # optional WORKCORE.md guide). Each file is checked against release.json.
 # Then the program it downloaded verifies the signature with the keys built into it (hostworker -action verify-install)
 # and installs the release under ~/.local/share/breans-my-computer/versions. A feed that is not signed is refused, and
@@ -206,7 +206,7 @@ while read -r name sha; do
     hostworker-"$os"-"$arch"-*) hostworker=$name ;;
     hostpair-"$os"-"$arch"-*) hostpair=$name ;;
     # The work core is optional: a release built before it installs without it (the program then runs without Work).
-    workcore-"$os"-"$arch"-*) ;;
+    workcore-"$os"-"$arch"-*|speech-"$os"-"$arch"-*) ;;
     # The guide is optional for older releases and travels beside the work core when present.
     workcore-guide-????????????????) case "${name#workcore-guide-}" in *[!0-9a-f]*) continue ;; esac ;;
     breans.sh|shim.sh) ;;

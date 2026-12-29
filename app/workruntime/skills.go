@@ -549,6 +549,10 @@ func (uc *Skills) applySkillOperation(state work.State, session workstate.SkillS
 			// receipt keeps only the outcome of validating the local call.
 			return skillReply(state, session, meta, projectPathPeerRead(state, response, actor, in), nil, nil)
 		}
+		// Authorise the exact same scoped file. The host adds the local text after the receipt.
+		if in.Operation == "transcribe_audio" {
+			in.Operation = string(work.NativeReadAttachment)
+		}
 		read := work.ReadNativeInput{
 			ExecutionRequestID: attempt.ExecutionRequestID, Operation: work.NativeReadOperation(in.Operation),
 			ItemID: in.ItemID, SourceKind: work.NativeSourceKind(in.SourceKind), SourceID: in.SourceID,

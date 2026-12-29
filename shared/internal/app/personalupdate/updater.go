@@ -207,11 +207,11 @@ func (u Updater) Execute(ctx context.Context, manual bool) (Outcome, error) {
 	return u.apply(st, now, m, raw, manual)
 }
 
-// sameRelease checks and repairs only the optional guide of the version that current already names. A complete version
+// sameRelease checks and repairs the optional speech command and guide of the version that current already names. A complete version
 // may be running, so it must never be passed through Stage, which owns incomplete-version cleanup. Existing payloads
-// other than WORKCORE.md are deliberately not read or repaired on this path.
+// other than breans-speech and WORKCORE.md are deliberately not read or repaired on this path.
 func (u Updater) sameRelease(ctx context.Context, st State, now time.Time, retry *Retry, src Source, m personalrelease.Manifest, raw, sig []byte, pending bool) (Outcome, error) {
-	if err := u.repairCurrentGuide(ctx, src, m, raw, sig); err != nil {
+	if err := u.repairCurrent(ctx, src, m, raw, sig); err != nil {
 		if errors.Is(err, ErrPayload) {
 			failures := 1
 			if retry != nil && retry.Label == m.Release && retry.Serial == m.Serial {
@@ -252,10 +252,8 @@ func (u Updater) sameRelease(ctx context.Context, st State, now time.Time, retry
 		st.SetStatus(StateCurrent, "", m.Release, m.Serial, now)
 }
 
-// repairCurrentGuide verifies the completion marker before touching the active version. A present guide is checked
-// against the already-verified feed manifest and needs no network access. A missing guide is the only file this helper
-// may add; the stored release bytes must first match the signed feed version exactly.
-func (u Updater) repairCurrentGuide(ctx context.Context, src Source, m personalrelease.Manifest, raw, sig []byte) error {
+// repairCurrent requires the original completion marker and signed release before adding files.
+func (u Updater) repairCurrent(ctx context.Context, src Source, m personalrelease.Manifest, raw, sig []byte) error {
 	version := versionName(m.Release, m.Serial)
 	dir := u.Layout.Version(m.Release, m.Serial)
 	if err := u.Layout.checkReal(dir); err != nil {
@@ -273,6 +271,14 @@ func (u Updater) repairCurrentGuide(ctx context.Context, src Source, m personalr
 	marker, err := readRegularCapped(markerPath, 256)
 	if err != nil || !bytes.Equal(marker, []byte(version+"\n")) {
 		return fmt.Errorf("%w: %s", ErrNotComplete, version)
+	}
+	if f := platformFile(m, SpeechProgram, runtime.GOOS, runtime.GOARCH); f != nil {
+		if err := matchStoredRelease(dir, raw, sig); err != nil {
+			return err
+		}
+		if _, err := u.ensureSpeech(ctx, dir, *f, src); err != nil {
+			return err
+		}
 	}
 	guide, err := workcoreGuidePayload(m)
 	if err != nil || guide == nil {
@@ -297,6 +303,16 @@ func (u Updater) repairCurrentGuide(ctx context.Context, src Source, m personalr
 		return fmt.Errorf("check WORKCORE.md: %w", err)
 	}
 
+	if err := matchStoredRelease(dir, raw, sig); err != nil {
+		return err
+	}
+	if err := stageFile(ctx, src, dir, *guide); err != nil {
+		return err
+	}
+	return syncDir(dir)
+}
+
+func matchStoredRelease(dir string, raw, sig []byte) error {
 	storedRaw, err := readRegularCapped(filepath.Join(dir, "release.json"), personalrelease.MaxManifestBytes)
 	if err != nil {
 		return fmt.Errorf("%w: read the active release manifest: %w", ErrTrust, err)
@@ -308,10 +324,69 @@ func (u Updater) repairCurrentGuide(ctx context.Context, src Source, m personalr
 	if !bytes.Equal(storedRaw, raw) || !bytes.Equal(storedSig, sig) {
 		return fmt.Errorf("%w: the active release differs from the verified feed", ErrTrust)
 	}
-	if err := stageFile(ctx, src, dir, *guide); err != nil {
-		return err
+	return nil
+}
+
+// EnsureSpeech restores only the executable named by the running release. In particular the latest
+// feed manifest cannot substitute a different build, even if the publisher has moved on already.
+func (u Updater) EnsureSpeech(ctx context.Context, version string) (string, error) {
+	m, dir, err := verifiedRelease(u.Layout, u.Builtin, version)
+	if err != nil {
+		return "", err
 	}
-	return syncDir(dir)
+	cur, err := linkTarget(u.Layout.Current())
+	if err != nil {
+		return "", err
+	}
+	marker, err := readRegularCapped(filepath.Join(dir, completeName), 256)
+	if cur != version || err != nil || string(marker) != version+"\n" {
+		return "", fmt.Errorf("%w: %s", ErrNotComplete, version)
+	}
+	f := platformFile(m, SpeechProgram, runtime.GOOS, runtime.GOARCH)
+	if f == nil {
+		return "", fmt.Errorf("%w: no speech command in %s", ErrPayload, version)
+	}
+	return u.ensureSpeech(ctx, dir, *f, nil)
+}
+
+func repairableSpeech(path string, err error) bool {
+	if !errors.Is(err, ErrDamaged) {
+		return false
+	}
+	info, e := os.Lstat(path)
+	return errors.Is(e, os.ErrNotExist) || e == nil && info.Mode().IsRegular()
+}
+
+func (u Updater) ensureSpeech(ctx context.Context, dir string, f planned, src Source) (string, error) {
+	path := filepath.Join(dir, f.plain)
+	if err := checkInstalled(u.Layout, path, f); err == nil {
+		return path, nil
+	} else if !repairableSpeech(path, err) {
+		return "", err
+	}
+	if src == nil {
+		origin, err := u.Layout.State().Origin()
+		if err != nil {
+			return "", err
+		}
+		if u.Feed == nil {
+			return "", errors.New("personal update: no feed source is wired")
+		}
+		src, err = u.Feed(origin)
+		if err != nil {
+			return "", err
+		}
+	}
+	if err := stageFile(ctx, src, dir, f); err != nil {
+		return "", err
+	}
+	if err := syncDir(dir); err != nil {
+		return "", err
+	}
+	if err := checkInstalled(u.Layout, path, f); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // apply switches to a staged release when no worker is running, and otherwise records the request for the worker, with its

@@ -39,17 +39,19 @@ const (
 
 // workAttachment is the record of one file as the work core lists it (work.NativeAttachmentRecord).
 type workAttachment struct {
-	ID          string
-	MessageID   string
-	MessageSeq  int64
-	Name        string
-	ContentType string
-	Bytes       int64
-	SHA256      string
-	State       string
-	Reason      string
-	Path        string
-	Incoming    bool
+	VoiceDurationMs int  `json:",omitempty"`
+	VoiceOwn        bool `json:",omitempty"`
+	ID              string
+	MessageID       string
+	MessageSeq      int64
+	Name            string
+	ContentType     string
+	Bytes           int64
+	SHA256          string
+	State           string
+	Reason          string
+	Path            string
+	Incoming        bool
 	// Outbound marks a file attached to a text of an agent; SourceID is the root file its bytes are stored under, when it was attached by id.
 	Outbound bool
 	SourceID string
@@ -410,11 +412,15 @@ const readAttachmentOperation = "read_attachment"
 // the file and what it is, and this computer, which holds the bytes, adds bounded text, image or audio/video representations.
 // A binary file may be copied into the turn's area for its admitted tools to open. Every other call and refusal passes unchanged.
 func (t *WorkTurnFiles) ReadBytes(ctx context.Context, env ports.Envelope, call ports.WorkParticipantCall, resp ports.WorkParticipantResponse) ports.WorkParticipantResponse {
+	return t.readBytes(ctx, ctx, env, call, resp)
+}
+
+func (t *WorkTurnFiles) readBytes(ctx, turn context.Context, env ports.Envelope, call ports.WorkParticipantCall, resp ports.WorkParticipantResponse) ports.WorkParticipantResponse {
 	if call.Operation != workskillv1.OperationRead || resp.Status != string(workskillv1.StatusApplied) {
 		return resp
 	}
 	var args workskillv1.ReadArgs
-	if json.Unmarshal(call.Args, &args) != nil || args.Operation != readAttachmentOperation {
+	if json.Unmarshal(call.Args, &args) != nil || (args.Operation != readAttachmentOperation && args.Operation != "transcribe_audio") {
 		return resp
 	}
 	var page workAttachmentPage
@@ -432,6 +438,12 @@ func (t *WorkTurnFiles) ReadBytes(ctx context.Context, env ports.Envelope, call 
 		return refuseWorkAttachment(resp, "file_unavailable", facts+": this computer keeps no files")
 	case !t.allowRead(ctx, env):
 		return refuseWorkAttachment(resp, "file_unavailable", "The private read history is unavailable.")
+	}
+	if args.Operation == "transcribe_audio" {
+		if args.SourceID != f.ID || env.Payload.WorkAttempt == nil {
+			return refuseWorkPreview(resp, "file_unavailable", "Check the attachment ID and try again.")
+		}
+		return t.transcribeFile(ctx, turn, env, f, resp)
 	}
 	r, ok, err := t.transfer.Reader(f.storeID())
 	if err != nil || !ok {

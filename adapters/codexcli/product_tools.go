@@ -17,7 +17,7 @@ func productSettings(t ports.Turn) []string {
 		fmt.Sprintf("mcp_servers.breans.url=%q", t.MCPAddress),
 		`mcp_servers.breans.bearer_token_env_var="BREANS_TOOL_TOKEN"`,
 		`mcp_servers.breans.required=true`,
-		`mcp_servers.breans.enabled_tools=["list_resources","read_message","read_attachment","rich_check"]`,
+		`mcp_servers.breans.enabled_tools=["list_resources","read_message","read_attachment","transcribe_audio","rich_check"]`,
 		`mcp_servers.breans.default_tools_approval_mode="auto"`,
 		`mcp_servers.breans.tool_timeout_sec=30`,
 		`features.shell_snapshot=false`,

@@ -294,6 +294,10 @@ func (p *handsProbe) server(_ context.Context, executor, principal string, login
 		if owned {
 			root = liveLoginHome(root, login.ID, login.Generation)
 		}
+		// A new computer has none yet, and the session would wait for it for ever.
+		if err := os.MkdirAll(root, 0o700); err != nil {
+			return spec, nil, err
+		}
 		home, _, release, err := codexcli.AppServerHome(root, env)
 		if err != nil {
 			return spec, nil, err

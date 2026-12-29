@@ -77,7 +77,7 @@ func (w *Worker) withWorkCore(features []string) []string {
 		if f != workbridgev1.CapabilityWorkCore && f != workbridgev1.CapabilityWorkCoreEnabled && f != workbridgev1.CapabilityWorkCoop &&
 			f != workbridgev1.CapabilityWorkFolderStackV1 && f != workbridgev1.CapabilityWorkProjectBriefV1 && f != workbridgev1.CapabilityWorkFolderUIV1 && f != workbridgev1.CapabilityWorkFolderDialogV1 && f != workbridgev1.CapabilityWorkRoleToolsV1 &&
 			f != workbridgev1.CapabilityWorkRoleToolConsentV1 && f != workbridgev1.CapabilityWorkRoleImageOutputV1 && f != workbridgev1.CapabilityWorkImageGenerationV1 &&
-			f != workbridgev1.CapabilityWorkStagesV2 && f != workbridgev1.CapabilityWorkBoxV1 && f != workfilesv1.CapabilityWorkFilesV1 &&
+			f != workbridgev1.CapabilityWorkStagesV2 && f != workbridgev1.CapabilityWorkBoxV1 && f != workfilesv1.CapabilityWorkFilesV1 && f != workbridgev1.CapabilityWorkVoiceV1 &&
 			f != workbridgev1.CapabilityWorkShellV1 && f != workbridgev1.CapabilityWorkReplyV1 && f != workbridgev1.CapabilityWorkNoteV1 && f != workbridgev1.CapabilityWorkResourcesV1 &&
 			f != workbridgev1.CapabilityWorkDecisionsV1 && f != workbridgev1.CapabilityWorkHandoffV1 && f != workbridgev1.CapabilityWorkEngineerV1 && f != workbridgev1.CapabilityWorkTaskSessionV1 &&
 			f != workbridgev1.CapabilityWorkSessionSettingsV1 && f != workbridgev1.CapabilityWorkStopV1 && f != workbridgev1.CapabilityWorkRetryV1 &&
@@ -162,6 +162,9 @@ func (w *Worker) withWorkCore(features []string) []string {
 		// names the feature and the store is open.
 		if w.cfg.WorkFiles != nil && st.Files {
 			out = append(out, workfilesv1.CapabilityWorkFilesV1)
+			if w.cfg.WorkFiles.transcripts != nil {
+				out = append(out, workbridgev1.CapabilityWorkVoiceV1)
+			}
 			native := st.NativeImageGeneration && slices.Contains(features, ports.NativeImageFeature)
 			if (st.ImageGeneration || native) && st.ToolTurnDir && slices.Contains(features, workParticipantMCPFeature) {
 				out = append(out, workbridgev1.CapabilityWorkImageGenerationV1)

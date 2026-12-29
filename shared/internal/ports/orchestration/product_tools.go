@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/toolv1"
+
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/producttools"
 )
 
@@ -21,7 +23,7 @@ type ToolAuthority interface {
 
 // ToolOrigin calls the source owner through the independently signed pair.
 type ToolOrigin interface {
-	ReadOriginTool(context.Context, PermitRequest, producttools.Call) (producttools.Result, error)
+	ReadOriginTool(context.Context, PermitRequest, producttools.Call, *toolv1.ToolHost) (producttools.Result, error)
 }
 
 // ToolLink is the worker's private product-tool transport, distinct from model credentials.

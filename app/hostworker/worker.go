@@ -58,6 +58,7 @@ type TurnStage struct {
 
 // Config describes one host.
 type Config struct {
+	Speech *Speech
 	// F5 is the candidate link of Discussion attempts (IMPL-083 phase 5 H); nil keeps the host off the shared loop.
 	DiscussionLink ports.LoopHostLink
 	// Personal limits computer-help declaration to the enrolled owner computer.
@@ -342,6 +343,10 @@ func (w *Worker) program() *ports.ProgramStatus {
 	return w.cfg.Program()
 }
 
+func audioInputSupported(name, version string) bool {
+	return name == "codex" && (clisupport.Range{From: "0.180.0", To: version}).Contains(version)
+}
+
 // assistantLoopAnnounced reports whether the loop is announced for executor at its CLI version: the host runs the assistant sessions,
 // and the executor is one of them when the host names them (IMPL-083 F01).
 func (w *Worker) assistantLoopAnnounced(name, version string) bool {
@@ -488,7 +493,10 @@ func (w *Worker) probeExecutors(ctx context.Context, only string, withWork bool)
 				// The protected transport here keeps the strict input order of IMPL-083 phase 5 P (a durable inbox receipt): every protected input
 				// carries that order from its handout (IMPL-084 phase 4-ORD), so the write fence announces it too.
 				caps.Features = append(caps.Features, loopv1.CapabilityWriteFence, loopv1.CapabilityTools, loopv1.CapabilityAssignment,
-					loopv1.CapabilityInitiativeReturn, loopv1.CapabilityBreans, loopv1.CapabilityGroupThoughts)
+					loopv1.CapabilityInitiativeReturn, loopv1.CapabilityBreans, loopv1.CapabilityGroupThoughts, loopv1.CapabilityTranscribe)
+				if audioInputSupported(name, caps.CLIVersion) {
+					caps.Features = append(caps.Features, loopv1.CapabilityAudioInput)
+				}
 				if w.keepsJobs(exec) {
 					caps.Features = append(caps.Features, loopv1.CapabilityComputerJob)
 				}
@@ -2008,7 +2016,7 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 				return resp, err
 			}
 			// The bytes of a file are on this computer: the work core only says whether the participant may read it.
-			return withoutUnadmittedImage(w.turnFiles().ReadBytes(callCtx, env, call, resp), images), nil
+			return withoutUnadmittedImage(w.turnFiles().readBytes(callCtx, runCtx, env, call, resp), images), nil
 		}
 		var server ports.WorkParticipantToolSession
 		var err error
@@ -2132,7 +2140,8 @@ func (w *Worker) execute(ctx context.Context, a *attempt, exec ports.CLIExecutor
 				turn.SystemPrompt += " Public WebSearch is available."
 			}
 		}
-		state := &toolReads{worker: w, attempt: a, env: env, workdir: turn.Workdir, nativeAllowed: turn.NativeTools, remaining: env.Authority.Bounds.MaxInputBytes - inputBytes(turn) - producttools.ToolFramingBytes, cache: map[string]cachedToolResult{}}
+		state := &toolReads{speech: w.cfg.Speech, turn: runCtx, worker: w, attempt: a, env: env, workdir: turn.Workdir, nativeAllowed: turn.NativeTools, remaining: env.Authority.Bounds.MaxInputBytes - inputBytes(turn) - producttools.ToolFramingBytes, cache: map[string]cachedToolResult{}}
+		defer state.voices.stop()
 		server, err := w.cfg.ToolServers.Start(runCtx, func(ctx context.Context, call producttools.Call) (producttools.Result, error) {
 			if turn.HelperReads != nil {
 				reads.Foreign()

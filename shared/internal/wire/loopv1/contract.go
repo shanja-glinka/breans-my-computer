@@ -213,7 +213,7 @@ func (m Manifest) completeCatalogue() bool {
 	names := make(map[string]bool, len(m.Tools))
 	for _, tool := range m.Tools {
 		// The summary and the skill tools are optional: an input frozen before them stays complete (IMPL-085).
-		optional := tool.Name == ToolGitHub && (m.ToolProfile == ToolProfileText || m.ToolProfile == ToolProfileComputer || m.ToolProfile == ToolProfileGroupText) || tool.Name == ToolSummary && SummaryToolAllowed(m.ToolProfile) || IsSkillTool(tool.Name) && SkillToolProfile(m.ToolProfile)
+		optional := tool.Name == ToolTranscribeAudio && slices.Contains(want, ToolReadAttachment) || tool.Name == ToolGitHub && (m.ToolProfile == ToolProfileText || m.ToolProfile == ToolProfileComputer || m.ToolProfile == ToolProfileGroupText) || tool.Name == ToolSummary && SummaryToolAllowed(m.ToolProfile) || IsSkillTool(tool.Name) && SkillToolProfile(m.ToolProfile)
 		optional = optional || tool.Name == ToolGenerateImage && GenerationToolProfile(m.ToolProfile) || tool.Name == ToolTeamWork && TeamWorkToolProfile(m.ToolProfile)
 		optional = optional || (tool.Name == ToolCalendar || tool.Name == ToolMail || tool.Name == ToolService) && CalendarToolProfile(m.ToolProfile)
 		optional = optional || tool.Name == ToolSearchChat && SearchChatToolProfile(m.ToolProfile)

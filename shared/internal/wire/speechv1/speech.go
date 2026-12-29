@@ -61,17 +61,45 @@ const (
 	FailureRecording = "recording"
 )
 
+// Kinds of a recording. Empty is a dictation: a computer released before D-270 knows no other.
+const (
+	// KindVoice is the shared text of a voice message; its holder may answer.
+	KindVoice = "voice"
+	// KindListen is the sound for one turn of an agent; no answer is accepted.
+	KindListen = "listen"
+)
+
 // Lease names one recording a computer took.
 type Lease struct {
-	ID      string `json:"id"`
+	// ID is the dictation, or the media for the other kinds.
+	ID string `json:"id"`
+	// LeaseID is a uuid; for KindListen the signed token.
 	LeaseID string `json:"leaseId"`
+	Kind    string `json:"kind,omitempty"`
+	// Basis and ExpiresAt (Unix milliseconds) are set for KindListen only, and the token signs both. Basis is the binding key of the
+	// conversation message or "message:<id>" of a thread.
+	Basis     string `json:"basis,omitempty"`
+	ExpiresAt int64  `json:"expiresAt,omitempty"`
+}
+
+// RecordingContentType describes the recording route. A listen grant may
+// return an ordinary sound file in its original container.
+func (l Lease) RecordingContentType() string {
+	if l.Kind == KindListen {
+		return "application/octet-stream"
+	}
+	return "audio/wav"
 }
 
 // PollBody asks for a recording, or keeps the one in work.
 type PollBody struct {
-	State   string `json:"state"`
-	Working *Lease `json:"working,omitempty"`
-	WaitMs  int    `json:"waitMs"`
+	// Voice tells that this program recognises voice messages.
+	Voice bool `json:"voice,omitempty"`
+	// Progress is how much of Working is done, from 0 to 1.
+	Progress float64 `json:"progress,omitempty"`
+	State    string  `json:"state"`
+	Working  *Lease  `json:"working,omitempty"`
+	WaitMs   int     `json:"waitMs"`
 }
 
 // HostPollRequest is PollBody from a host.
@@ -95,6 +123,10 @@ type PollRequest struct {
 
 // PollResponse answers a poll. Nothing set means that nothing happened while it was held.
 type PollResponse struct {
+	// Voice tells that Core serves voice messages: the host may offer transcribe_audio in Discussion.
+	Voice bool `json:"voice,omitempty"`
+	// MaxSeconds is the longest part of the recording to recognise; zero for a dictation.
+	MaxSeconds int `json:"maxSeconds,omitempty"`
 	wire.Header
 	// Recording is a recording to recognise in Language.
 	Recording *Lease `json:"recording,omitempty"`
@@ -120,6 +152,9 @@ type RecordingRequest struct {
 
 // AnswerBody is the text of a recording, or why there is none. An empty text without a failure is silence.
 type AnswerBody struct {
+	Language    string `json:"language,omitempty"`    // up to 16 bytes
+	Model       string `json:"model,omitempty"`       // up to 128 bytes
+	ProcessedMs int    `json:"processedMs,omitempty"` // zero means not reported: the whole part that was given
 	Lease
 	Text    string `json:"text,omitempty"`
 	Failure string `json:"failure,omitempty"`
@@ -140,3 +175,9 @@ type AnswerRequest struct {
 
 // Ack is the answer without content.
 type Ack struct{ wire.Header }
+
+// FailureReleased gives a voice back unfinished: the turn was cancelled or refused. For KindVoice only.
+const FailureReleased = "released"
+
+// MaxVoiceTextBytes bounds the text of a voice message.
+const MaxVoiceTextBytes = 32 << 10

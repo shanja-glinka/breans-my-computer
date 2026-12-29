@@ -86,6 +86,8 @@ func decodeAnswer(op string, raw []byte) (workv1.Response, error) {
 // carries reports whether a successful answer holds the field that op promises.
 func carries(op string, resp workv1.Response) bool {
 	switch op {
+	case OpFileTranscript:
+		return resp.Transcript != nil
 	case localdiscussionv1.Op:
 		return resp.LocalDiscussion != nil
 	case localchatv1.OpCreate:

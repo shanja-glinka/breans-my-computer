@@ -17,7 +17,7 @@ import (
 const MCPReadApprovalCommand = "breans-mcp-read-approval"
 
 const (
-	mcpReadAllowedTools = "mcp__breans__list_resources,mcp__breans__read_message,mcp__breans__read_attachment,mcp__breans__rich_check"
+	mcpReadAllowedTools = "mcp__breans__list_resources,mcp__breans__read_message,mcp__breans__read_attachment,mcp__breans__transcribe_audio,mcp__breans__rich_check"
 	// mcpReadMaxExternal bounds the external READ tools one hook approves: a worker profile holds at most 256 tools in all.
 	mcpReadMaxExternal = 256
 	// The hook envelope includes CLI metadata; the MCP request itself keeps
@@ -32,7 +32,7 @@ const (
 // mcpReadBreansTools returns the fixed Breans tools that every read session may approve; their input must be a non-empty object.
 // rich_check, the check of the look of a message (D-183 item 5), reads nothing of the product and is one of them.
 func mcpReadBreansTools() []string {
-	return []string{"mcp__breans__list_resources", "mcp__breans__read_message", "mcp__breans__read_attachment", "mcp__breans__" + producttools.OpRichCheck}
+	return []string{"mcp__breans__list_resources", "mcp__breans__read_message", "mcp__breans__read_attachment", "mcp__breans__transcribe_audio", "mcp__breans__" + producttools.OpRichCheck}
 }
 
 // mcpToolName is the Claude name of an MCP tool, mcp__<server>__<tool>, of letters, digits, '_' and '-' only.

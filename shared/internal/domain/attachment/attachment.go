@@ -13,6 +13,7 @@ type Kind string
 
 // Kinds of attachment an executor is told about.
 const (
+	KindAudio    Kind = "audio"
 	KindImage    Kind = "image"
 	KindDocument Kind = "document"
 )

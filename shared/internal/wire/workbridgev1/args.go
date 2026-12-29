@@ -37,14 +37,24 @@ type AcceptMessageArgs struct {
 // MaxMessageFiles bounds the files of one message (workconvv1.MaxMessageFiles and domain/workfile.MaxTextFiles, kept equal by a test).
 const MaxMessageFiles = 10
 
+// CapabilityWorkVoiceV1 announces support for the recording facts of MessageFile.
+const CapabilityWorkVoiceV1 = "work_voice_v1"
+
+// MessageVoice describes a Breans recording, including whether the work owner spoke.
+type MessageVoice struct {
+	DurationMs int  `json:"durationMs"`
+	Own        bool `json:"own"`
+}
+
 // MessageFile is the facts of one inbound file of a message: its id, its sanitized name, its type, its size and the sha256 of its
 // bytes in lower-case hex.
 type MessageFile struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	ContentType string `json:"contentType"`
-	Bytes       int64  `json:"bytes"`
-	SHA256      string `json:"sha256"`
+	Voice       *MessageVoice `json:"voice,omitempty"`
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	ContentType string        `json:"contentType"`
+	Bytes       int64         `json:"bytes"`
+	SHA256      string        `json:"sha256"`
 }
 
 // CapabilityWorkAuthorV1 is announced by a computer whose local core records the human author named in

@@ -3,6 +3,31 @@
   "bomFormat": "CycloneDX",
   "components": [
     {
+      "bom-ref": "pkg:golang/github.com/BurntSushi/toml@v1.5.0",
+      "name": "github.com/BurntSushi/toml",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:W5quZX/G/csjUnuI8SUYlsHs9M38FC7znL0lIO+DvMg="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:ukJfTF/6rtPPRCnwkur4qwRxa8vTRFBF0uk2lLoLwho="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/BurntSushi/toml@v1.5.0",
+      "type": "library",
+      "version": "v1.5.0"
+    },
+    {
       "bom-ref": "pkg:golang/github.com/andybalholm/brotli@v1.2.3",
       "name": "github.com/andybalholm/brotli",
       "properties": [
@@ -851,6 +876,31 @@
       "purl": "pkg:golang/github.com/segmentio/encoding@v0.5.4",
       "type": "library",
       "version": "v0.5.4"
+    },
+    {
+      "bom-ref": "pkg:golang/github.com/shanja-glinka/breans-speech@v0.1.0",
+      "name": "github.com/shanja-glinka/breans-speech",
+      "properties": [
+        {
+          "name": "breans:go_zip_sum",
+          "value": "h1:4uRkouUldqJBjmqrXJftMzOcggwRjStnygbjqJPixKY="
+        },
+        {
+          "name": "breans:go_mod_sum",
+          "value": "h1:DjOyn3M8peWaBmrmklS8/FCPxT7iqLl0dx6/4mbO+vY="
+        },
+        {
+          "name": "breans:build_targets",
+          "value": "darwin/arm64,darwin/amd64,linux/amd64,linux/arm64"
+        },
+        {
+          "name": "breans:notice_status",
+          "value": "copied"
+        }
+      ],
+      "purl": "pkg:golang/github.com/shanja-glinka/breans-speech@v0.1.0",
+      "type": "library",
+      "version": "v0.1.0"
     },
     {
       "bom-ref": "pkg:golang/github.com/tetratelabs/wazero@v1.11.0",

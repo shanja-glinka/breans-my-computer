@@ -19,7 +19,7 @@ import tempfile
 TARGETS = ("darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64")
 SHARED = {"install.sh", "breans.sh", "shim.sh"}
 METADATA = re.compile(r"(?:cli|tools|workcore-guide)-[0-9a-f]{16}")
-PROGRAM = re.compile(r"(?:hostworker|hostpair|workcore)-(?:darwin|linux)-(?:amd64|arm64)-[0-9a-f]{16}")
+PROGRAM = re.compile(r"(?:hostworker|hostpair|workcore|speech)-(?:darwin|linux)-(?:amd64|arm64)-[0-9a-f]{16}")
 
 
 def read_file(path):
@@ -55,7 +55,7 @@ def selected_files(manifest, target, *, complete=False):
         selected[name] = (digest, size)
     missing = SHARED.union({"hostworker", "hostpair"}).difference(seen)
     if complete:
-        missing.update({"workcore", "cli", "tools", "workcore-guide"}.difference(seen))
+        missing.update({"workcore", "speech", "cli", "tools", "workcore-guide"}.difference(seen))
     if missing:
         raise ValueError(f"missing signed payload for {target}: {', '.join(sorted(missing))}")
     return selected

@@ -14,7 +14,7 @@
 // The CLI list is the optional cli.json of a version, mapped from the content-addressed cli-<hash> payload.
 // The separate tools-<hash> payload becomes tools.json; desktop installs only on demand under tools/<tool>/<version>/.
 // The data of the local Work core is not under the home directory: it stays in the standard folder of the work core, which every worker denies. A version directory holds hostworker, hostpair, breans.sh and shim.sh under their plain
-// names, workcore when the release has it (IMPL-067 B5c), release.json and release.json.sig, and the marker complete,
+// names, workcore and breans-speech when present, release.json and release.json.sig, and the marker complete,
 // which is written last. Partial downloads live in <version>.partial.
 //
 // # Ordering

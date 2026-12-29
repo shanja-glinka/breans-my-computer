@@ -522,7 +522,7 @@ func syncFiles(ctx context.Context, tx *sql.Tx, workID string, prev, next []work
 			}
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, insertFileSQL, workID, f.ID, pos, f.MessageID, f.Name, f.ContentType, f.Bytes, f.SHA256, string(f.State), f.Reason, f.Of); err != nil {
+		if _, err := tx.ExecContext(ctx, insertFileSQL, workID, f.ID, pos, f.MessageID, f.Name, f.ContentType, f.Bytes, f.SHA256, string(f.State), f.Reason, f.Of, f.VoiceDurationMs, f.VoiceOwn); err != nil {
 			return fmt.Errorf("insert file %q: %w", f.ID, err)
 		}
 	}

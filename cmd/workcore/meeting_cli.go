@@ -16,6 +16,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/config"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/meetingv1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/roletoolexec"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/speechengine"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/meetings"
 )
 
@@ -309,6 +310,9 @@ func statusText(job meetings.Job) string {
 }
 
 func troubleText(code string) string {
+	if cause, ok := strings.CutPrefix(code, meetings.TroubleRecognition+":"); ok {
+		return speechengine.Failure(cause).Error() + ". Расшифровка может быть неполной, скажи об этом в конспекте"
+	}
 	switch code {
 	case meetings.TroubleRecognition:
 		return "часть речи не распозналась: расшифровка может быть неполной, скажи об этом в конспекте"

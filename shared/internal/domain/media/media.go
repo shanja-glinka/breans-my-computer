@@ -20,6 +20,8 @@ const MaxFileNameLength = 255
 // its own. The flag is derived from the users table when the row is read,
 // never stored on the file.
 type Media struct {
+	// Voice holds the measured facts during publication only.
+	Voice        *VoiceFacts
 	ID           string
 	OwnerID      string
 	Kind         Kind
@@ -236,4 +238,11 @@ func (m Media) Keys() []string {
 		keys = append(keys, m.ThumbnailKey)
 	}
 	return keys
+}
+
+// VoiceFacts identifies a Breans recording. Peaks are on the absolute scale of D-270.
+type VoiceFacts struct {
+	DurationMs int    `json:"durationMs"`
+	Peaks      []byte `json:"peaks"`
+	LimitMs    int    `json:"limitMs"`
 }

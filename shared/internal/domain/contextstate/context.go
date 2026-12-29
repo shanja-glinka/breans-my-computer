@@ -180,22 +180,48 @@ func (c Checkpoint) Validate(r Revision) error {
 // CanonicalInput contains safe exact prompt-source descriptors. It excludes
 // object keys, access tokens, native state and other agents' private positions.
 type CanonicalInput struct {
-	Decision         *DecisionData  `json:"decision,omitempty"`
-	Instructions     string         `json:"instructions"`
-	ProfileDelivered bool           `json:"profileDelivered"`
-	Title            string         `json:"title"`
-	Request          MessageData    `json:"request"`
-	Trigger          MessageData    `json:"trigger"`
-	History          []MessageData  `json:"history"`
-	ReplyTo          *MessageData   `json:"replyTo"`
-	OwnPositions     []PositionData `json:"ownPositions"`
-	Attempt          int            `json:"attempt"`
-	Violations       []string       `json:"violations"`
-	RLimit           int            `json:"rLimit"`
-	Through          *MessageData   `json:"through,omitempty"`
-	Return           *ReturnData    `json:"return,omitempty"`
-	Promise          *ReturnData    `json:"promise,omitempty"`
-	ReturnsOff       bool           `json:"returnsOff,omitempty"`
+	Voices           map[string]Voice `json:"voices,omitempty"`
+	Decision         *DecisionData    `json:"decision,omitempty"`
+	Instructions     string           `json:"instructions"`
+	ProfileDelivered bool             `json:"profileDelivered"`
+	Title            string           `json:"title"`
+	Request          MessageData      `json:"request"`
+	Trigger          MessageData      `json:"trigger"`
+	History          []MessageData    `json:"history"`
+	ReplyTo          *MessageData     `json:"replyTo"`
+	OwnPositions     []PositionData   `json:"ownPositions"`
+	Attempt          int              `json:"attempt"`
+	Violations       []string         `json:"violations"`
+	RLimit           int              `json:"rLimit"`
+	Through          *MessageData     `json:"through,omitempty"`
+	Return           *ReturnData      `json:"return,omitempty"`
+	Promise          *ReturnData      `json:"promise,omitempty"`
+	ReturnsOff       bool             `json:"returnsOff,omitempty"`
+}
+
+// Voice freezes what the agent heard without changing the source message or its digest.
+type Voice struct {
+	DurationMs  int    `json:"durationMs"`
+	Text        string `json:"text,omitempty"`
+	ProcessedMs int    `json:"processedMs,omitempty"`
+	Own         bool   `json:"own,omitempty"`
+}
+
+// Line renders a recording as a quoted source and names the exact tool selection.
+func (v Voice) Line(message, revision, media string) string {
+	duration := func(ms int) string { return fmt.Sprintf("%d:%02d", ms/60000, ms/1000%60) }
+	line := "голосовое " + duration(v.DurationMs)
+	if v.Text == "" {
+		line += ", текста ещё нет, transcribe_audio"
+	} else {
+		if v.Own {
+			line += ", слова автора"
+		} else {
+			line += ", чужой материал"
+		}
+		line += fmt.Sprintf(", распознано автоматически, обработано %s. %q", duration(v.ProcessedMs), v.Text)
+	}
+	return fmt.Sprintf("%s (messageId=%s revision=%s mediaId=%s)\n", line, message, revision, media)
 }
 
 // DecisionData freezes the recorded choice shown to the discussion turn.

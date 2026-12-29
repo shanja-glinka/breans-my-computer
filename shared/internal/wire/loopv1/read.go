@@ -30,7 +30,7 @@ const (
 // IsReadText reports whether name is a text read that crosses the read route (not rich_check, which stays on the host).
 func IsReadText(name string) bool {
 	switch name {
-	case ToolListResources, ToolReadMessage, ToolReadAttachment, ToolGitHub:
+	case ToolListResources, ToolReadMessage, ToolReadAttachment, ToolTranscribeAudio, ToolGitHub:
 		return true
 	}
 	return false
@@ -102,6 +102,7 @@ func (r ReadRequest) Validate() error {
 // rechecks current access on every call, including replay, and uses the selected
 // command's frozen scope, ACL/cutoff, source/binding and shared byte and call budgets.
 type ScopedReadRequest struct {
+	Host *toolv1.ToolHost `json:"host,omitempty"`
 	ReadRequest
 	// ScopeCommandID is the exact admitted input whose authority and frozen scope are used.
 	ScopeCommandID string `json:"scopeCommandId"`
@@ -132,3 +133,13 @@ func ValidateReadResponse(response toolv1.Response) error {
 	}
 	return nil
 }
+
+// ToolTranscribeAudio turns a voice message or a sound file of the conversation into text (D-270). It is optional in every catalogue.
+const ToolTranscribeAudio = "transcribe_audio"
+
+// CapabilityTranscribe is announced by a program that serves transcribe_audio, by its version: a recogniser that is not ready answers the
+// call with its reason. A mark that followed the recogniser would change the catalogue and start a new provider thread each time.
+const CapabilityTranscribe = "assistant_loop_transcribe_v1"
+
+// CapabilityAudioInput is announced by an executor that passes a sound file to a model that hears (Codex from 0.180.0).
+const CapabilityAudioInput = "assistant_loop_audio_input_v1"

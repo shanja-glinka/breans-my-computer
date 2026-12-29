@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the three programs of Breans — My Computer from this source tree. No keys, accounts or Breans server are needed."""
+"""Build the four programs of Breans — My Computer from this source tree. No keys, accounts or Breans server are needed."""
 
 import argparse
 import hashlib
@@ -15,9 +15,24 @@ from contextlib import contextmanager
 
 
 ROOT = Path(__file__).resolve().parent
-COMMANDS = ("hostpair", "hostworker", "workcore")
+SPEECH_MODULE = "github.com/shanja-glinka/breans-speech"
+COMMANDS = ("hostpair", "hostworker", "workcore", "speech")
 TARGETS = ("darwin/arm64", "darwin/amd64", "linux/amd64", "linux/arm64")
 CHECKSUMS = "SHA256SUMS"
+
+
+def command_package(command):
+    return SPEECH_MODULE + "/cmd/breans-speech" if command == "speech" else "./cmd/" + command
+
+
+def speech_version(offline):
+    value = subprocess.check_output(
+        ["go", "list", "-mod=readonly", "-m", "-f", "{{.Version}}", SPEECH_MODULE],
+        cwd=ROOT, env=go_environment(offline), text=True,
+    ).strip()
+    if not value:
+        raise ValueError("missing speech module version")
+    return value
 
 
 def go_environment(offline, target=None):
@@ -123,15 +138,17 @@ def source_commit():
 
 def build(destination, targets, offline):
     version = go_version(offline)
+    speech = speech_version(offline)
     commit, changed = source_commit()
     label = "dev-source" + (f"-{commit[:12]}" if commit else "")
     with output_directory(destination) as out:
         for target in targets:
             for command in COMMANDS:
                 name = command + "-" + target.replace("/", "-")
+                version_flag = f"main.version={speech}" if command == "speech" else f"main.buildRelease={label}"
                 subprocess.run(
                     ["go", "build", "-p", "2", "-mod=readonly", "-buildvcs=false", "-trimpath",
-                     "-ldflags", f"-w -X main.buildRelease={label}", "-o", str(out / name), "./cmd/" + command],
+                     "-ldflags", f"-w -X {version_flag}", "-o", str(out / name), command_package(command)],
                     cwd=ROOT, env=go_environment(offline, target), check=True,
                 )
         subprocess.run(

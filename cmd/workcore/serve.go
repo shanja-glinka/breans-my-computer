@@ -156,6 +156,7 @@ func depsOf(store *worksqlite.Store, rebinder workapi.Rebinder, register *workru
 		Registrar:           register,
 		Rebinder:            rebinder,
 		States:              store,
+		Transcripts:         store,
 		Catalog:             store,
 		Assemblies:          registrar,
 		Duty:                workruntime.NewDuty(store),

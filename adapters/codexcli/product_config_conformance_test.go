@@ -105,7 +105,7 @@ func TestPinnedCodexProductArgsLoadStrictlyWithoutInference(t *testing.T) {
 			args := codexcli.Args(turn, "", nil)
 			joined := strings.Join(args, "\n")
 			for _, expected := range []string{
-				"mcp_servers.breans.enabled_tools=[\"list_resources\",\"read_message\",\"read_attachment\",\"rich_check\"]",
+				"mcp_servers.breans.enabled_tools=[\"list_resources\",\"read_message\",\"read_attachment\",\"transcribe_audio\",\"rich_check\"]",
 				"mcp_servers.breans.required=true", "default_permissions=\"breans\"",
 				"permissions.breans.network.enabled=false", "--strict-config",
 			} {

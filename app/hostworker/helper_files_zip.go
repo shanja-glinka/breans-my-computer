@@ -203,7 +203,7 @@ func (p *folderPacker) tree(dir *os.Root, inside string) error {
 		full := path.Join(p.prefix, at)
 		skip := func(reason string) { p.packed.skipped = append(p.packed.skipped, at+" ("+reason+")") }
 		switch {
-		case p.protected.Contains([]byte(full)):
+		case p.protected != nil && p.protected.Contains([]byte(full)):
 			p.packed.skipped = append(p.packed.skipped, protectedFileNote)
 			continue
 		case secretFileName(e.Name()):

@@ -3,6 +3,8 @@ package orchestration
 import (
 	"context"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/toolv1"
+
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/producttools"
 )
 
@@ -16,7 +18,7 @@ type WorkToolAuthority interface {
 
 // WorkToolOrigin invokes only the signed frozen Messenger origin.
 type WorkToolOrigin interface {
-	ReadWorkTool(context.Context, producttools.WorkAuthority, producttools.Call) (producttools.Result, error)
+	ReadWorkTool(context.Context, producttools.WorkAuthority, producttools.Call, *toolv1.ToolHost) (producttools.Result, error)
 }
 
 // WorkToolLink sends host-owned input proof, never a caller-supplied authority.

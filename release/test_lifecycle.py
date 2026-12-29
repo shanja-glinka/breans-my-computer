@@ -471,6 +471,8 @@ esac
         partial = self.app / "versions/fedcba987654-43.partial"
         partial.mkdir()
         (partial / (".hostworker.part-" + "0" * 24)).write_text("interrupted payload")
+        (partial / (".breans-speech.part-" + "0" * 24)).write_text("unfinished")
+        (self.version / "breans-speech").write_text("speech")
         incomplete = self.app / "versions/fedcba987654-44"
         incomplete.mkdir()
         (incomplete / "release.json").write_text("{}")

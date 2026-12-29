@@ -52,22 +52,26 @@ const (
 
 // MessageFileFacts are the facts of one file as the message announced them.
 type MessageFileFacts struct {
-	ID          string
-	Name        string
-	ContentType string
-	Bytes       int64
-	SHA256      string
+	VoiceDurationMs int  `json:",omitempty"`
+	VoiceOwn        bool `json:",omitempty"`
+	ID              string
+	Name            string
+	ContentType     string
+	Bytes           int64
+	SHA256          string
 }
 
 // MessageFile is one file of a message of a person, with its state on this computer.
 type MessageFile struct {
-	ID          string
-	MessageID   string
-	Name        string
-	ContentType string
-	Bytes       int64
-	SHA256      string
-	State       FileState
+	VoiceDurationMs int  `json:",omitempty"`
+	VoiceOwn        bool `json:",omitempty"`
+	ID              string
+	MessageID       string
+	Name            string
+	ContentType     string
+	Bytes           int64
+	SHA256          string
+	State           FileState
 	// Of is the id of the quoted message when the file is a reply resource: a file of the message the person replied to, which the
 	// computer holds for this message. It is empty for a file the message itself carries (IMPL-071 P8).
 	Of string `json:",omitempty"`
@@ -169,7 +173,7 @@ func (s State) checkFileFacts(files []MessageFileFacts) error {
 func withReplyFiles(next *State, messageID, of string, files []MessageFileFacts) {
 	for _, f := range files {
 		next.Files = append(next.Files, MessageFile{
-			ID: f.ID, MessageID: messageID, Name: f.Name, ContentType: f.ContentType, Bytes: f.Bytes, SHA256: f.SHA256, State: FilePending, Of: of,
+			VoiceDurationMs: f.VoiceDurationMs, VoiceOwn: f.VoiceOwn, ID: f.ID, MessageID: messageID, Name: f.Name, ContentType: f.ContentType, Bytes: f.Bytes, SHA256: f.SHA256, State: FilePending, Of: of,
 		})
 	}
 }
@@ -201,7 +205,7 @@ func (s State) checkReplyInput(cmd AcceptMessageInput) error {
 func withFiles(next *State, messageID string, files []MessageFileFacts) {
 	for _, f := range files {
 		next.Files = append(next.Files, MessageFile{
-			ID: f.ID, MessageID: messageID, Name: f.Name, ContentType: f.ContentType, Bytes: f.Bytes, SHA256: f.SHA256, State: FilePending,
+			VoiceDurationMs: f.VoiceDurationMs, VoiceOwn: f.VoiceOwn, ID: f.ID, MessageID: messageID, Name: f.Name, ContentType: f.ContentType, Bytes: f.Bytes, SHA256: f.SHA256, State: FilePending,
 		})
 	}
 }

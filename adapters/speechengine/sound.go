@@ -26,23 +26,6 @@ func Quietest(s []int16, from int) int {
 	return best
 }
 
-// louder raises quiet speech: the recognisers lose words of a faint signal.
-func louder(s []int16) []int16 {
-	peak := 0
-	for _, v := range s {
-		peak = max(peak, int(v), -int(v))
-	}
-	if peak == 0 || peak >= 16000 {
-		return s
-	}
-	gain := min(29000/float64(peak), 20)
-	out := make([]int16, len(s))
-	for i, v := range s {
-		out[i] = int16(float64(v) * gain)
-	}
-	return out
-}
-
 // DecodePCM reads little-endian 16-bit samples.
 func DecodePCM(b []byte) []int16 {
 	out := make([]int16, len(b)/2)
@@ -72,11 +55,15 @@ func WAVHeader(n int) []byte {
 
 // WriteWAV writes samples as a private 16 kHz mono WAV file.
 func WriteWAV(p string, s []int16) error {
+	return os.WriteFile(p, wav(s), 0o600)
+}
+
+func wav(s []int16) []byte {
 	b := append(WAVHeader(len(s)), make([]byte, 2*len(s))...)
 	for i, v := range s {
 		binary.LittleEndian.PutUint16(b[44+2*i:], uint16(v)) //nolint:gosec // the bits of a signed sample
 	}
-	return os.WriteFile(p, b, 0o600)
+	return b
 }
 
 // wavData opens a WAV file of the form WriteWAV and ffmpeg write (16 kHz mono s16le) at its samples.

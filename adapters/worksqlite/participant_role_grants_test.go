@@ -146,6 +146,7 @@ func TestMigrationFifteenKeepsLegacyParticipantsUnknown(t *testing.T) {
 	if _, err := db.Exec("ALTER TABLE work_folders DROP COLUMN generation"); err != nil {
 		t.Fatal(err)
 	}
+	dropLocalChatTables(t, db)
 	// Version 24 added the files of the messages (IMPL-071 P7).
 	if _, err := db.Exec("DROP TABLE message_files"); err != nil {
 		t.Fatal(err)
@@ -239,7 +240,6 @@ func TestMigrationFifteenKeepsLegacyParticipantsUnknown(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	dropLocalChatTables(t, db)
 	// Version 31 added the journal of the decisions of a work and the announcement of it by Core (IMPL-071, D-147).
 	for _, drop := range []string{"DROP TABLE work_decisions", "ALTER TABLE works DROP COLUMN decisions"} {
 		if _, err := db.Exec(drop); err != nil {

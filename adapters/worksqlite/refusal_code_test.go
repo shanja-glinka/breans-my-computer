@@ -13,7 +13,9 @@ import (
 
 // newestVersion is the schema version of the newest step of this build, the version every migration test expects after
 // opening an older database.
-const newestVersion = 85
+const newestVersion = 86
+
+const dropFileTranscriptsSQL = `DROP TABLE file_transcripts; ALTER TABLE message_files DROP COLUMN voice_own; ALTER TABLE message_files DROP COLUMN voice_duration_ms; `
 
 // TestRefusalCodeSurvivesARestart: the code of the refusal of an invalid action is a field of the attempt that the store
 // writes, reads back after a restart and rewrites when it changes.

@@ -22,13 +22,11 @@ const (
 	readTimeout = 20 * time.Second
 )
 
-// Config names local executables and a speech model from trusted deployment configuration.
+// Config names the media decoder from trusted deployment configuration.
 // FindFFmpeg may supply a checked installation when FFmpeg is empty.
 type Config struct {
 	FFmpeg     string
 	FindFFmpeg func() string
-	Whisper    string
-	Model      string
 }
 
 // Reader owns the shared limit on simultaneous selected media reads in one process.

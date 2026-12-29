@@ -31,15 +31,16 @@ type planned struct {
 	size  int64
 }
 
-// optionalPrograms returns the programs that a release may carry for a platform and still run without: the local Work
-// core (IMPL-067 B5c). A release that has one stages it like the others, checked against the manifest, so the switch of
-// current changes it together with hostworker; a release without one (built before it) is staged without it.
-func optionalPrograms() []string { return []string{"workcore"} }
+// SpeechProgram is the installed name of the speech command in a version directory.
+const SpeechProgram = "breans-speech"
+
+// optionalPrograms keeps releases built before either command installable.
+func optionalPrograms() []string { return []string{"workcore", SpeechProgram} }
 
 // plan selects the payload files of one platform from the manifest: hostworker and hostpair for goos/goarch, and the
 // scripts breans.sh and shim.sh. A release
 // without one of them is ErrPayload, because it cannot be run. The
-// optional programs of the platform (workcore) and the CLI metadata are added when the release has them.
+// optional programs of the platform (workcore and breans-speech) and the CLI metadata are added when the release has them.
 func plan(m personalrelease.Manifest, goos, goarch string) ([]planned, error) {
 	var out []planned
 	for _, plain := range []string{"hostworker", "hostpair"} {
@@ -132,7 +133,11 @@ func cliPayload(m personalrelease.Manifest) (*planned, error) {
 // platformFile returns the first file of the manifest that is the program plain for goos/goarch under its hashed name, or
 // nil when the release has none.
 func platformFile(m personalrelease.Manifest, plain, goos, goarch string) *planned {
-	prefix := plain + "-" + goos + "-" + goarch + "-"
+	base := plain
+	if plain == SpeechProgram {
+		base = "speech"
+	}
+	prefix := base + "-" + goos + "-" + goarch + "-"
 	for _, f := range m.Files {
 		if strings.HasPrefix(f.Name, prefix) && hashSuffix.MatchString(f.Name[len(prefix):]) {
 			return &planned{name: f.Name, plain: plain, sha: f.SHA256, size: f.Size}
@@ -214,8 +219,8 @@ func stageFor(ctx context.Context, l Layout, src Source, m personalrelease.Manif
 	return final, nil
 }
 
-// completeMissing adds to a complete version directory the planned files that it lacks, and nothing else: a file that is
-// there is never replaced, because the version may run. That is the work core of a release that an older program staged
+// completeMissing adds to a complete version directory the planned files that it lacks. Only the separately
+// verified speech command may also be replaced atomically. An older program may have staged the release
 // before it knew the work core (IMPL-067 B5c); the install command run again for the same release adds it. Each added
 // file is checked against the manifest and placed by a rename, as in a new staging. Before anything is added, the files
 // that are there are checked against the same manifest (checkInstalled: a regular file, not a link, of the size and
@@ -238,7 +243,10 @@ func completeMissing(ctx context.Context, l Layout, src Source, m personalreleas
 			continue
 		}
 		if err := checkInstalled(l, target, f); err != nil {
-			return err
+			if f.plain != SpeechProgram || !repairableSpeech(target, err) {
+				return err
+			}
+			missing = append(missing, f)
 		}
 	}
 	for _, f := range missing {
@@ -260,7 +268,12 @@ func completeMissing(ctx context.Context, l Layout, src Source, m personalreleas
 func stageFile(ctx context.Context, src Source, dir string, f planned) error {
 	target := filepath.Join(dir, f.plain)
 	if ok, err := fileMatches(target, f.size, f.sha); err == nil && ok {
-		return nil
+		if f.plain != SpeechProgram {
+			return nil
+		}
+		if info, err := os.Lstat(target); err == nil && info.Mode().Perm()&0o122 == 0o100 {
+			return nil
+		}
 	}
 	rc, err := src.Open(ctx, f.name)
 	if err != nil {

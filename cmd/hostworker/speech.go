@@ -3,74 +3,108 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
+	"math"
 	"os"
-	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
-	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/config"
-	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/machinehttp"
-	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/hostclient"
+	"github.com/shanja-glinka/breans-speech/client"
+
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/speechengine"
-	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/webpage"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/hostworker"
 )
 
-// speechTools recognises dictated recordings with the pinned speech programs under root (D-225).
 type speechTools struct {
-	root, work string
-	log        *slog.Logger
+	loop          *hostworker.Speech
+	home, program string
+	personal      bool
+	verify        func(context.Context) (string, error)
+	log           *slog.Logger
+	ready         atomic.Bool
+	mu            sync.Mutex
+	settings      string
+	configured    bool
 }
 
-// Ready implements [hostworker.SpeechRecognizer].
-func (t speechTools) Ready() bool {
-	_, err := speechengine.Locate(t.root)
-	return err == nil
+// Prepare checks the release in the background. A missing download never holds up
+// worker registration, updates or the Work core.
+func (t *speechTools) Prepare(ctx context.Context) error {
+	for ctx.Err() == nil {
+		if err := t.prepare(ctx); err == nil {
+			t.ready.Store(true)
+			return nil
+		} else if ctx.Err() == nil {
+			t.log.WarnContext(ctx, "speech is preparing", slog.String("reason", speechengine.Problem(err).Error()))
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Minute):
+		}
+	}
+	return ctx.Err()
 }
 
-// Prepare implements [hostworker.SpeechRecognizer].
-func (t speechTools) Prepare(ctx context.Context) error {
-	tools, err := speechengine.Ensure(ctx, t.root, webpage.Client(), func(line string) {
-		t.log.InfoContext(ctx, "speech tools", slog.String("progress", line))
-	})
-	if err != nil {
+func (t *speechTools) prepare(ctx context.Context) error {
+	if _, err := t.verify(ctx); err != nil {
 		return err
 	}
-	return tools.Check(ctx)
+	if err := os.MkdirAll(t.home, 0o700); err != nil {
+		return err
+	}
+	info, err := os.Lstat(t.home)
+	if err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+		return speechengine.Failure("home_unsafe")
+	}
+	// Drain a service left behind by an interrupted worker before changing host policy.
+	if err := client.Stop(ctx, t.home); err != nil {
+		return err
+	}
+	policy := "allow_downloads = true\n"
+	if !t.personal {
+		policy = "allowed_engines = [\"tinyasr\"]\nallow_downloads = false\nmemory_cap_mb = 500\n"
+	}
+	return writeSpeechConfig(t.home, "policy.toml", policy)
 }
 
+// Ready reports a verified program. The service and its models start on demand.
+func (t *speechTools) Ready() bool { return t.ready.Load() }
+
 // Recognize implements [hostworker.SpeechRecognizer].
-func (t speechTools) Recognize(ctx context.Context, recording []byte, language string) (string, error) {
-	tools, err := speechengine.Locate(t.root)
+func (t *speechTools) Recognize(ctx context.Context, recording []byte, language string) (string, error) {
+	c, err := t.connect(ctx)
 	if err != nil {
-		return "", err
+		return "", speechengine.Problem(err)
 	}
-	text, err := speechengine.TranscribeDictation(ctx, tools, recording, language, t.work)
-	if errors.Is(err, speechengine.ErrRecording) {
+	defer c.Close()
+	return recognizeDictation(ctx, speechengine.Recognizer{Client: c, ProgramHome: t.program}, recording, language)
+}
+
+func recognizeDictation(ctx context.Context, r speechengine.Recognizer, recording []byte, language string) (string, error) {
+	text, err := r.Dictation(ctx, recording, language)
+	if errors.Is(err, speechengine.Failure("audio_unreadable")) || errors.Is(err, speechengine.Failure("too_long")) {
 		return "", errors.Join(hostworker.ErrSpeechRecording, err)
 	}
 	return text, err
 }
 
-// newSpeech builds the dictation of this computer, or nil. The installed program of a person's computer always has it and installs the
-// recogniser at the owner's first dictation; a server has it only when HOST_SPEECH_DIR names where the recogniser may be installed.
-func newSpeech(cfg config.HostWorkerConfig, http *machinehttp.Client, state string, log *slog.Logger) (*hostworker.Speech, error) {
-	root, personal := cfg.SpeechDir, cfg.PersonalKeyRoot != ""
-	if personal && !cfg.Fake {
-		if home := programHome(); home != "" {
-			root = speechengine.ToolsRoot(home)
+// Voice uses the same verified instance and policy as dictation and meetings.
+func (t *speechTools) Voice(ctx context.Context, data []byte, language string, seconds float64, progress func(float64)) (hostworker.VoiceText, error) {
+	c, err := t.connect(ctx)
+	if err != nil {
+		return hostworker.VoiceText{}, speechengine.Problem(err)
+	}
+	defer c.Close()
+	r := speechengine.Recognizer{Client: c, ProgramHome: t.program}
+	tr, err := r.Voice(ctx, data, language, seconds, progress)
+	if err != nil {
+		switch speechengine.Problem(err) {
+		case "audio_unreadable", "decoder_missing", "too_long":
+			err = errors.Join(hostworker.ErrSpeechRecording, err)
 		}
+		return hostworker.VoiceText{}, err
 	}
-	if _, ok := speechengine.Pins(webpage.Target()); root == "" || !ok {
-		return nil, nil //nolint:nilnil // no dictation on this computer is an ordinary configuration
-	}
-	work := filepath.Join(state, "speech")
-	// A recording left by a stop in the middle goes first.
-	if err := os.RemoveAll(work); err != nil {
-		return nil, fmt.Errorf("clean the dictation directory: %w", err)
-	}
-	if err := os.MkdirAll(work, 0o700); err != nil {
-		return nil, fmt.Errorf("make the dictation directory: %w", err)
-	}
-	return hostworker.NewSpeech(hostclient.NewSpeech(http, cfg.HostID), speechTools{root: root, work: work, log: log}, !personal, log), nil
+	return hostworker.VoiceText{Text: strings.TrimSpace(tr.Text), Language: tr.Language, Model: strings.Join(tr.Models, ","), ProcessedMs: int(math.Round(tr.ProcessedSeconds * 1000))}, nil
 }

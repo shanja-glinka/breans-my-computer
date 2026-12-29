@@ -45,7 +45,7 @@ func TestClaudeMCPReadSettingsUseOnlyTheExactReadHook(t *testing.T) {
 		t.Fatalf("PermissionRequest matchers = %#v", decoded.Hooks.PermissionRequest)
 	}
 	entry := decoded.Hooks.PermissionRequest[0]
-	const wantMatcher = "^(mcp__breans__list_resources|mcp__breans__read_message|mcp__breans__read_attachment|mcp__breans__rich_check)$"
+	const wantMatcher = "^(mcp__breans__list_resources|mcp__breans__read_message|mcp__breans__read_attachment|mcp__breans__transcribe_audio|mcp__breans__rich_check)$"
 	if entry.Matcher != wantMatcher || len(entry.Hooks) != 1 {
 		t.Fatalf("hook entry = %#v", entry)
 	}
@@ -70,6 +70,7 @@ func TestRunMCPReadApprovalPreservesOnlyTheFixedToolInputs(t *testing.T) {
 		"mcp__breans__list_resources",
 		"mcp__breans__read_message",
 		"mcp__breans__read_attachment",
+		"mcp__breans__transcribe_audio",
 		// The check of the look of a message (D-183 item 5) is approved like the reads: it reads nothing of the product.
 		"mcp__breans__rich_check",
 	} {
@@ -243,7 +244,7 @@ func TestClaudeMCPReadHooksNamesOnlyTheCheckedExternalTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	entry := decoded.PermissionRequest[0]
-	const wantMatcher = "^(mcp__breans__list_resources|mcp__breans__read_message|mcp__breans__read_attachment|mcp__breans__rich_check|mcp__docs__search|mcp__docs__list_pages)$"
+	const wantMatcher = "^(mcp__breans__list_resources|mcp__breans__read_message|mcp__breans__read_attachment|mcp__breans__transcribe_audio|mcp__breans__rich_check|mcp__docs__search|mcp__docs__list_pages)$"
 	if entry.Matcher != wantMatcher {
 		t.Fatalf("matcher = %q, want %q", entry.Matcher, wantMatcher)
 	}

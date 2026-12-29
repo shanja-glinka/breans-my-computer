@@ -293,7 +293,7 @@ func (l Launcher) launch(args ws1.StartArgs, dir, home, journal string, worker *
 			if l.Isolated {
 				argv = append(argv, "--strict-config")
 			}
-			argv = append(argv, "-c", fmt.Sprintf("mcp_servers.breans.url=%q", args.ProductMCPAddress), "-c", `mcp_servers.breans.bearer_token_env_var="BREANS_TOOL_TOKEN"`, "-c", `mcp_servers.breans.required=true`, "-c", `mcp_servers.breans.enabled_tools=["list_resources","read_message","read_attachment","record_memory","work_portfolio","rich_check"]`, "-c", `mcp_servers.breans.default_tools_approval_mode="auto"`, "-c", `mcp_servers.breans.tool_timeout_sec=30`)
+			argv = append(argv, "-c", fmt.Sprintf("mcp_servers.breans.url=%q", args.ProductMCPAddress), "-c", `mcp_servers.breans.bearer_token_env_var="BREANS_TOOL_TOKEN"`, "-c", `mcp_servers.breans.required=true`, "-c", `mcp_servers.breans.enabled_tools=["list_resources","read_message","read_attachment","transcribe_audio","record_memory","work_portfolio","rich_check"]`, "-c", `mcp_servers.breans.default_tools_approval_mode="auto"`, "-c", `mcp_servers.breans.tool_timeout_sec=30`)
 			var err error
 			toolFile, err = writeToolToken(l.Briefs, args.Key, args.ProductMCPToken)
 			if err != nil {

@@ -1111,10 +1111,10 @@ check_release_link() {
 
 release_payload_name() {
   case "$1" in
-    hostworker|hostpair|workcore|WORKCORE.md|breans.sh|shim.sh|cli.json|tools.json|release.json|release.json.sig|complete) return 0 ;;
+    hostworker|hostpair|workcore|breans-speech|WORKCORE.md|breans.sh|shim.sh|cli.json|tools.json|release.json|release.json.sig|complete) return 0 ;;
     *[!A-Za-z0-9._-]*) return 1 ;;
   esac
-  printf '%s\n' "$1" | LC_ALL=C grep -Eq '^\.(hostworker|hostpair|workcore|WORKCORE\.md|breans\.sh|shim\.sh|cli\.json|tools\.json)\.part-[0-9a-f]{24}$|^\.(release\.json(\.sig)?|complete)\.tmp-[0-9a-f]{24}$'
+  printf '%s\n' "$1" | LC_ALL=C grep -Eq '^\.(hostworker|hostpair|workcore|breans-speech|WORKCORE\.md|breans\.sh|shim\.sh|cli\.json|tools\.json)\.part-[0-9a-f]{24}$|^\.(release\.json(\.sig)?|complete)\.tmp-[0-9a-f]{24}$'
 }
 
 check_versions() {

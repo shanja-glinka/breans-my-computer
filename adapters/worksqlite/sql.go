@@ -168,9 +168,9 @@ FROM conditions WHERE work_id = ? ORDER BY position`
 	insertConditionSQL = `INSERT INTO conditions (work_id, id, position, root_item_id, message_id, interpretation, author_id, seq, request_id)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 
-	selectFilesSQL = `SELECT id, message_id, name, content_type, bytes, sha256, state, reason, of_message FROM message_files WHERE work_id = ? ORDER BY position`
-	insertFileSQL  = `INSERT INTO message_files (work_id, id, position, message_id, name, content_type, bytes, sha256, state, reason, of_message)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+	selectFilesSQL = `SELECT id, message_id, name, content_type, bytes, sha256, state, reason, of_message, voice_duration_ms, voice_own FROM message_files WHERE work_id = ? ORDER BY position`
+	insertFileSQL  = `INSERT INTO message_files (work_id, id, position, message_id, name, content_type, bytes, sha256, state, reason, of_message, voice_duration_ms, voice_own)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	updateFileSQL = `UPDATE message_files SET state = ?, reason = ? WHERE work_id = ? AND id = ?`
 
 	selectOutFilesSQL = `SELECT id, text_kind, text_id, ordinal, name, content_type, bytes, sha256, source_id, state, reason FROM out_files WHERE work_id = ? ORDER BY position`

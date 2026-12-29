@@ -59,6 +59,7 @@ type Resource struct {
 
 // Result is selected metadata or a bounded content block, never arbitrary file access.
 type Result struct {
+	Voice          *VoiceRead `json:"voice,omitempty"`
 	Resources      []Resource `json:"resources,omitempty"`
 	NextCursor     *int       `json:"nextCursor,omitempty"`
 	Truncated      bool       `json:"truncated,omitempty"`
