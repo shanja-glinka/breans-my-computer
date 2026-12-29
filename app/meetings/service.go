@@ -81,6 +81,15 @@ func (s *Service) Join(ctx context.Context, c Caller, link, botName string) (Job
 	if !ok {
 		return Job{}, &Refusal{ReasonNotOwnerLink}
 	}
+	if meeting.Platform == "breans" {
+		// Only a private tool call on this owner's computer has the second credential.
+		// Match the link verbatim first. Never let a model specify the browser credential or destination.
+		joined, allowed := computerAdmission(s.Parse, c.Scope, meeting, basis)
+		if !allowed {
+			return Job{}, &Refusal{ReasonNotOwnerLink}
+		}
+		meeting.Link = joined
+	}
 	if botName = CleanName(botName); botName == "" {
 		botName = DefaultBotName
 	}

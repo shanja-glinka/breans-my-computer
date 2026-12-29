@@ -13,6 +13,7 @@ type Platform string
 
 // The platforms.
 const (
+	Breans   Platform = "breans"
 	Telemost Platform = "telemost"
 	Meet     Platform = "meet"
 	Zoom     Platform = "zoom"
@@ -35,7 +36,8 @@ type Link struct {
 
 // String is the link without its query, safe for logs and messages.
 func (l Link) String() string {
-	u, _, _ := strings.Cut(l.URL, "?")
+	u, _, _ := strings.Cut(l.URL, "#")
+	u, _, _ = strings.Cut(u, "?")
 	return u
 }
 
@@ -168,6 +170,9 @@ func allowedPage(link Link, raw string) bool {
 		return true
 	}
 	switch link.Platform {
+	case Breans:
+		own, parseErr := url.Parse(link.URL)
+		return parseErr == nil && u.Host == own.Host && u.EscapedPath() == "/call-notes" && u.RawQuery == "" && (u.Fragment == "" || u.Fragment == own.Fragment)
 	case Telemost:
 		return host == "telemost.yandex.ru" || host == "telemost.360.yandex.ru"
 	case Meet:

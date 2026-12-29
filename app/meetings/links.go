@@ -35,3 +35,17 @@ func SafeLink(link string) string {
 	u.RawQuery, u.Fragment, u.User, u.ForceQuery = "", "", nil, false
 	return u.String()
 }
+
+func computerAdmission(parse LinkParser, scope string, meeting Meeting, basis meetingv1.Link) (string, bool) {
+	u, err := url.Parse(meeting.Link)
+	if err != nil || !meetingv1.ValidPersonalScope(scope) || basis.URL != meeting.Link || u.Path != "/call-notes" ||
+		len(basis.ComputerPass) != 43 || basis.ComputerPass == u.Fragment {
+		return "", false
+	}
+	u.Fragment = basis.ComputerPass
+	admission, err := parse(u.String())
+	if err != nil || admission.Platform != "breans" {
+		return "", false
+	}
+	return admission.Link, true
+}

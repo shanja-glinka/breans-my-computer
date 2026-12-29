@@ -25,6 +25,8 @@ const StopPhrase = "стоп конспект"
 // Request is one meeting to attend.
 type Request struct {
 	Link Link
+	// BreansOrigin is the signed release feed origin of this installation, never an address from a message.
+	BreansOrigin string
 	// Name is what the others see; it says whose bot this is and what it does.
 	Name string
 	// Announcement is written into the chat after entering; empty says that notes are taken and how to stop them.
@@ -94,8 +96,8 @@ func Run(ctx context.Context, req Request, sink Sink) error {
 		return ErrLink
 	}
 	// The link is parsed again: a Link built by hand does not pass around the list of hosts.
-	link, err := ParseLink(req.Link.URL)
-	if err != nil || link.Platform != req.Link.Platform {
+	link, err := ParseAtOrigin(req.Link.URL, req.BreansOrigin)
+	if err != nil || link.Platform != req.Link.Platform || (link.Platform == Breans && req.ProfileDir != "") {
 		return ErrLink
 	}
 	req.Name = cleanText(req.Name, 60)

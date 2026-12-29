@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/app/personalupdate"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/config"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/meetingengine"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/speechengine"
@@ -28,9 +29,26 @@ func meetingToolsRoot() (string, bool) {
 	return meetingengine.ToolsRoot(programHomeOf(os.Executable), homeDir())
 }
 
+// Only the installed program can bind a private notes link to its own release host.
+func meetingOrigin() string {
+	home := programHomeOf(os.Executable)
+	if home == "" {
+		return ""
+	}
+	origin, err := (personalupdate.Layout{Home: home}).State().Origin()
+	if err != nil {
+		return ""
+	}
+	u, err := personalupdate.ParseOrigin(origin)
+	if err != nil {
+		return ""
+	}
+	return u.String()
+}
+
 // parseMeetingLink is the [meetings.LinkParser] of the engine.
 func parseMeetingLink(raw string) (meetings.Meeting, error) {
-	link, err := meetingengine.ParseLink(raw)
+	link, err := meetingengine.ParseAtOrigin(raw, meetingOrigin())
 	if err != nil {
 		return meetings.Meeting{}, err
 	}
@@ -85,7 +103,8 @@ func (e meetingEngine) toolset() (meetingengine.Toolset, error) {
 
 // Meeting implements [meetings.Engine].
 func (e meetingEngine) Meeting(ctx context.Context, r meetings.MeetingRequest, controls <-chan meetings.Control, sink meetings.Sink) error {
-	link, err := meetingengine.ParseLink(r.Link)
+	origin := meetingOrigin()
+	link, err := meetingengine.ParseAtOrigin(r.Link, origin)
 	if err != nil {
 		return sink.Phase(meetings.PhaseRefused, meetings.ReasonBadLink)
 	}
@@ -117,7 +136,7 @@ func (e meetingEngine) Meeting(ctx context.Context, r meetings.MeetingRequest, c
 			}
 		}
 	}()
-	request := meetingengine.Request{Link: link, Name: r.BotName, Tools: tools, Speech: speech, WorkDir: r.AudioDir, Origin: r.Origin, Control: commands}
+	request := meetingengine.Request{Link: link, BreansOrigin: origin, Name: r.BotName, Tools: tools, Speech: speech, WorkDir: r.AudioDir, Origin: r.Origin, Control: commands}
 	// The profile of a platform is used only for its own meetings, and only after the owner went through its sign-in.
 	if profile, signedIn := e.store.ProfileDir(string(link.Platform)); signedIn {
 		browser, err := meetingengine.LocateSignIn(e.tools)

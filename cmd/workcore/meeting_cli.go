@@ -221,7 +221,7 @@ func reasonText(reason, detail string) string {
 	case meetings.ReasonNotOwnerLink:
 		return "этой ссылки нет среди сообщений владельца здесь: бот идёт только по ссылке, которую владелец написал сам. Попроси его прислать ссылку сообщением и повтори в новом поручении"
 	case meetings.ReasonBadLink:
-		return "ссылка не открывает встречу (не та площадка, неверная, просрочена или без пароля). Поддерживаются Яндекс Телемост, Google Meet, Zoom, Microsoft Teams и Jitsi: попроси у владельца действующую ссылку целиком"
+		return "ссылка не открывает встречу (не та площадка, неверная, просрочена или без пароля). Поддерживаются Breans, Яндекс Телемост, Google Meet, Zoom, Microsoft Teams и Jitsi: попроси у владельца действующую ссылку целиком"
 	case meetings.ReasonLinkBusy:
 		return "на этой встрече уже ведёт конспект бот этого компьютера по другому поручению: второго не будет, дождись конца того"
 	case meetings.ReasonHalted:
@@ -325,7 +325,7 @@ func troubleText(code string) string {
 }
 
 var platformNames = map[string]string{ //nolint:gochecknoglobals // a fixed table of names
-	"telemost": "Яндекс Телемост", "meet": "Google Meet", "zoom": "Zoom", "teams": "Microsoft Teams", "jitsi": "Jitsi",
+	"breans": "Breans", "telemost": "Яндекс Телемост", "meet": "Google Meet", "zoom": "Zoom", "teams": "Microsoft Teams", "jitsi": "Jitsi",
 }
 
 // title names a job in one line; the link goes without its password.

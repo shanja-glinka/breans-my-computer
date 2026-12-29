@@ -174,7 +174,7 @@ func validRoute(audience, route string) bool {
 		return route == "graphql" || route == "media" || route == "events" || route == "identity-event" || route == "ops_shared_worker_password"
 	}
 	if audience == MessengerAudience {
-		return route == "graphql" || route == "events"
+		return route == "graphql" || route == "events" || route == "calls" || route == "call-notes"
 	}
 	return false
 }

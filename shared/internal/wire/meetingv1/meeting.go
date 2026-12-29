@@ -40,14 +40,19 @@ type Message struct {
 
 // Link is the basis of a join: a link to a meeting exactly as the owner wrote it, with the message that holds it.
 type Link struct {
-	URL     string    `json:"url"`
-	Message string    `json:"message"`
-	At      time.Time `json:"at,omitzero"`
-	Seq     int64     `json:"seq,omitzero"`
+	URL string `json:"url"`
+	// ComputerPass travels in the private tool basis of the owner's personal computer only.
+	// The URL written in a conversation is never itself a credential for joining a Breans room.
+	ComputerPass string    `json:"computerPass,omitempty"`
+	Message      string    `json:"message"`
+	At           time.Time `json:"at,omitzero"`
+	Seq          int64     `json:"seq,omitzero"`
 }
 
 // The punctuation a sentence puts after a link; no link of a meeting platform ends with one of these.
 const afterLink = ".,;:!?}*…»”"
+
+var invitation = regexp.MustCompile(`^[a-zA-Z0-9_-]{43}$`)
 
 var linkPattern = regexp.MustCompile(`https://[^\s<>"'\x60|()\[\]]+`)
 
@@ -63,6 +68,10 @@ var meetingPath = regexp.MustCompile(`^(?:telemost(?:\.360)?\.yandex\.ru/(?:j|pr
 // other pages of the platforms (help, sign-in, schedule) are only kept from taking the places of the meetings.
 func meetingPage(link string) bool {
 	u, err := url.Parse(link)
+	// The installed computer checks the exact feed origin again before navigation.
+	if err == nil && u.EscapedPath() == "/call-notes" {
+		return u.Host != "" && u.User == nil && u.RawQuery == "" && !u.ForceQuery && invitation.MatchString(u.Fragment) && u.RawFragment == ""
+	}
 	return err == nil && meetingPath.MatchString(strings.ToLower(u.Host)+u.EscapedPath())
 }
 

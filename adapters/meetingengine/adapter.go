@@ -184,6 +184,8 @@ func captchaRules() []rule {
 func specFor(p Platform) (spec, bool) {
 	var s spec
 	switch p {
+	case Breans:
+		s = breansSpec()
 	case Telemost:
 		s = telemostSpec()
 	case Meet:
