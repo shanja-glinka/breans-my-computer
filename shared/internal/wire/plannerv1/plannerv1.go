@@ -9,11 +9,14 @@ import (
 // ServicePlanner is the machine issuer of the Planner; the pair key it shares with Messenger is PLANNER_MESSENGER_KEY on both sides.
 const ServicePlanner = "breans.planner"
 
-// RouteClass is the machine route class of the three Planner routes.
+// RouteClass is the machine route class of the Planner routes.
 const RouteClass = "planner"
 
 // PathSchedulesList is the route that returns one page of schedules of a kind or of the handoff backlog of an epoch.
 const PathSchedulesList = wire.MachinePathPrefix + "planner/schedules:list"
+
+// PathSchedulesMarks is the route that returns one mark for each schedule kind, which changes with any schedule of the kind.
+const PathSchedulesMarks = wire.MachinePathPrefix + "planner/schedules:marks"
 
 // PathWakesApply is the route that applies one due wake.
 const PathWakesApply = wire.MachinePathPrefix + "planner/wakes:apply"
@@ -97,6 +100,19 @@ type ListSchedulesResponse struct {
 	LeaseToken string    `json:"leaseToken,omitempty"`
 	Items      []Intent  `json:"items"`
 	Next       string    `json:"next,omitempty"`
+}
+
+// ScheduleMarksRequest asks Messenger for the marks of the current schedules.
+type ScheduleMarksRequest struct {
+	wire.Header
+}
+
+// ScheduleMarksResponse carries one opaque mark for each kind that has current schedules, and the active epoch. Equal marks of a kind mean
+// that no schedule of it was added, changed or removed in between, so a sweep the Planner completed under the mark still holds.
+type ScheduleMarksResponse struct {
+	wire.Header
+	Epoch int64             `json:"epoch"`
+	Marks map[string]string `json:"marks"`
 }
 
 // Intent is one schedule Messenger publishes. Revision starts at 1 and changes with every edit of the slot; SlotID
