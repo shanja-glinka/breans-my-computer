@@ -40,11 +40,18 @@ func writeSpeechConfig(home, name, data string) error {
 }
 
 func (t *speechTools) connect(ctx context.Context) (*client.Client, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	if !t.Ready() {
 		return nil, speechengine.Failure("preparing")
 	}
+	if t.managed != "" {
+		c, err := speechengine.Managed(ctx, t.managed)
+		if err != nil && ctx.Err() == nil {
+			t.ready.Store(false)
+		}
+		return c, err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	exe, err := t.verify(ctx)
 	if err != nil {
 		return nil, speechengine.Failure("preparing")
@@ -110,8 +117,13 @@ func startSpeech(loops *hostworker.Loops, cfg config.HostWorkerConfig, http *mac
 	if layout != nil {
 		t.program = layout.Home
 	}
+	t.managed, t.enrollmentErr = speechengine.ManagedSocket()
 	t.loop = hostworker.NewSpeech(hostclient.NewSpeech(http, cfg.HostID), t, true, log)
 	loops.Go(func(ctx context.Context) {
+		if t.managed != "" {
+			t.loop.RunManaged(ctx)
+			return
+		}
 		t.loop.Run(ctx)
 		t.mu.Lock()
 		defer t.mu.Unlock()
@@ -152,7 +164,7 @@ func (t *speechTools) share(loops *hostworker.Loops, core *workCoreSupervisor) {
 			if err != nil {
 				return
 			}
-			reply := speechengine.Instance{Home: t.home}
+			reply := speechengine.Instance{Home: t.home, Managed: t.managed != ""}
 			c, err := t.connect(ctx)
 			if err != nil {
 				reply.Failure = speechengine.Problem(err)

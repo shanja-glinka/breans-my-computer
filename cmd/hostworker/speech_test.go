@@ -123,3 +123,19 @@ func TestPreparingSpeechDoesNotStartUnverifiedPrograms(t *testing.T) {
 		t.Fatal("unverified service touched state")
 	}
 }
+
+func TestManagedSpeechNeverStartsLocalProgram(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	tools := &speechTools{managed: filepath.Join(t.TempDir(), "missing.sock"), verify: func(context.Context) (string, error) {
+		t.Fatal("unexpected local executable")
+		return "", nil
+	}}
+	if err := tools.prepare(ctx); err == nil {
+		t.Fatal("accepted missing socket")
+	}
+	tools.ready.Store(true)
+	if _, err := tools.connect(ctx); err == nil {
+		t.Fatal("connected to missing socket")
+	}
+}

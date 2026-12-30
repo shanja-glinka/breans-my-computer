@@ -20,6 +20,8 @@ import (
 type speechTools struct {
 	loop          *hostworker.Speech
 	home, program string
+	managed       string
+	enrollmentErr error
 	personal      bool
 	verify        func(context.Context) (string, error)
 	log           *slog.Logger
@@ -41,13 +43,31 @@ func (t *speechTools) Prepare(ctx context.Context) error {
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(time.Minute):
+		case <-time.After(t.retryDelay()):
 		}
 	}
 	return ctx.Err()
 }
 
+func (t *speechTools) retryDelay() time.Duration {
+	if t.managed != "" {
+		return 5 * time.Second
+	}
+	return time.Minute
+}
+
 func (t *speechTools) prepare(ctx context.Context) error {
+	if t.enrollmentErr != nil {
+		return t.enrollmentErr
+	}
+	if t.managed != "" {
+		c, err := speechengine.Managed(ctx, t.managed)
+		if err != nil {
+			return err
+		}
+		c.Close()
+		return nil
+	}
 	if _, err := t.verify(ctx); err != nil {
 		return err
 	}
@@ -69,7 +89,7 @@ func (t *speechTools) prepare(ctx context.Context) error {
 	return writeSpeechConfig(t.home, "policy.toml", policy)
 }
 
-// Ready reports a verified program. The service and its models start on demand.
+// Ready reports a verified local program or an available managed service.
 func (t *speechTools) Ready() bool { return t.ready.Load() }
 
 // Recognize implements [hostworker.SpeechRecognizer].

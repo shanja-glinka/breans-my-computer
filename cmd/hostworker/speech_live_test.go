@@ -146,3 +146,52 @@ func TestLiveVoice(t *testing.T) {
 		}
 	}
 }
+
+// TestLiveManagedSpeech uses only a supplied synthetic recording and a
+// previously enrolled account. It may never launch a local program.
+func TestLiveManagedSpeech(t *testing.T) {
+	if *liveWAV == "" {
+		t.Skip("set -speech.wav")
+	}
+	socket, err := speechengine.ManagedSocket()
+	if err != nil || socket == "" {
+		t.Fatal("missing enrollment", err)
+	}
+	data, err := os.ReadFile(*liveWAV)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	tools := &speechTools{managed: socket, home: t.TempDir(), log: slog.Default()}
+	if err := tools.prepare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tools.ready.Store(true)
+	loops := hostworker.NewLoops(ctx)
+	core := &workCoreSupervisor{}
+	tools.share(loops, core)
+	defer loops.Join()
+	defer loops.Stop()
+	if len(core.Env) != 1 {
+		t.Fatal("missing wake socket")
+	}
+	c, err := speechengine.Attach(ctx, strings.TrimPrefix(core.Env[0], speechengine.WorkerSocket+"="))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	tr, err := tools.Voice(ctx, data, "ru", 180, nil)
+	if err != nil || tr.ProcessedMs == 0 || !strings.Contains(tr.Model, "tinyasr") || strings.TrimSpace(tr.Text) == "" {
+		t.Fatal("voice", tr.Model, tr.ProcessedMs, err)
+	}
+	text, err := tools.Recognize(ctx, data, "ru")
+	if err != nil || strings.TrimSpace(text) == "" {
+		t.Fatal("dictation", err)
+	}
+	rec := speechengine.Recognizer{Client: c}
+	if lines, err := rec.TranscribeFile(ctx, *liveWAV); err != nil || len(lines) == 0 {
+		t.Fatal("recording", err)
+	}
+	t.Logf("model=%s processed_ms=%d dictation_chars=%d", tr.Model, tr.ProcessedMs, len([]rune(text)))
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"math"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -58,7 +59,7 @@ const (
 	speechLimit = 5 * time.Minute
 )
 
-// Speech recognises the dictated recordings of this computer's owner, or of everyone on a server (D-225). It takes one at a time. The
+// Speech recognises the dictated recordings of this computer's owner, or of everyone on a server (D-225). Local recognition takes one at a time. The
 // recording is in memory and in a private directory only while it is recognised, and neither it nor its text is logged.
 type Speech struct {
 	servesVoice atomic.Bool
@@ -84,12 +85,32 @@ func (s *Speech) ServesVoice() bool { return s != nil && s.servesVoice.Load() }
 
 // Run serves dictations and voice messages in the order Core assigns them.
 func (s *Speech) Run(ctx context.Context) {
+	s.run(ctx, 1)
+}
+
+// RunManaged keeps polling while the private service processes previous
+// recordings. Bound the leases and audio buffers held on this host.
+func (s *Speech) RunManaged(ctx context.Context) {
+	const managedSlots = 3
+	s.run(ctx, managedSlots)
+}
+
+func (s *Speech) run(ctx context.Context, limit int) {
+	var running sync.WaitGroup
+	defer running.Wait()
+	slots := make(chan struct{}, limit)
 	defer func() {
 		if s.preparing != nil {
 			<-s.preparing //nolint:errcheck // Shutdown only waits for the canceled installer to finish.
 		}
 	}()
 	for ctx.Err() == nil {
+		// One poller owns preparation and claims only when capacity is available.
+		select {
+		case <-ctx.Done():
+			return
+		case slots <- struct{}{}:
+		}
 		state := s.state(ctx)
 		wait := speechv1.MaxWaitMs
 		if state == speechv1.StatePreparing || state == speechv1.StateUnable {
@@ -108,8 +129,17 @@ func (s *Speech) Run(ctx context.Context) {
 		case out.Prepare:
 			s.prepare(ctx)
 		case out.Recording != nil && (out.Recording.Kind == "" || out.Recording.Kind == speechv1.KindVoice):
-			_, _ = s.recognize(ctx, *out.Recording, out.Language, float64(out.MaxSeconds), nil)
+			if limit == 1 {
+				_, _ = s.recognize(ctx, *out.Recording, out.Language, float64(out.MaxSeconds), nil)
+				break
+			}
+			running.Go(func() {
+				defer func() { <-slots }()
+				_, _ = s.recognize(ctx, *out.Recording, out.Language, float64(out.MaxSeconds), nil)
+			})
+			continue
 		}
+		<-slots
 	}
 }
 

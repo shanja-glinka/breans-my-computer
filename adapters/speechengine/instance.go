@@ -53,6 +53,7 @@ func Connect(ctx context.Context, home, executable string) (*client.Client, erro
 // Instance is the worker's reply to a wake-up. Audio only travels over the service's own socket.
 type Instance struct {
 	Home    string
+	Managed bool
 	Failure Failure
 }
 
@@ -77,6 +78,13 @@ func Attach(ctx context.Context, address string) (*client.Client, error) {
 	}
 	if instance.Failure != "" {
 		return nil, instance.Failure
+	}
+	if instance.Managed {
+		socket, err := ManagedSocket()
+		if err != nil || socket == "" {
+			return nil, Failure("policy_denied")
+		}
+		return Managed(ctx, socket)
 	}
 	return Connect(ctx, instance.Home, os.DevNull)
 }

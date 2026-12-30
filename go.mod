@@ -12,7 +12,7 @@ require (
 	github.com/ncruces/go-sqlite3 v0.32.0
 	github.com/openai/openai-go/v3 v3.111.0
 	github.com/shanja-glinka/agent-threads/services/main v0.0.0
-	github.com/shanja-glinka/breans-speech v0.1.0
+	github.com/shanja-glinka/breans-speech v0.2.0
 	github.com/tetratelabs/wazero v1.11.0
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0

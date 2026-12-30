@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -131,6 +132,60 @@ func TestSpeechIsInstalledWhenItIsNeeded(t *testing.T) {
 		runSpeech(t, s, true)
 		if !s.ready {
 			t.Error("a server did not install it at its start")
+		}
+	})
+}
+
+type managedSpeechStand struct {
+	speechStand
+	next      int
+	readyJobs chan struct{}
+	completed chan struct{}
+	release   chan struct{}
+}
+
+func (m *managedSpeechStand) PollSpeech(ctx context.Context, b speechv1.PollBody) (speechv1.PollResponse, error) {
+	if b.Working != nil {
+		return speechv1.PollResponse{}, nil
+	}
+	if m.next == 4 {
+		<-ctx.Done()
+		return speechv1.PollResponse{}, ctx.Err()
+	}
+	m.next++
+	return speechv1.PollResponse{Recording: &speechv1.Lease{ID: strconv.Itoa(m.next), LeaseID: "lease"}}, nil
+}
+
+func (m *managedSpeechStand) Recognize(ctx context.Context, _ []byte, _ string) (string, error) {
+	m.readyJobs <- struct{}{}
+	select {
+	case <-ctx.Done():
+		return "", ctx.Err()
+	case <-m.release:
+		return "heard", nil
+	}
+}
+
+func (m *managedSpeechStand) AnswerSpeech(_ context.Context, _ speechv1.AnswerBody) error {
+	m.completed <- struct{}{}
+	return nil
+}
+
+func TestManagedSpeechBoundsLeases(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := &managedSpeechStand{readyJobs: make(chan struct{}, 4), completed: make(chan struct{}, 4), release: make(chan struct{})}
+		ctx, stop := context.WithCancel(t.Context())
+		defer stop()
+		m.ready = true
+		go NewSpeech(m, m, true, slog.Default()).RunManaged(ctx)
+		synctest.Wait()
+		if len(m.readyJobs) != 3 || m.next != 3 {
+			t.Fatalf("started=%d taken=%d", len(m.readyJobs), m.next)
+		}
+		close(m.release)
+		synctest.Wait()
+		if len(m.completed) != 4 {
+			t.Fatal("incomplete", len(m.completed))
 		}
 	})
 }
