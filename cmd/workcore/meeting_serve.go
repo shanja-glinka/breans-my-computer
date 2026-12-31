@@ -35,6 +35,7 @@ func runMeetings(ctx context.Context, dataDir string, works workReader, logger *
 		return nil
 	}
 	tools := &meetingTools{ctx: ctx, logger: logger}
+	tools.prepare()
 	supervisor := &meetings.Supervisor{
 		Store: store,
 		Command: func(id int) *exec.Cmd {

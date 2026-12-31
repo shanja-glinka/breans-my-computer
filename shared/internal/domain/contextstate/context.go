@@ -205,12 +205,17 @@ type Voice struct {
 	Text        string `json:"text,omitempty"`
 	ProcessedMs int    `json:"processedMs,omitempty"`
 	Own         bool   `json:"own,omitempty"`
+	// Filmed marks a round video message (D-278): the agent can have its words, never its picture.
+	Filmed bool `json:"filmed,omitempty"`
 }
 
 // Line renders a recording as a quoted source and names the exact tool selection.
 func (v Voice) Line(message, revision, media string) string {
 	duration := func(ms int) string { return fmt.Sprintf("%d:%02d", ms/60000, ms/1000%60) }
 	line := "голосовое " + duration(v.DurationMs)
+	if v.Filmed {
+		line = "видеосообщение " + duration(v.DurationMs) + ", кадры не видны"
+	}
 	if v.Text == "" {
 		line += ", текста ещё нет, transcribe_audio"
 	} else {

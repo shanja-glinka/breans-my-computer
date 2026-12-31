@@ -12,7 +12,8 @@ import (
 const MaxFileNameLength = 255
 
 // Media is one uploaded file. Width and Height are 0 when unknown (documents,
-// HEIC). CoverKey and ThumbnailKey are empty when no variant is stored.
+// HEIC); a recording has them only as a round video message (D-278). CoverKey
+// and ThumbnailKey are empty when no variant is stored.
 // ThreadID and MessageID are empty until the file is attached to a message;
 // an attached file inherits the access of its thread. IsAvatar is true while
 // the file is the profile picture of a user (users.avatar_media_id points at
@@ -220,10 +221,19 @@ func (m Media) Key(v Variant) (string, bool) {
 }
 
 // ContentType returns the MIME type served for v: the original type for
-// the original bytes and [VariantMIME] for built variants.
+// the original bytes and [VariantMIME] for built variants. The cover of a
+// round video message is a video, and the extension of its key names the type.
 func (m Media) ContentType(v Variant) string {
 	if v == VariantOriginal {
 		return m.MIMEType
+	}
+	if v == VariantCover {
+		switch path.Ext(m.CoverKey) {
+		case ".mp4":
+			return MIMEMP4
+		case ".webm":
+			return MIMEWebM
+		}
 	}
 	return VariantMIME
 }

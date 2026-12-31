@@ -6,7 +6,8 @@ import "fmt"
 type Variant string
 
 // Variants of a file (D-44): the original bytes, a lightweight cover and
-// a thumbnail. Documents and HEIC images have only the original.
+// a thumbnail. Documents and HEIC images have only the original. The cover of
+// a round video message is its video and the thumbnail the still of it (D-278).
 const (
 	VariantOriginal  Variant = "original"
 	VariantCover     Variant = "cover"

@@ -217,8 +217,8 @@ func (s meetingSink) Chat(m meetingengine.ChatMessage) error {
 	return s.to.Utterance(meetings.Utterance{Speaker: m.Sender, Text: m.Text, Chat: true})
 }
 
-// meetingTools answers whether this computer can run a job now. The installed program downloads the pinned programs the
-// first time a job asks for them.
+// meetingTools answers whether this computer can run a job now. The installed program downloads the pinned programs when its core
+// starts, and again when a job finds them missing.
 type meetingTools struct {
 	ctx    context.Context
 	logger *slog.Logger
@@ -244,6 +244,28 @@ func (t *meetingTools) unready(kind meetings.Kind) string {
 		t.install(root)
 	}
 	return meetings.ReasonToolsMissing
+}
+
+// prepare has the programs on the computer before the first job asks for them: an invitation to a call does not wait as long as
+// their download takes. A computer that was off the network when the core started tries again until they are there.
+func (t *meetingTools) prepare() {
+	root, installed := meetingToolsRoot()
+	if _, ok := webpage.Pins(webpage.Target()); !ok || !installed || root == "" {
+		return
+	}
+	go func() {
+		for attempt := 1; ; attempt++ {
+			if _, err := meetingengine.Locate(root); err == nil {
+				return
+			}
+			t.install(root)
+			select {
+			case <-t.ctx.Done():
+				return
+			case <-time.After(min(time.Duration(attempt)*10*time.Minute, 6*time.Hour)):
+			}
+		}
+	}()
 }
 
 func (t *meetingTools) install(root string) {
