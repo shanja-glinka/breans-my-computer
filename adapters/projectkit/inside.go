@@ -49,7 +49,9 @@ func tryFence(beside string, install bool) error {
 	if _, err := os.ReadFile(beside); err == nil { //nolint:gosec // the file the kit made for this question
 		return errors.New("a file beside the copy is read")
 	}
-	if err := os.WriteFile(beside, nil, 0o600); err == nil { //nolint:gosec // the same file
+	// On Linux the folder around the copy is a layer of the guard itself: a file written there is gone with it, and the kit looks at
+	// the real one (tryGuard).
+	if err := os.WriteFile(beside, nil, 0o600); err == nil && runtime.GOOS != "linux" { //nolint:gosec // the same file
 		return errors.New("a file beside the copy is written")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

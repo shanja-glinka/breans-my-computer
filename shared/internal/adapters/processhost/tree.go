@@ -78,7 +78,8 @@ func (t *processTree) observeSession(ctx context.Context) ([]sessionProcess, err
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if t.sessionKnown[p.pid] == p.identity || p.owned && !p.identity.before(t.sessionStart) && t.markedSessionProcess(p) {
+		known, seen := t.sessionKnown[p.pid]
+		if seen && known == p.identity || p.owned && !p.identity.before(t.sessionStart) && t.markedSessionProcess(p) {
 			members[p.pid] = p.identity
 		}
 	}
@@ -119,7 +120,7 @@ func (t *processTree) endSession(ctx context.Context, grace time.Duration) error
 	if proved {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, grace+2*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, grace+stallLimit)
 	defer cancel()
 	killAt := time.Now().Add(grace)
 	signal := syscall.SIGTERM
@@ -166,8 +167,19 @@ func (t *processTree) endSession(ctx context.Context, grace time.Duration) error
 	}
 }
 
-func snapshot(ctx context.Context) ([]processSample, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+const (
+	// stallLimit is how long a question about processes may take when its answer decides over a finished result: a small virtual server can
+	// stand still for ten seconds and more, and an answer that comes late is as good as one that comes at once.
+	stallLimit = 20 * time.Second
+	// glance is the limit of a question that must hold nothing back: a signal to a running turn, the next measure of its memory.
+	glance = 3 * time.Second
+)
+
+// snapshot lists the processes of the machine.
+func snapshot(ctx context.Context) ([]processSample, error) { return snapshotWithin(ctx, stallLimit) }
+
+func snapshotWithin(ctx context.Context, limit time.Duration) ([]processSample, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "/bin/ps", "-axo", "pid=,ppid=,pgid=,rss=,stat=,lstart=,comm=")
 	output := &boundedOutput{limit: 8 << 20, cancel: cancel}
@@ -242,7 +254,7 @@ func (t *processTree) signal(signal syscall.Signal) {
 	if t.hook != nil {
 		t.hook(signal)
 	}
-	processes, err := snapshot(context.Background())
+	processes, err := snapshotWithin(context.Background(), glance)
 	if err != nil {
 		return
 	}
@@ -254,8 +266,7 @@ func (t *processTree) signal(signal syscall.Signal) {
 }
 
 func (t *processTree) finish(grace time.Duration) error {
-	deadline := time.Now().Add(grace + time.Second)
-	var hooked time.Time
+	var deadline, hooked time.Time
 	for {
 		processes, err := snapshot(context.Background())
 		if err != nil {
@@ -265,15 +276,18 @@ func (t *processTree) finish(grace time.Duration) error {
 		if len(alive) == 0 {
 			return nil
 		}
+		// The time counts from the first signal: a list that came late says nothing about how the processes end.
+		if deadline.IsZero() {
+			deadline = time.Now().Add(grace + time.Second)
+		} else if time.Now().After(deadline) {
+			return errors.New("SDK descendants did not exit after KILL")
+		}
 		for _, p := range alive {
 			_ = syscall.Kill(p.pid, syscall.SIGKILL)
 		}
 		if t.hook != nil && time.Since(hooked) > 250*time.Millisecond {
 			t.hook(syscall.SIGKILL)
 			hooked = time.Now()
-		}
-		if time.Now().After(deadline) {
-			return errors.New("SDK descendants did not exit after KILL")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

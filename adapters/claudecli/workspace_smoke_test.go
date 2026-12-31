@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,15 @@ import (
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/claudecli"
 )
+
+// smokeReadRoots are the toolchain roots this system has, as the program itself names them.
+func smokeReadRoots() []string {
+	roots := []string{"/opt/homebrew", "/usr/local"}
+	return slices.DeleteFunc(roots, func(path string) bool {
+		_, err := os.Stat(path)
+		return err != nil
+	})
+}
 
 // smokeRunner starts the real binary without any launcher.
 type smokeRunner struct{}
@@ -44,7 +54,7 @@ func TestSmokeClaudeWorkspaceProbe(t *testing.T) {
 			if err := os.MkdirAll(root, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			report, err := cli.ProbeWorkspace(context.Background(), root, mode, []string{"/opt/homebrew", "/usr/local"})
+			report, err := cli.ProbeWorkspace(context.Background(), root, mode, smokeReadRoots())
 			if err != nil {
 				t.Fatalf("probe: %v", err)
 			}

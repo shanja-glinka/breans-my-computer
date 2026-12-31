@@ -39,62 +39,65 @@ type workspaceProbeIdentity interface {
 	WorkspaceProbeDigest() (string, error)
 }
 
+// probeMCP stands beside the folder modes in a list of probes: the listing of the MCP tools of the host's own servers.
+const probeMCP = "mcp"
+
+// workProbes are all the probes that earn the Work capabilities of an executor.
+func workProbes() []string { return append(workModes(), probeMCP) }
+
+// probeBase is what the probe of an executor starts from. Its result is kept only while all of it still holds: a withdrawal since means
+// that the binary it tried may be gone, and another announced login has a binary of its own.
+type probeBase struct {
+	generation uint64
+	login      string
+}
+
+func (w *Worker) probeBaseOf(executor string) probeBase {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return probeBase{generation: w.withdrawGen[executor], login: w.announcedLogin[executor]}
+}
+
 // workProbe runs the conformance probes of the folder profile for one executor and lists the MCP tools of the host's own
 // servers, and returns the capabilities earned. It never announces on a doubt: no WorkHost, an adapter without
 // WorkspaceExecutor, a failed or incomplete probe, a read-mode failure for workspace.read, a write-mode failure for
 // workspace.write each leave the capability out. The MCP capabilities are announced only for an executor that can run Work.
 func (w *Worker) workProbe(ctx context.Context, name string, exec ports.CLIExecutor, caps ports.Capabilities) []string {
-	return w.workProbeAt(ctx, name, exec, caps, w.withdrawGeneration(name))
+	return w.workProbeAt(ctx, name, exec, caps, w.probeBaseOf(name), workProbes())
 }
 
-// workProbeAt is workProbe for a probe that began at withdrawal generation gen of the executor. If a withdrawal happened since,
-// the binary this probe tried may be gone (a turn saw another one while the probe ran): its result is not kept and not announced,
-// and the executor earns the capabilities again only from a probe that starts after the withdrawal.
-func (w *Worker) workProbeAt(ctx context.Context, name string, exec ports.CLIExecutor, caps ports.Capabilities, gen uint64) []string {
+// workProbeAt is workProbe for the given probes and for one that began at base. A result that is not kept is not announced either, and the
+// executor earns the capabilities again only from a probe that starts later.
+func (w *Worker) workProbeAt(ctx context.Context, name string, exec ports.CLIExecutor, caps ports.Capabilities, base probeBase, probes []string) []string {
 	host := w.cfg.Work
 	runner, ok := exec.(WorkspaceExecutor)
 	if host == nil || !ok || caps.Blocked != "" {
-		w.withdrawWork(name)
+		w.withholdWork(name)
 		return nil
 	}
-	var earned []string
-	var probeDigest string
-	probeBinary, identifiesProbe := runner.(workspaceProbeIdentity)
-probeModes:
-	for _, mode := range workModes() {
-		root, err := os.MkdirTemp(host.ProbeRoot, "probe-")
-		if err != nil {
-			w.log.WarnContext(ctx, "work folder probe not run", slog.String("executor", name), slog.String("mode", mode), slog.String("reason", "probe_scratch_unavailable"))
-			continue
-		}
-		report, err := runner.ProbeWorkspace(ctx, root, mode, host.ReadRoots)
-		_ = os.RemoveAll(root) // the probe's own scratch directory under the host's state
-		switch {
-		case err != nil:
-			w.log.WarnContext(ctx, "work folder probe failed", slog.String("executor", name), slog.String("mode", mode), slog.String("reason", workProbeFailure(err)))
-		case !report.Passed():
-			w.log.WarnContext(ctx, "work folder probe refused the profile", slog.String("executor", name), slog.String("mode", mode), slog.Int("failed_canaries", len(report.Failures())))
-		default:
-			if report.BinaryDigest != "" || probeDigest != "" {
-				if !identifiesProbe || !matchesProbeDigest(probeBinary, report.BinaryDigest) || (probeDigest != "" && probeDigest != report.BinaryDigest) {
-					w.log.WarnContext(ctx, "work folder probe failed", slog.String("executor", name), slog.String("mode", mode), slog.String("reason", "binary_changed"))
-					earned, probeDigest = nil, ""
-					break probeModes
-				}
-				probeDigest = report.BinaryDigest
-			}
-			earned = append(earned, orch.CanaryCapabilities(mode, true)...)
-		}
+	held := w.workCapsOf(name)
+	if !held.earnedOn(caps) {
+		held = workCapState{}
 	}
+	proof := w.proveFolders(ctx, name, runner, probes, held)
+	earned, owed := proof.caps, proof.owed
 	// Only sandboxed CLI profiles can start host-defined stdio servers.
 	if !wire.APIExecutor(name) {
-		earned = append(earned, w.mcpCapabilities(ctx, name)...)
+		tools, listed := w.mcpCapabilities(ctx, name, held, slices.Contains(probes, probeMCP))
+		if earned = append(earned, tools...); !listed {
+			owed = append(owed, probeMCP)
+		}
 	}
 	if w.probePublishHook != nil {
 		w.probePublishHook(name)
 	}
 	w.mu.Lock()
-	if w.withdrawGen[name] != gen {
+	now, announced := w.caps[name]
+	replaced := announced && !sameBinary(now, caps) || w.announcedLogin[name] != base.login
+	if replaced && !w.workCaps[name].earnedOn(now) {
+		w.owesWorkProbes(name, workProbes())
+	}
+	if replaced || w.withdrawGen[name] != base.generation {
 		w.mu.Unlock()
 		w.log.WarnContext(ctx, "work probe result dropped: the executor's admission was withdrawn while it ran", slog.String("executor", name))
 		return nil
@@ -102,10 +105,94 @@ probeModes:
 	if w.workCaps == nil {
 		w.workCaps = map[string]workCapState{}
 	}
-	w.workCaps[name] = workCapState{digest: caps.BinaryDigest, version: caps.CLIVersion, probeDigest: probeDigest, caps: earned}
+	w.workCaps[name] = workCapState{digest: caps.BinaryDigest, version: caps.CLIVersion, probeDigest: proof.probeDigest, caps: earned}
+	w.owesWorkProbes(name, owed)
 	w.mu.Unlock()
 	w.log.InfoContext(ctx, "work capabilities", slog.String("executor", name), slog.String("version", caps.CLIVersion), slog.Any("capabilities", earned))
 	return earned
+}
+
+// sameBinary compares two looks at a CLI. The digest alone is not enough: a launcher stays the same file when the program behind it is
+// replaced.
+func sameBinary(a, b ports.Capabilities) bool {
+	return a.BinaryDigest == b.BinaryDigest && a.CLIVersion == b.CLIVersion
+}
+
+// earnedOn reports whether the capabilities were earned on this very binary and version.
+func (st workCapState) earnedOn(caps ports.Capabilities) bool {
+	return st.digest == caps.BinaryDigest && st.version == caps.CLIVersion
+}
+
+// folderProof is what the folder probes of one executor came to: the capabilities, the binary that was tried where the adapter names it,
+// and the modes whose probe broke off and is owed again.
+type folderProof struct {
+	caps        []string
+	probeDigest string
+	owed        []string
+}
+
+// proveFolders probes the folder modes among probes. A mode that is not asked keeps what held proved for this same binary, and so does one whose probe
+// broke off: that says nothing against the binary.
+func (w *Worker) proveFolders(ctx context.Context, name string, runner WorkspaceExecutor, probes []string, held workCapState) folderProof {
+	var proof folderProof
+	probeBinary, identifiesProbe := runner.(workspaceProbeIdentity)
+	keep := func(mode string) {
+		for _, capability := range orch.CanaryCapabilities(mode, true) {
+			if slices.Contains(held.caps, capability) && (proof.probeDigest == "" || proof.probeDigest == held.probeDigest) {
+				proof.caps, proof.probeDigest = append(proof.caps, capability), held.probeDigest
+			}
+		}
+	}
+	for _, mode := range workModes() {
+		if !slices.Contains(probes, mode) {
+			keep(mode)
+			continue
+		}
+		report, err := w.probeFolder(ctx, runner, mode)
+		switch {
+		case err != nil:
+			w.log.WarnContext(ctx, "work folder probe failed", slog.String("executor", name), slog.String("mode", mode), slog.String("reason", workProbeFailure(err)))
+			proof.owed = append(proof.owed, mode)
+			keep(mode)
+		case !report.Passed():
+			w.log.WarnContext(ctx, "work folder probe refused the profile", slog.String("executor", name), slog.String("mode", mode), slog.Int("failed_canaries", len(report.Failures())), slog.String("failed", canaryNames(report)))
+		default:
+			if report.BinaryDigest != "" || proof.probeDigest != "" {
+				if !identifiesProbe || !matchesProbeDigest(probeBinary, report.BinaryDigest) || (proof.probeDigest != "" && proof.probeDigest != report.BinaryDigest) {
+					// The CLI replaced itself between two probes: nothing is proved for the file it is now.
+					w.log.WarnContext(ctx, "work folder probe failed", slog.String("executor", name), slog.String("mode", mode), slog.String("reason", "binary_changed"))
+					return folderProof{owed: workModes()}
+				}
+				proof.probeDigest = report.BinaryDigest
+			}
+			proof.caps = append(proof.caps, orch.CanaryCapabilities(mode, true)...)
+		}
+	}
+	return proof
+}
+
+// errProbeScratch means the directory of a probe could not be made.
+var errProbeScratch = errors.New("the directory of the probe is not made")
+
+// probeFolder runs the canaries of one mode in a scratch directory of its own under the host's state.
+func (w *Worker) probeFolder(ctx context.Context, runner WorkspaceExecutor, mode string) (orch.CanaryReport, error) {
+	root, err := os.MkdirTemp(w.cfg.Work.ProbeRoot, "probe-")
+	if err != nil {
+		return orch.CanaryReport{}, errors.Join(errProbeScratch, err)
+	}
+	defer func() { _ = os.RemoveAll(root) }()
+	return runner.ProbeWorkspace(ctx, root, mode, w.cfg.Work.ReadRoots)
+}
+
+// canaryNames are the names of the canaries that failed: constants of this program, never a text of the CLI.
+func canaryNames(report orch.CanaryReport) string {
+	var names []string
+	for _, r := range report.Results {
+		if !r.Pass() {
+			names = append(names, r.Name)
+		}
+	}
+	return strings.Join(names, ",")
 }
 
 func matchesProbeDigest(probe workspaceProbeIdentity, expected string) bool {
@@ -131,25 +218,41 @@ func workProbeFailure(err error) string {
 	if errors.As(err, &exited) {
 		return fmt.Sprintf("exit=%d", exited.ExitStatus())
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
+	switch {
+	case errors.Is(err, errProbeScratch):
+		return "probe_scratch_unavailable"
+	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
 	}
 	return "probe_failed"
 }
 
 // mcpCapabilities lists the real tools of every MCP server of the host's own definition file and returns mcp:<server>:<tool>
-// for each tool that is both on the server and in the catalogue of tools a role may be granted (D-113 item 4). A server that cannot
-// be listed announces nothing; a tool of the server outside the catalogue, remediation.execute included, is never announced.
-func (w *Worker) mcpCapabilities(ctx context.Context, executor string) []string {
+// for each tool that is both on the server and in the catalogue of tools a role may be granted (D-113 item 4). A tool of the server outside
+// the catalogue, remediation.execute included, is never announced. A server that does not answer keeps the tools this same binary was
+// announced with, and listed is false: the listing is owed. Without ask no server is started and everything held stays.
+func (w *Worker) mcpCapabilities(ctx context.Context, executor string, held workCapState, ask bool) (out []string, listed bool) {
 	host := w.cfg.Work
+	listed = true
 	if host == nil || host.ListTools == nil {
-		return nil
+		return nil, listed
 	}
-	var out []string
 	for _, server := range host.MCP {
-		tools, err := host.ListTools(ctx, server)
+		var tools []string
+		var err error
+		if ask {
+			tools, err = host.ListTools(ctx, server)
+		}
 		if err != nil {
 			w.log.WarnContext(ctx, "mcp server not listed", slog.String("executor", executor), slog.String("server", server.Name), slog.Any("error", err))
+			listed = false
+		}
+		if !ask || err != nil {
+			for _, capability := range held.caps {
+				if strings.HasPrefix(capability, orch.MCPCapability(server.Name, "")) {
+					out = append(out, capability)
+				}
+			}
 			continue
 		}
 		// The CLIs write a tool name with every unusual character as "_" (Claude Code's permission rule is matched against that
@@ -168,7 +271,7 @@ func (w *Worker) mcpCapabilities(ctx context.Context, executor string) []string 
 			}
 		}
 	}
-	return out
+	return out, listed
 }
 
 // workCapsOf returns a copy of the capabilities earned for the executor and the binary they were earned on.
@@ -181,8 +284,8 @@ func (w *Worker) workCapsOf(executor string) workCapState {
 }
 
 // withdrawWork forgets what the executor's probe earned: a changed or blocked binary or version proves nothing any more. The
-// caller then calls reannounce, so the Orchestrator stops choosing this host for Work; a later Probe, and so a later full
-// registration, announces the Work capabilities again only after a new probe passed.
+// caller then calls reannounce, so the Orchestrator stops choosing this host for Work. A new probe of the new binary earns them again:
+// that of a full registration, or on a personal computer the one [Worker.RetryProbes] makes.
 func (w *Worker) withdrawWork(executor string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -195,6 +298,15 @@ func (w *Worker) withdrawWork(executor string) {
 		// The Orchestrator still lists them until a registration without them reaches it (see reannounce).
 	}
 	delete(w.workCaps, executor)
+	w.owesWorkProbes(executor, workProbes())
+}
+
+// withholdWork is withdrawWork for an executor that cannot run Work here at all: there is nothing to earn again.
+func (w *Worker) withholdWork(executor string) {
+	w.withdrawWork(executor)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.owesWorkProbes(executor, nil)
 }
 
 // workTurn decides whether the envelope is a Work grant and, if it is, builds the folder profile of the turn. It returns a nil
@@ -202,7 +314,9 @@ func (w *Worker) withdrawWork(executor string) {
 // grant is checked again here, at the start of every turn, whatever Core and the Orchestrator checked: the origin, the
 // requester, the machine, the executor's current capabilities, the folder (resolved, owned, outside the protected places),
 // and the protected paths inside it.
-func (w *Worker) workTurn(ctx context.Context, env ports.Envelope, turn *ports.Turn, current ports.Capabilities, project bool) (*orch.WorkspaceProfile, *folderPin, string) {
+//
+// exec is the CLI that runs the turn, the one of its login: another login of the same provider can have a binary of its own.
+func (w *Worker) workTurn(ctx context.Context, env ports.Envelope, turn *ports.Turn, exec ports.CLIExecutor, current ports.Capabilities, project bool) (*orch.WorkspaceProfile, *folderPin, string) {
 	a := env.Authority
 	if project && (a == nil || !a.HasWorkGrant() || (a.WorkspaceMode != workbridgev1.WorkspaceRead && a.WorkspaceMode != workbridgev1.WorkspaceWrite) || env.Payload.WorkAttempt == nil) {
 		return nil, nil, codeWorkspaceUnavailable
@@ -211,10 +325,7 @@ func (w *Worker) workTurn(ctx context.Context, env ports.Envelope, turn *ports.T
 		return nil, nil, ""
 	}
 	host := w.cfg.Work
-	runnable := false
-	if _, ok := w.cfg.Executors[env.Executor].(WorkspaceExecutor); ok {
-		runnable = true
-	}
+	_, runnable := exec.(WorkspaceExecutor)
 	switch {
 	case host == nil || !runnable:
 		return nil, nil, codeCapabilityMissing
@@ -228,12 +339,12 @@ func (w *Worker) workTurn(ctx context.Context, env ports.Envelope, turn *ports.T
 	}
 	// The capabilities are re-verified against what this host announces now, for the binary it runs now.
 	st := w.workCapsOf(env.Executor)
-	if st.digest != current.BinaryDigest || st.version != current.CLIVersion {
+	if !st.earnedOn(current) {
 		w.withdrawWork(env.Executor)
 		return nil, nil, codeCapabilityMissing
 	}
 	if st.probeDigest != "" {
-		probe, ok := w.cfg.Executors[env.Executor].(workspaceProbeIdentity)
+		probe, ok := exec.(workspaceProbeIdentity)
 		if !ok || !matchesProbeDigest(probe, st.probeDigest) {
 			w.withdrawWork(env.Executor)
 			return nil, nil, codeCapabilityMissing
@@ -438,6 +549,52 @@ func (w *Worker) grantedMCP(granted []string) ([]orch.WorkMCP, bool) {
 	return out, len(byServer) == 0
 }
 
+// StandIns are the empty files and directories a Linux sandbox puts into a work folder in the place of protected paths that do not exist.
+type StandIns interface {
+	// Note takes down which of them are absent before a turn starts; protected are the paths the profile of the turn closes.
+	Note(protected []string)
+	// Sweep removes those that came since and were left, and tells how many there were.
+	Sweep() int
+}
+
+// standInWatch is a folder with turns in it: how many run now, and the stand-ins of their sandboxes.
+type standInWatch struct {
+	StandIns
+	turns int
+}
+
+// watchStandIns notes what the folder of a turn holds and returns the end of the turn: what the Linux sandbox of a CLI left there is then
+// taken away. Turns that share a folder share its stand-ins, so the last of them cleans up.
+func (w *Worker) watchStandIns(ctx context.Context, folder string, protected []string) func() {
+	if w.cfg.StandIns == nil || folder == "" {
+		return func() {}
+	}
+	w.standInMu.Lock()
+	defer w.standInMu.Unlock()
+	watch := w.standIns[folder]
+	if watch == nil {
+		if w.standIns == nil {
+			w.standIns = map[string]*standInWatch{}
+		}
+		watch = &standInWatch{StandIns: w.cfg.StandIns(folder)}
+		w.standIns[folder] = watch
+	}
+	watch.Note(protected)
+	watch.turns++
+	return func() {
+		w.standInMu.Lock()
+		defer w.standInMu.Unlock()
+		watch.turns--
+		if watch.turns > 0 {
+			return
+		}
+		delete(w.standIns, folder)
+		if removed := watch.Sweep(); removed > 0 {
+			w.log.InfoContext(ctx, "the stand-ins of the sandbox were taken out of a work folder", slog.Int("removed", removed))
+		}
+	}
+}
+
 // runTurn runs the turn through the folder profile when the attempt has one, otherwise through the ordinary executor. The
 // pinned folder is verified once more right before the CLI starts, so a path swapped since the check is refused.
 func (w *Worker) runTurn(ctx context.Context, a *attempt, exec ports.CLIExecutor, turn ports.Turn, events chan<- ports.TurnEvent) (ports.TurnResult, error) {
@@ -466,5 +623,6 @@ func (w *Worker) runTurn(ctx context.Context, a *attempt, exec ports.CLIExecutor
 	if err := ws.Validate(); err != nil {
 		return ports.TurnResult{}, errors.Join(ports.ErrNotStarted, fmt.Errorf("work folder profile: %w", err))
 	}
+	defer w.watchStandIns(ctx, ws.Folder, ws.ReadOnly)()
 	return runner.RunWorkspace(ctx, turn, ws, events)
 }

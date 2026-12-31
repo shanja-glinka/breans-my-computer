@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/workbridgev1"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/safefile"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/standins"
 )
 
 // WorkNetwork is the network setting of the tools of a Work turn, pinned explicitly (D-113 item 1, "as the CLI's default"):
@@ -46,7 +48,8 @@ const maxCLITmpBase = 44 - len("/claude-4294967295")
 
 // newCLITmp makes the run's own temporary base for Claude Code (CLAUDE_CODE_TMPDIR) and returns it with the directory the
 // CLI's shell then uses as TMPDIR. Without it the sandbox's TMPDIR is /tmp/claude-<uid>, one directory shared by every run and
-// by the owner's other Claude Code sessions (N4). The directory is made 0700 and removed by the caller after the run.
+// by the owner's other Claude Code sessions (N4). Both are made 0700, the second because Claude Code itself needs it before its
+// shell does (see [cliTmpDir]); the caller removes the base after the run.
 func newCLITmp() (base, tmpdir string, err error) {
 	base, err = os.MkdirTemp(orch.SystemTmp(), "bp")
 	if err != nil {
@@ -59,8 +62,16 @@ func newCLITmp() (base, tmpdir string, err error) {
 	if resolved, rerr := filepath.EvalSymlinks(base); rerr == nil {
 		base = resolved
 	}
-	return base, filepath.Join(base, "claude-"+strconv.Itoa(os.Getuid())), nil
+	tmpdir = cliTmpDir(base)
+	if err := os.Mkdir(tmpdir, 0o700); err != nil {
+		_ = os.RemoveAll(base)
+		return "", "", err
+	}
+	return base, tmpdir, nil
 }
+
+// cliTmpDir is the directory Claude Code gives its shell as TMPDIR when CLAUDE_CODE_TMPDIR is base.
+func cliTmpDir(base string) string { return filepath.Join(base, "claude-"+strconv.Itoa(os.Getuid())) }
 
 // systemReadRoots are the system directories the closed read policy leaves open to the shell: the programs and libraries every
 // tool needs and the system configuration, and nothing of the owner's. On macOS the symbolic links /var, /etc and /tmp are
@@ -92,7 +103,14 @@ func systemReadRoots() []string {
 // Reads are closed as a list of what is allowed: denyRead is the root and allowRead names the folder, the session area, the
 // run's temporary base, the toolchain roots and the system minimum. A list of what is forbidden left /srv and any unlisted
 // directory readable (D-113 item 1, 3).
-func workSettings(ws orch.WorkspaceProfile, deny []string, cliTmp string) map[string]any {
+//
+// hidden are the variables of the CLI's own environment that its tools must not see (see [hiddenEnv]).
+func workSettings(ws orch.WorkspaceProfile, deny []string, cliTmp string, hidden ...string) map[string]any {
+	return workSettingsFor(runtime.GOOS, ws, deny, cliTmp, hidden)
+}
+
+// workSettingsFor is [workSettings] for one system.
+func workSettingsFor(goos string, ws orch.WorkspaceProfile, deny []string, cliTmp string, hidden []string) map[string]any {
 	if ws.Mode == workbridgev1.WorkspaceNone {
 		// No folder and no shell: no hooks, and the granted MCP tools only.
 		allow := []string{}
@@ -154,6 +172,28 @@ func workSettings(ws orch.WorkspaceProfile, deny []string, cliTmp string) map[st
 		name, value, _ := strings.Cut(kv, "=")
 		env[name] = value
 	}
+	if goos != "darwin" {
+		// Claude Code takes this variable for itself too. On Linux it puts the sockets of its sandbox there, and the path of a socket
+		// holds 107 bytes, less than the session area of a turn already takes: the sandbox then never starts ("Failed to create bridge
+		// sockets after 5 attempts", 2.1.358). Its shell gets this same directory whatever the variable says.
+		env["TMPDIR"] = cliTmpDir(cliTmp)
+	}
+	sandbox := map[string]any{
+		"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false, "autoAllowBashIfSandboxed": true,
+		"excludedCommands": []string{},
+		"filesystem": map[string]any{
+			"allowWrite": allowWrite, "denyWrite": denyWrite,
+			"denyRead": []string{string(filepath.Separator)}, "allowRead": allowRead,
+		},
+		"network": map[string]any{"allowedDomains": []string{}, "allowAllUnixSockets": false, "allowLocalBinding": false},
+	}
+	if len(hidden) > 0 {
+		names := make([]map[string]string, len(hidden))
+		for i, name := range hidden {
+			names[i] = map[string]string{"name": name, "mode": "deny"}
+		}
+		sandbox["credentials"] = map[string]any{"envVars": names}
+	}
 	return map[string]any{
 		"disableAllHooks": true,
 		"env":             env,
@@ -165,17 +205,68 @@ func workSettings(ws orch.WorkspaceProfile, deny []string, cliTmp string) map[st
 			// working directory, whatever the allow rules say; writing there needs an Edit rule, and there is none.
 			"additionalDirectories": []string{ws.Session},
 		},
-		"sandbox": map[string]any{
-			"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false, "autoAllowBashIfSandboxed": true,
-			"excludedCommands": []string{},
-			"filesystem": map[string]any{
-				"allowWrite": allowWrite, "denyWrite": denyWrite,
-				"denyRead": []string{string(filepath.Separator)}, "allowRead": allowRead,
-			},
-			"network": map[string]any{"allowedDomains": []string{}, "allowAllUnixSockets": false, "allowLocalBinding": false},
-		},
+		"sandbox": sandbox,
 	}
 }
+
+// scrubEnv makes Claude Code take its credentials out of the environment of its tools.
+const scrubEnv = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1"
+
+// hideEnv keeps the CLI's own environment, credentials first, from the tools of a Work turn: it returns the variables to add to env
+// and the names the sandbox settings must hide.
+//
+// On macOS that is Claude Code's own scrub. On Linux the scrub brings a sandbox of its own (measured on 2.1.358): it opens /home,
+// /root, /tmp, /var, /opt, /run and /mnt for writing, which beats our closed list, and leaves stand-ins such as .env and
+// package.json in the folder. There the sandbox settings name every variable the tools do not need, and every credential the scrub
+// takes out: a profile launcher (claude-work) may set one after this program has started it. A turn without a folder has no shell and so
+// no sandbox, and keeps the scrub everywhere.
+func hideEnv(goos, mode string, env []string) (add, hidden []string) {
+	if goos == "darwin" || mode == workbridgev1.WorkspaceNone {
+		return []string{scrubEnv}, nil
+	}
+	return nil, dedupe(append(hiddenEnv(env), credentialEnv()...))
+}
+
+// credentialEnv are the credentials Claude Code's own scrub takes out of the environment of its tools (tried one by one on 2.1.358).
+func credentialEnv() []string {
+	return []string{
+		"AGENT_PROXY_AUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_AWS_API_KEY", "ANTHROPIC_CUSTOM_HEADERS", "ANTHROPIC_FOUNDRY_API_KEY",
+		"ANTHROPIC_FOUNDRY_AUTH_TOKEN", "ANTHROPIC_IDENTITY_TOKEN_FILE", "AWS_ACCESS_KEY_ID", "AWS_BEARER_TOKEN_BEDROCK", "AWS_CONTAINER_AUTHORIZATION_TOKEN",
+		"AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_WEB_IDENTITY_TOKEN_FILE", "AZURE_CLIENT_CERTIFICATE_PASSWORD", "AZURE_CLIENT_CERTIFICATE_PATH",
+		"AZURE_CLIENT_SECRET", "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR", "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE", "CLAUDE_CODE_GATEWAY_TOKEN_FILE_DESCRIPTOR",
+		"CLAUDE_CODE_HFI_BEARER_TOKEN", "CLAUDE_CODE_HOST_CREDS_FILE", "CLAUDE_CODE_OAUTH_REFRESH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
+		"CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR", "CLAUDE_CODE_SESSIONS_OAUTH_TOKEN", "CLAUDE_CODE_SESSION_ACCESS_TOKEN", "CLAUDE_CODE_SESSION_IDENTITY_TOKEN",
+		"CLAUDE_CODE_WEBSOCKET_AUTH_FILE_DESCRIPTOR", "CLAUDE_TRUSTED_DEVICE_TOKEN", "CLOUDSDK_AUTH_ACCESS_TOKEN", "ENVIRONMENT_SERVICE_KEY",
+		"GOOGLE_APPLICATION_CREDENTIALS", "MCP_CLIENT_SECRET", "OPENAI_API_KEY", "OTEL_EXPORTER_OTLP_HEADERS", "OTEL_EXPORTER_OTLP_LOGS_HEADERS",
+		"OTEL_EXPORTER_OTLP_METRICS_HEADERS", "OTEL_EXPORTER_OTLP_TRACES_HEADERS",
+	}
+}
+
+// hideStandIns tells the git of the tools about the files that Claude Code's Linux sandbox holds in the folder while a command runs: one for
+// every protected path of the profile that does not exist, and for the files Claude Code protects by itself. Without the list git only names
+// more files than there are, so a list that cannot be written stops no turn.
+func hideStandIns(goos string, ws orch.WorkspaceProfile) {
+	if goos != "linux" || ws.Mode == workbridgev1.WorkspaceNone {
+		return
+	}
+	_ = standins.Ignore(ws.Folder, ws.Session, slices.Concat(ws.ReadOnly, orch.WorkspaceNoteDirNames(), standins.Claude()))
+}
+
+// hiddenEnv are the names of env the tools do not get: all but the plain facts about the session. What else they need, their profile
+// sets by name ([orch.WorkspaceProfile.ToolEnv]).
+func hiddenEnv(env []string) []string {
+	plain := []string{"PATH", "HOME", "TMPDIR", "LANG", "LANGUAGE", "TERM", "TZ", "USER", "LOGNAME", "SHELL", "PWD", "XDG_CACHE_HOME", "GOCACHE", "npm_config_cache"}
+	var hidden []string
+	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		if envName.MatchString(name) && !slices.Contains(plain, name) && !strings.HasPrefix(name, "LC_") && !slices.Contains(hidden, name) {
+			hidden = append(hidden, name)
+		}
+	}
+	return hidden
+}
+
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // globRule renders a folder-relative glob as a permission rule: `Tool(//abs/folder/<glob>)`.
 func globRule(tool, folder, glob string) string {
@@ -212,17 +303,17 @@ func mcpConfig(servers []orch.WorkMCP) map[string]any {
 
 // workFiles writes the settings and, when MCP is granted, the MCP configuration into dir, a service folder outside the work
 // folder that the tools cannot read, and returns their paths and the cleanup.
-func workFiles(dir string, ws orch.WorkspaceProfile, deny []string, cliTmp string) (settings, mcp string, cleanup func(), err error) {
-	return workSkillFiles(dir, ws, deny, cliTmp, ports.Turn{})
+func workFiles(dir string, ws orch.WorkspaceProfile, deny []string, cliTmp string, hidden ...string) (settings, mcp string, cleanup func(), err error) {
+	return workSkillFiles(dir, ws, deny, cliTmp, ports.Turn{}, hidden...)
 }
 
-func workSkillFiles(dir string, ws orch.WorkspaceProfile, deny []string, cliTmp string, turn ports.Turn) (settings, mcp string, cleanup func(), err error) {
+func workSkillFiles(dir string, ws orch.WorkspaceProfile, deny []string, cliTmp string, turn ports.Turn, hidden ...string) (settings, mcp string, cleanup func(), err error) {
 	if err := ports.ValidateTelegramTransport(turn); err != nil {
 		return "", "", func() {}, err
 	}
 	settings = filepath.Join(dir, ".breans-work.json")
 	cleanup = func() { _ = os.Remove(settings); _ = os.Remove(filepath.Join(dir, ".breans-work-mcp.json")) }
-	settingsValue := workSettings(ws, deny, cliTmp)
+	settingsValue := workSettings(ws, deny, cliTmp, hidden...)
 	configValue := mcpConfig(ws.MCP)
 	if turn.WorkSkillMCPAddress != "" || turn.ComputerHelpAddress != "" {
 		permissions := settingsValue["permissions"].(map[string]any)
@@ -342,13 +433,15 @@ func (e *Executor) RunWorkspace(ctx context.Context, turn ports.Turn, ws orch.Wo
 	if !filepath.IsAbs(turn.Home) {
 		return ports.TurnResult{}, errors.Join(ports.ErrNotStarted, errors.New("private service folder required"))
 	}
+	hideStandIns(runtime.GOOS, ws)
 	cliTmp, _, err := newCLITmp()
 	if err != nil {
 		return ports.TurnResult{}, errors.Join(ports.ErrNotStarted, err)
 	}
 	defer os.RemoveAll(cliTmp) //nolint:errcheck // the run's own temporary directory
 	deny := append([]string{turn.Home, turn.Workdir, turn.CredentialHome, turn.CLIHome, turn.Journal}, turn.ToolDenyPaths...)
-	settings, mcp, cleanup, err := workSkillFiles(turn.Home, ws, deny, cliTmp, turn)
+	addEnv, hidden := hideEnv(runtime.GOOS, ws.Mode, e.env(turn))
+	settings, mcp, cleanup, err := workSkillFiles(turn.Home, ws, deny, cliTmp, turn, hidden...)
 	if err != nil {
 		return ports.TurnResult{}, errors.Join(ports.ErrNotStarted, err)
 	}
@@ -365,7 +458,7 @@ func (e *Executor) RunWorkspace(ctx context.Context, turn ports.Turn, ws orch.Wo
 	}
 	result, runErr := e.runProcess(runCtx, turn, events, bin, func(systemFile string) []string {
 		return workArgs(turn, systemFile, e.cfg.Bare, ws, settings, mcp)
-	}, dir, []string{"CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1", "CLAUDE_CODE_TMPDIR=" + cliTmp})
+	}, dir, append(addEnv, "CLAUDE_CODE_TMPDIR="+cliTmp))
 	if err := finish(runErr); err != nil && errors.Is(err, orch.ErrWorkspaceChanged) {
 		return ports.TurnResult{}, err
 	}

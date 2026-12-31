@@ -147,7 +147,7 @@ func (s *server) decideNative(ctx context.Context, t *thread, call nativeRequest
 		t.mu.Unlock()
 		return denied
 	}
-	parent, known := t.nativeParent(ctx, call, turn, serial)
+	parent, known := t.nativeParent(ctx, call, turn, serial, s.toolWait)
 	if !known {
 		t.mu.Unlock()
 		return denied
@@ -183,8 +183,9 @@ func (s *server) decideNative(ctx context.Context, t *thread, call nativeRequest
 }
 
 // nativeParent correlates child calls with stdout while an Agent invocation is outstanding. The turn is already bound,
-// and calls with no possible subagent do not have to wait for stdout. The caller holds the thread lock.
-func (t *thread) nativeParent(ctx context.Context, call nativeRequest, turn string, serial uint64) (string, bool) {
+// and calls with no possible subagent do not have to wait for stdout. The line may have come while the computer stood still, so it is
+// looked for once more when the time is over. The caller holds the thread lock.
+func (t *thread) nativeParent(ctx context.Context, call nativeRequest, turn string, serial uint64, limit time.Duration) (string, bool) {
 	use, announced := t.toolUses[call.ID]
 	if announced {
 		return use.parent, use.turn == serial && use.name == call.Tool && !use.result
@@ -193,13 +194,13 @@ func (t *thread) nativeParent(ctx context.Context, call nativeRequest, turn stri
 		return "", true
 	}
 
-	wait, cancel := context.WithTimeout(ctx, toolCorrelationTimeout)
+	wait, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	for wait.Err() == nil && t.turnSerial == serial && !t.interrupted && t.canSteer(turn) {
+	for ctx.Err() == nil && t.turnSerial == serial && !t.interrupted && t.canSteer(turn) {
 		if use, ok := t.toolUses[call.ID]; ok {
 			return use.parent, use.turn == serial && use.name == call.Tool && !use.result
 		}
-		if t.activeAgents == 0 {
+		if t.activeAgents == 0 || wait.Err() != nil {
 			break
 		}
 		changed := t.toolChanged

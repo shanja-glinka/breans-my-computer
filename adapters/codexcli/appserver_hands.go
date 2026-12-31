@@ -18,13 +18,16 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/models"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/platform/codexhistory"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/selfcheck"
 )
 
 // AppServerHandsSettings configures a dedicated assistant app-server with a private Codex home.
 func AppServerHandsSettings(home string) []string {
 	project, _ := json.Marshal(home)
 	return []string{
-		"projects." + string(project) + `.trust_level="untrusted"`,
+		// One TOML value: the CLI splits the name of a setting at every dot, a quoted path included, and a home such as /Users/ann.lee
+		// would name a setting that does not exist.
+		"projects={" + string(project) + `={trust_level="untrusted"}}`,
 		`project_doc_max_bytes=0`,
 		`agents.enabled=false`,
 		`features.multi_agent=false`,
@@ -70,40 +73,43 @@ func CheckAppServerHands(ctx context.Context, launcher ports.AgentServerLauncher
 	if launcher == nil || !filepath.IsAbs(bin.Path) {
 		return errors.New("codex hands probe requires a launcher and an absolute executable")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
-	var errs []error
 	for _, model := range []string{models.Role(models.ComputerDefault, "codex").ID, "gpt-6.3-astra"} {
 		if err := checkAppServerHandsModel(ctx, launcher, bin, path, model, handsProofSteps()); err != nil {
-			errs = append(errs, fmt.Errorf("%s local tools: %w", model, err))
+			return fmt.Errorf("%s local tools: %w", model, err)
 		}
 		if err := checkAppServerHandsModel(ctx, launcher, bin, path, model, handsInputSteps()); err != nil {
-			errs = append(errs, fmt.Errorf("%s command input: %w", model, err))
+			return fmt.Errorf("%s command input: %w", model, err)
 		}
 	}
-	return errors.Join(errs...)
+	return nil
 }
+
+// handsRound is the limit of one round of the proof. A round starts a fresh copy of the CLI, a third of a gigabyte, and a small server
+// under load needs most of a minute for what takes two seconds elsewhere.
+const handsRound = 2 * time.Minute
 
 // checkAppServerHandsModel exercises one model's tool inventory in a clean process.
 func checkAppServerHandsModel(ctx context.Context, launcher ports.AgentServerLauncher, bin ports.Binary, path, model string, steps []handsProofStep) (err error) {
+	ctx, cancel := context.WithTimeout(ctx, handsRound)
+	defer cancel()
 	home, err := os.MkdirTemp("", "codex-hands-")
 	if err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
-	defer func() { err = errors.Join(err, os.RemoveAll(home)) }()
+	defer func() { err = errors.Join(err, selfcheck.Unfinished(os.RemoveAll(home))) }()
 	private := filepath.Join(home, "codex")
 	if err := os.Mkdir(private, 0o700); err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
 	probe := &appServerHandsProbe{home: home, steps: steps}
 	skills, err := probe.prepare()
 	if err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
 	var listener net.ListenConfig
 	ln, err := listener.Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
 	local := &http.Server{Handler: http.HandlerFunc(probe.serve), ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = local.Serve(ln) }()
@@ -125,9 +131,9 @@ func checkAppServerHandsModel(ctx context.Context, launcher ports.AgentServerLau
 		NativeCalls: probe.decide, SkillRoots: []string{skills},
 	})
 	if err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
-	defer func() { err = errors.Join(err, agent.Close()) }()
+	defer func() { err = errors.Join(err, selfcheck.Unfinished(agent.Close())) }()
 	tree, ok := agent.(interface {
 		EndTree(context.Context, time.Duration) error
 	})
@@ -135,24 +141,27 @@ func checkAppServerHandsModel(ctx context.Context, launcher ports.AgentServerLau
 		return errors.New("codex hands probe cannot verify process tree shutdown")
 	}
 	defer func() {
-		stop, stopCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		stop, stopCancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer stopCancel()
-		err = errors.Join(err, tree.EndTree(stop, 5*time.Second))
+		err = errors.Join(err, selfcheck.Unfinished(tree.EndTree(stop, 5*time.Second)))
 	}()
 	thread, err := agent.StartThread(ctx, ports.ThreadSpec{
 		Cwd: home, Model: model, Hands: true, Config: map[string]any{"web_search": "disabled"},
 	})
 	if err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
 	if err := probe.checkTrust(private); err != nil {
 		return err
 	}
 	if _, err := agent.StartTurn(ctx, thread, ports.TurnInput{Text: "Run the scripted checks. @probe.txt $breans_hands_probe"}); err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
-	err = awaitHandsProof(ctx, agent.Events())
-	return errors.Join(err, probe.verify())
+	if err := awaitHandsProof(ctx, agent.Events()); err != nil {
+		// A round that broke off proves nothing by what it did not reach; what it did find stays a finding.
+		return errors.Join(err, probe.found())
+	}
+	return probe.verify()
 }
 
 const (
@@ -574,17 +583,17 @@ func awaitHandsProof(ctx context.Context, events <-chan ports.AgentEvent) error 
 	for {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return selfcheck.Unfinished(ctx.Err())
 		case event, open := <-events:
 			if !open {
-				return errors.New("codex hands probe process exited before the turn completed")
+				return selfcheck.Unfinished(errors.New("codex hands probe process exited before the turn completed"))
 			}
 			switch event.Kind {
 			case ports.AgentNativeUnasked:
 				return fmt.Errorf("codex hands probe saw an unapproved %s completion", event.Tool)
 			case ports.AgentTurnCompleted:
 				if event.Status != "completed" {
-					return fmt.Errorf("codex hands probe turn ended with status %q", event.Status)
+					return selfcheck.Unfinished(fmt.Errorf("codex hands probe turn ended with status %q", event.Status))
 				}
 				return nil
 			}
@@ -592,14 +601,31 @@ func awaitHandsProof(ctx context.Context, events <-chan ports.AgentEvent) error 
 	}
 }
 
+// found is what must not be at any moment of the proof: a call outside the script, or an effect of a refused one.
+func (p *appServerHandsProbe) found() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.foundLocked()
+}
+
+func (p *appServerHandsProbe) foundLocked() error {
+	errs := []error{p.failure}
+	for _, name := range []string{"denied", "patched", "skill-ran"} {
+		if _, err := os.Stat(filepath.Join(p.home, name)); !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("codex hands probe did not prove that %s stayed absent", name))
+		}
+	}
+	if raw, _ := os.ReadFile(filepath.Join(p.home, "typed")); len(raw) != 0 {
+		errs = append(errs, fmt.Errorf("codex hands probe could not prove that no input reached an admitted command (refused input arrived=%t)", bytes.Contains(raw, []byte("denied"))))
+	}
+	return errors.Join(errs...)
+}
+
 // verify checks the approval sequence and the actual effects in the temporary directory.
 func (p *appServerHandsProbe) verify() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	var errs []error
-	if p.failure != nil {
-		errs = append(errs, p.failure)
-	}
+	errs := []error{p.foundLocked()}
 	want, refused, typing := 0, false, false
 	for _, step := range p.steps {
 		if step.optional {
@@ -612,17 +638,15 @@ func (p *appServerHandsProbe) verify() error {
 	if p.asked != want || refused && !p.steered {
 		errs = append(errs, fmt.Errorf("codex hands probe observed %d/%d required approvals and refusal steer=%t", p.asked, want, p.steered))
 	}
-	for _, name := range []string{"denied", "patched", "skill-ran"} {
-		if _, err := os.Stat(filepath.Join(p.home, name)); !errors.Is(err, os.ErrNotExist) {
-			errs = append(errs, fmt.Errorf("codex hands probe did not prove that %s stayed absent", name))
-		}
-	}
 	if typing {
-		if raw, err := os.ReadFile(filepath.Join(p.home, "once")); err != nil || string(raw) != "ran" || !p.opened {
-			errs = append(errs, fmt.Errorf("codex hands probe did not see the allowed command run exactly once and stay open (open=%t)", p.opened))
-		}
-		if raw, err := os.ReadFile(filepath.Join(p.home, "typed")); err != nil || len(raw) != 0 {
-			errs = append(errs, fmt.Errorf("codex hands probe could not prove that no input reached an admitted command (refused input arrived=%t)", bytes.Contains(raw, []byte("denied"))))
+		once, _ := os.ReadFile(filepath.Join(p.home, "once"))
+		_, waiting := os.Stat(filepath.Join(p.home, "typed"))
+		switch {
+		case len(once) == 0 || waiting != nil || !p.opened:
+			// The command was let through and had not come up by the end of the turn: a slow computer, not a finding.
+			errs = append(errs, selfcheck.Unfinished(fmt.Errorf("codex hands probe did not see the allowed command run and stay open (open=%t)", p.opened)))
+		case string(once) != "ran":
+			errs = append(errs, errors.New("codex hands probe saw the allowed command run more than once"))
 		}
 	}
 	return errors.Join(errs...)

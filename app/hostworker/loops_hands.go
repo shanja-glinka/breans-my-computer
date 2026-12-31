@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/providerlogins"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
@@ -14,6 +15,35 @@ import (
 
 // ErrHandsUnavailable means the local executor cannot prove native approvals.
 var ErrHandsUnavailable = errors.New("assistant native approvals are unavailable")
+
+// ErrHandsChecking means the proof of native approvals is running now: the input that needs them waits for it in the queue.
+var ErrHandsChecking = errors.New("assistant native approvals are being checked")
+
+const (
+	// handsCheckEvery is the pause between two questions about a running proof: each question chooses a login anew.
+	handsCheckEvery = 3 * time.Second
+	// handsCheckWait is how long a conversation waits for the proof. A computer that needs longer answers without its files and commands:
+	// the person must not sit before a silent conversation until the input expires.
+	handsCheckWait = 90 * time.Second
+)
+
+// waitsForHands reports whether an input that needs native approvals stays in the queue, because err says that the computer proves them now:
+// the program has just started or has taken a new CLI. The next question comes after a pause, whatever wakes the session meanwhile, and
+// the messages behind the first one do not begin the wait anew.
+func (l *AssistantLoops) waitsForHands(s *loopSession, in *loopInput, err error) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !errors.Is(err, ErrHandsChecking) {
+		s.handsSince = time.Time{}
+		return false
+	}
+	now := l.cfg.Now()
+	if s.handsSince.IsZero() {
+		s.handsSince = now
+	}
+	in.nextTry = now.Add(handsCheckEvery)
+	return now.Sub(s.handsSince) < handsCheckWait
+}
 
 // releaseSkills removes only this process's projection after the CLI has stopped.
 func releaseSkills(root string, release func() error) func() error {

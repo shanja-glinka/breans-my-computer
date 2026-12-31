@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -858,8 +859,8 @@ func run() error {
 		TaskJournals: taskJournals,
 		// EXPERIMENTAL B0 (IMPL-072 P9): withholds work_handoff_v1.
 		WithholdHandoff: withholdHandoff,
-		Work:            workHost,
-		Gate:            gate, Program: program, Issues: issues,
+		Work:            workHost, StandIns: sandboxStandIns(runtime.GOOS),
+		Gate: gate, Program: program, Issues: issues,
 		Env: baseEnv, Concurrency: cfg.Concurrency, Fetcher: fetcher,
 		Credentials: credentials, Commands: commands, CommandWake: commandWake, UpdateWake: updateWake, Journal: journal, Instrumental: instrumental,
 		Transfers:    transferReadiness,
@@ -941,6 +942,9 @@ func run() error {
 	isolatedLive := !cfg.Fake && isolation != nil
 	if isolatedLive {
 		loops.Go(func(ctx context.Context) { worker.RetryUnavailable(ctx, 15*time.Second) })
+	}
+	if cfg.PersonalKeyRoot != "" && !cfg.Fake {
+		loops.Go(func(ctx context.Context) { worker.RetryProbes(ctx, hostworker.ProbePause) })
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {

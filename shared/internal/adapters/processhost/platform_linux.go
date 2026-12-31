@@ -60,25 +60,38 @@ func sessionProcessByPID(pid int) (sessionProcess, error) {
 	if err != nil {
 		return sessionProcess{}, err
 	}
-	// The name in parentheses can contain spaces and closing parentheses. The state follows its last parenthesis.
-	nameEnd := bytes.LastIndexByte(raw, ')')
-	fields := bytes.Fields(raw[nameEnd+1:])
-	if nameEnd < 0 || len(fields) < 20 {
-		return sessionProcess{}, errors.New("short process stat")
-	}
-	if string(fields[0]) == "Z" || string(fields[0]) == "X" {
-		return sessionProcess{}, nil
-	}
-	parent, parentErr := strconv.Atoi(string(fields[1]))
-	start, startErr := strconv.ParseInt(string(fields[19]), 10, 64)
-	if parentErr != nil || startErr != nil || start <= 0 {
-		return sessionProcess{}, errors.New("invalid pid or start time in process stat")
+	parent, start, alive, err := parseProcessStat(raw)
+	if err != nil || !alive {
+		return sessionProcess{}, err
 	}
 	info := stat.Sys().(*syscall.Stat_t)
 	return sessionProcess{
 		pid: pid, parent: parent, owned: int(info.Uid) == os.Geteuid() && linuxSessionOwner(dir),
 		identity: sessionIdentity{start: [2]int64{start}, inode: info.Ino},
 	}, nil
+}
+
+// parseProcessStat reads the parent and the start time out of /proc/<pid>/stat; alive is false for a process that has ended.
+//
+// The listing covers every process of the machine, so a start time is taken as the kernel gives it, however odd. Zero is ordinary: the
+// first processes of a container have it once the container has been restarted. A process older than the clock of its container is
+// printed as a number wrapped below zero, and the signed form keeps it before every process of ours.
+func parseProcessStat(raw []byte) (parent int, start int64, alive bool, err error) {
+	// The name in parentheses can contain spaces and closing parentheses. The state follows its last parenthesis.
+	nameEnd := bytes.LastIndexByte(raw, ')')
+	fields := bytes.Fields(raw[nameEnd+1:])
+	if nameEnd < 0 || len(fields) < 20 {
+		return 0, 0, false, errors.New("short process stat")
+	}
+	if string(fields[0]) == "Z" || string(fields[0]) == "X" {
+		return 0, 0, false, nil
+	}
+	parent, parentErr := strconv.Atoi(string(fields[1]))
+	ticks, startErr := strconv.ParseUint(string(fields[19]), 10, 64)
+	if parentErr != nil || startErr != nil {
+		return 0, 0, false, errors.New("invalid parent or start time in process stat")
+	}
+	return parent, int64(ticks), true, nil //nolint:gosec // G115: the wrap is meant, see above
 }
 
 func linuxSessionOwner(dir string) bool {

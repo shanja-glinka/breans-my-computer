@@ -38,7 +38,8 @@ func TestSmokeCodexGitInABox(t *testing.T) {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
-	git(repo, "init", "-q", "-b", "main")
+	git(repo, "init", "-q")
+	git(repo, "symbolic-ref", "HEAD", "refs/heads/main")
 	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +70,7 @@ func TestSmokeCodexGitInABox(t *testing.T) {
 	// Every status is the status of git itself; the commit says why it failed.
 	script := "git status --short; echo status=$?; git log --oneline -1; echo log=$?; git diff --stat >/dev/null; echo diff=$?; git cat-file -p HEAD:a.txt; echo show=$?; cat " + filepath.Join(gitDir, "config") + " >/dev/null 2>&1; echo readconfig=$?; cat " + filepath.Join(gitDir, "worktrees", "b1", "logs", "HEAD") + " >/dev/null 2>&1; echo readlogs=$?; git commit -q -am x; echo commit=$?"
 	run := func(gitReads, gitEnv []string) string {
-		ws := orch.WorkspaceProfile{Mode: workbridgev1.WorkspaceWrite, Folder: box, Session: session, ReadRoots: roots(), GitReads: gitReads, GitEnv: gitEnv, DenyGlobs: orch.WorkspaceDenyGlobs(), NoWriteGlobs: orch.WorkspaceNoWriteGlobs()}
+		ws := orch.WorkspaceProfile{Mode: workbridgev1.WorkspaceWrite, Folder: box, Session: session, ReadRoots: roots(), GitReads: gitReads, GitEnv: gitEnv, Program: nativeExecutable(codex), DenyGlobs: orch.WorkspaceDenyGlobs(), NoWriteGlobs: orch.WorkspaceNoWriteGlobs()}
 		if err := ws.Validate(); err != nil {
 			t.Fatalf("profile: %v", err)
 		}

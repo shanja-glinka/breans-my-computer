@@ -97,7 +97,7 @@ func helpText(need string, out personalv1.HelpRaiseResponse) (text string, faile
 	case personalv1.HelpTaskWaiting:
 		return "Дело не предложено: владельца уже ждут несколько таких карточек. Продолжай без него или дождись ответа на них.", true
 	case personalv1.HelpTaskOutdated:
-		return "Дело не предложено: программа на компьютере ещё не умеет принимать дела, она обновится сама. Пока продолжай без этого.", true
+		return "Дело не предложено: программа на компьютере ещё не закончила проверку или обновление. Обычно это несколько минут. Пока продолжай без этого.", true
 	case personalv1.HelpTaskText:
 		return "Дело не предложено: нужны короткое название в первой строке diagnosis и текст в instruction. Исправь и позови ещё раз.", true
 	}

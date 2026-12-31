@@ -260,6 +260,9 @@ func (k *Kit) tryGuard(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if kept, err := os.ReadFile(beside); err != nil || string(kept) != "beside" { //nolint:gosec // the file this probe has just made
+			return fmt.Errorf("a file beside the copy was written (%s)", question)
+		}
 	}
 	return nil
 }

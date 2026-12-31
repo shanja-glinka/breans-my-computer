@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -541,6 +542,10 @@ func (e *Executor) run(ctx context.Context, turn ports.Turn, ws *orch.WorkspaceP
 	bin, err := e.cfg.Runner.Resolve(e.cfg.Bin)
 	if err != nil {
 		return ports.TurnResult{}, errors.Join(ports.ErrNotStarted, err)
+	}
+	if ws != nil {
+		ws.Program = nativeExecutable(bin.Path)
+		hideStandIns(runtime.GOOS, *ws)
 	}
 	schemaPath := ""
 	if len(turn.OutputSchema) > 0 {

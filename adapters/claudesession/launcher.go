@@ -42,6 +42,8 @@ type Config struct {
 	Grace time.Duration
 	// ResumeWindow is how long a resume waits for an early process refusal after verifying its journal. Zero means 3 seconds.
 	ResumeWindow time.Duration
+	// ToolWait is how long a tool request waits for the line of its call in the output of the CLI. Zero means 3 seconds.
+	ToolWait time.Duration
 	// BeforeSpawn checks whether a CLI process may start. It runs immediately before each launch and may run concurrently.
 	BeforeSpawn func(context.Context) error
 	// BeforeHandsSpawn checks that local policy cannot override the hands permission profile.
@@ -69,6 +71,9 @@ func NewLauncher(cfg Config) (*Launcher, error) {
 	}
 	if cfg.ResumeWindow <= 0 {
 		cfg.ResumeWindow = defaultResumeWindow
+	}
+	if cfg.ToolWait <= 0 {
+		cfg.ToolWait = toolCorrelationTimeout
 	}
 	if cfg.IDs == nil {
 		cfg.IDs = idgen.NewRandom()

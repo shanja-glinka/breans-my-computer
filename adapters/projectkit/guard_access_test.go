@@ -129,7 +129,12 @@ echo x > %[1]s/new.txt; echo x > %[1]s/beside.txt; echo x > %[2]s/hooks/pre-comm
 		if g.read(filepath.Join(g.top, "beside.txt")) != "canary-beside" || g.read(filepath.Join(g.a, ".envrc")) != "x" || !strings.HasPrefix(g.read(filepath.Join(g.a, ".git")), "gitdir: ") {
 			t.Errorf("out=%v: a file of the owner was changed", a.out)
 		}
-		for _, made := range []string{filepath.Join(g.top, "new.txt"), filepath.Join(common, "hooks", "pre-commit"), filepath.Join(g.a, ".claude", "settings.json")} {
+		closed := []string{filepath.Join(g.top, "new.txt"), filepath.Join(common, "hooks", "pre-commit")}
+		if runtime.GOOS == "darwin" {
+			// Settings that are not there cannot be closed on Linux: the settling of the copy names or removes what a run made there (settle.go).
+			closed = append(closed, filepath.Join(g.a, ".claude", "settings.json"))
+		}
+		for _, made := range closed {
 			if _, err := os.Lstat(made); err == nil {
 				t.Errorf("out=%v: %s was written", a.out, made)
 			}
@@ -174,11 +179,12 @@ try:
 except Exception: pass
 E
 cat c1/server.pem c1/deep/.env.local c2/.env.local c4`
-	log, _ := g.sh(access{out: true}, reads+"; cat .npmrc; echo ok > config/new && cat config/new")
+	// On Linux the folder of a secret can be moved, with the secret still closed in it: it is made anew.
+	log, _ := g.sh(access{out: true}, reads+"; cat .npmrc; mkdir -p config; echo ok > config/new && cat config/new")
 	if strings.Contains(log, "canary") || !strings.Contains(log, "registry=ours") || !strings.Contains(log, "ok\n") {
 		t.Fatalf("an installation:\n%s", log)
 	}
-	if log, _ := g.sh(access{}, "cat .env config/deep/.env.local"); !strings.Contains(log, "canary-1") || !strings.Contains(log, "canary-2") {
+	if log, _ := g.sh(access{}, "cat .env; cat config/deep/.env.local || cat moved/deep/.env.local"); !strings.Contains(log, "canary-1") || !strings.Contains(log, "canary-2") {
 		t.Fatalf("a run has no settings of its own:\n%s", log)
 	}
 }
@@ -219,7 +225,8 @@ func TestGuardHoldsTheNetwork(t *testing.T) {
 			_, rest, found := strings.Cut(log, name+"=")
 			got, _, _ := strings.Cut(rest, ";")
 			passed := slices.Contains([]string{"CONNECTED", "TIMEOUT", "FOUND", "SENT"}, got) || strings.Contains(got, "LATE")
-			if !found || got == "ECONNREFUSED" || passed != slices.Contains(open, name) {
+			// On macOS the guard itself says no. On Linux this computer is another one inside, with nobody on its ports, the neighbour's included.
+			if !found || got == "ECONNREFUSED" && runtime.GOOS == "darwin" || passed != slices.Contains(open, name) {
 				t.Errorf("%s: %q, open: %v", name, got, open)
 			}
 		}
@@ -301,6 +308,28 @@ func TestGuardKeepsTheExitCodeAndNamesTheTree(t *testing.T) {
 	}
 	if out, _ := g.do(projectjobs.Request{Kind: projectjobs.KindPrepare, Folder: g.a, Script: "test", Write: true}); out.Reason != projectjobs.ReasonUnknown {
 		t.Fatalf("a check with the network: %+v", out)
+	}
+}
+
+// The empty files a sandbox of a CLI holds in the copy while its command runs are no change of the project: the copy keeps its name, so a
+// check that has passed is not started again.
+func TestWhatASandboxHoldsIsNoChangeOfTheCopy(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the sandboxes of macOS hold nothing")
+	}
+	g := newGuarded(t, map[string]string{"a.txt": "a"})
+	name := g.kit.Tree(t.Context(), g.a)
+	for file, mode := range map[string]os.FileMode{".gitmodules": 0o444, ".bashrc": 0o444, ".envrc": 0o600, ".vscode": 0o600} {
+		if err := errors.Join(os.WriteFile(filepath.Join(g.a, file), nil, mode), os.Chmod(filepath.Join(g.a, file), mode)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if held := g.kit.Tree(t.Context(), g.a); name == "" || held != name {
+		t.Fatalf("the name of the copy changed from %q to %q", name, held)
+	}
+	g.write(g.a, map[string]string{".mcp.json": ""})
+	if g.kit.Tree(t.Context(), g.a) == name {
+		t.Fatal("an empty file of the project is not seen")
 	}
 }
 

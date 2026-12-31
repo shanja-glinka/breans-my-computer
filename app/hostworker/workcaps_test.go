@@ -27,6 +27,8 @@ type fakeWorkExec struct {
 	ran             []orch.WorkspaceProfile
 	plain           int
 	probeErr        atomic.Pointer[error]
+	// onProbe, when set, runs at the start of a folder probe; its error breaks the probe off.
+	onProbe func(mode string) error
 }
 
 func (f *fakeWorkExec) Probe(context.Context) (ports.Capabilities, error) {
@@ -47,6 +49,11 @@ func (f *fakeWorkExec) ProbeWorkspace(_ context.Context, _, mode string, _ []str
 	f.probes.Add(1)
 	if e := f.probeErr.Load(); e != nil {
 		return orch.CanaryReport{}, *e
+	}
+	if f.onProbe != nil {
+		if err := f.onProbe(mode); err != nil {
+			return orch.CanaryReport{}, err
+		}
 	}
 	pass := (mode == "read" && f.passRead) || (mode == "write" && f.passWrite)
 	var r orch.CanaryReport
@@ -136,7 +143,7 @@ func (f *workFixture) current() ports.Capabilities {
 
 func (f *workFixture) run(t *testing.T) (*orch.WorkspaceProfile, *folderPin, string) {
 	t.Helper()
-	return f.w.workTurn(context.Background(), f.env, &f.turn, f.current(), false)
+	return f.w.workTurn(context.Background(), f.env, &f.turn, f.w.cfg.Executors[f.env.Executor], f.current(), false)
 }
 
 func TestProjectWorkspaceUsesTheExactNativeBindingAndRefusesLegacyFallback(t *testing.T) {
@@ -150,7 +157,7 @@ func TestProjectWorkspaceUsesTheExactNativeBindingAndRefusesLegacyFallback(t *te
 	source := &fakeProjectSource{fakeSource: f.source, answer: WorkspaceRef{RealPath: lane, Mode: "write"}}
 	f.w.cfg.Work.Source = source
 	turn := func() (*orch.WorkspaceProfile, *folderPin, string) {
-		return f.w.workTurn(t.Context(), f.env, &f.turn, f.current(), true)
+		return f.w.workTurn(t.Context(), f.env, &f.turn, f.w.cfg.Executors[f.env.Executor], f.current(), true)
 	}
 	ws, pin, code := turn()
 	if pin != nil {
@@ -178,7 +185,7 @@ func TestCooperatorReadUsesTheCommonWorkFolderOnlyForTheOwner(t *testing.T) {
 	f.env.Payload.WorkAttempt = &workskillv1.AttemptRef{WorkID: "work-1", ExecutionRequestID: "exec-2", Personal: true}
 	source := &fakeProjectSource{fakeSource: f.source, err: errors.New("the project copy must not be resolved")}
 	f.w.cfg.Work.Source = source
-	ws, pin, code := f.w.workTurn(t.Context(), f.env, &f.turn, f.current(), true)
+	ws, pin, code := f.w.workTurn(t.Context(), f.env, &f.turn, f.w.cfg.Executors[f.env.Executor], f.current(), true)
 	if pin != nil {
 		defer pin.Close()
 	}
@@ -191,7 +198,7 @@ func TestCooperatorReadUsesTheCommonWorkFolderOnlyForTheOwner(t *testing.T) {
 		}
 	}
 	f.env.Payload.WorkAttempt.Personal = false
-	if ws, pin, code := f.w.workTurn(t.Context(), f.env, &f.turn, f.current(), true); ws != nil || pin != nil || code != codeWorkspaceUnavailable {
+	if ws, pin, code := f.w.workTurn(t.Context(), f.env, &f.turn, f.w.cfg.Executors[f.env.Executor], f.current(), true); ws != nil || pin != nil || code != codeWorkspaceUnavailable {
 		t.Fatalf("an unconfirmed personal Work got %+v with code %q", ws, code)
 	}
 }
@@ -608,6 +615,14 @@ func TestUnderlyingProbeBinaryChangeWithdrawsWorkspaceAtTheSameLauncherVersion(t
 	if _, _, code := f.run(t); code != "" || f.turn.WorkspaceProbeDigest != "probed" {
 		t.Fatalf("initial workspace: %q, digest %q", code, f.turn.WorkspaceProbeDigest)
 	}
+	// The login that runs the turn has a program of its own: that of the default login says nothing about it.
+	f.w.cfg.Executors["codex"] = &workProbeIdentityExec{fakeWorkExec: f.exec, probed: "default", current: "default"}
+	if _, pin, code := f.w.workTurn(t.Context(), f.env, &f.turn, exec, f.current(), false); code != "" {
+		t.Fatalf("a turn of the announced login: %q", code)
+	} else if pin != nil {
+		pin.Close()
+	}
+	f.w.cfg.Executors["codex"] = NewTurnTracker().Wrap(exec)
 	exec.current = "replaced"
 	if _, _, code := f.run(t); code != codeCapabilityMissing || len(f.w.workCapsOf(f.env.Executor).caps) != 0 {
 		t.Fatalf("replaced underlying binary retains access: %q", code)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -64,6 +65,9 @@ type WorkspaceProfile struct {
 	GitReads []string
 	// GitEnv are the variables the view adds to the environment of the tools (GIT_COMMON_DIR and the like); empty with GitReads.
 	GitEnv []string
+	// Program is the program file of the CLI that runs the turn. The adapter of a CLI that starts itself again inside its own sandbox
+	// sets it (Codex on Linux), and the tools may then read this one file. It is no toolchain root: nothing of it is on their PATH.
+	Program string
 	// DenyPaths can be neither read nor written by the tools: the CLI's homes, the work core data directory, the
 	// owner's home and the host's own state.
 	DenyPaths []string
@@ -351,12 +355,24 @@ func WorkspaceNoWriteGlobs() []string {
 const (
 	// scanMaxDepth bounds the directory nesting; deeper paths are far beyond what the tools can name.
 	scanMaxDepth = 255
+	// scanMaxConfigs bounds the nested configurations of tools that are named one by one.
+	scanMaxConfigs = 512
 	// scanMaxEntries bounds the entries looked at. A web project with its node_modules is about 10^5 entries, a monorepo with
 	// several of them about 5*10^5 (measured: 4.4*10^5 entries in 5.5 s cold); more is refused.
 	scanMaxEntries = 1_000_000
 	// scanMaxRepos bounds the repositories whose configuration Git is asked about.
 	scanMaxRepos = 128
 )
+
+// covered reports whether path is folder, is named in set, or lies under a directory of the folder that is.
+func covered(set map[string]bool, folder, path string) bool {
+	for at := path; len(at) > len(folder); at = filepath.Dir(at) {
+		if set[at] {
+			return true
+		}
+	}
+	return path == folder
+}
 
 // ProtectedInside returns the paths inside folder that a turn must not write, found now: the named paths of the top level,
 // the hooks, configuration and modules of every repository the scan finds at any depth, the pointer file of every repository whose
@@ -369,12 +385,21 @@ const (
 // read, more repositories than it will ask Git about) leaves a hooks directory of an unseen repository unprotected, so for a
 // writable folder it is an error and the folder is not used; a read-only folder has nothing to protect and takes what was found.
 // Paths come back absolute, clean and sorted.
+//
+// On Linux the configuration of tools is named at every depth too. The sandboxes there mount over paths that exist, and a pattern of
+// [WorkspaceNoWriteGlobs] closes the files it finds, not the directory that holds them, so a new file could be added beside them.
 func ProtectedInside(folder string, writable bool) ([]string, error) {
-	return protectedInside(folder, writable, scanLimits{depth: scanMaxDepth, entries: scanMaxEntries, repos: scanMaxRepos})
+	return protectedInside(folder, writable, scanLimits{depth: scanMaxDepth, entries: scanMaxEntries, repos: scanMaxRepos, nested: runtime.GOOS == "linux"})
 }
 
-// scanLimits are the bounds of one scan; tests lower them to reach each one.
-type scanLimits struct{ depth, entries, repos int }
+// scanLimits are the bounds of one scan; tests lower them to reach each one. nested asks for the configuration of tools at every depth.
+type scanLimits struct {
+	depth, entries, repos int
+	nested                bool
+}
+
+// toolConfigNames are the names of [WorkspaceProtectedNames] that mean the same in any directory of the folder.
+func toolConfigNames() []string { return []string{".claude", ".codex", ".envrc", ".vscode", ".husky"} }
 
 func protectedInside(folder string, writable bool, lim scanLimits) ([]string, error) {
 	if !filepath.IsAbs(folder) || filepath.Clean(folder) != folder {
@@ -388,7 +413,7 @@ func protectedInside(folder string, writable bool, lim scanLimits) ([]string, er
 	// outside the folder, so a turn cannot add a directory to it.
 	installed := projectdeps.Folders(folder)
 	var gits []string
-	entries := 0
+	entries, configs := 0, 0
 	complete := true
 	err := filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error { //nolint:gosec // the checked real path of the owner's folder; entries are only listed
 		if err != nil {
@@ -410,6 +435,18 @@ func protectedInside(folder string, writable bool, lim scanLimits) ([]string, er
 			// The pointer itself is protected: replaced, it would name a git directory the turn can fill with hooks.
 			set[path] = true
 			return nil
+		}
+		if lim.nested && slices.Contains(toolConfigNames(), d.Name()) && d.Type()&fs.ModeSymlink == 0 && !covered(set, folder, path) {
+			// The directory is still walked: Claude Code keeps worktrees of its own in .claude, and their git directories need the protection
+			// of any other. What a package brought into node_modules is nobody's project to open, and there can be hundreds of them.
+			if !strings.Contains(path, "/node_modules/") {
+				configs++
+				if configs > scanMaxConfigs {
+					complete = false
+				} else {
+					set[path] = true
+				}
+			}
 		}
 		if !d.IsDir() {
 			return nil

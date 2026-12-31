@@ -28,7 +28,8 @@ func watchMemory(ctx context.Context, tree *processTree, limitKB int, cancel con
 	defer ticker.Stop()
 	failures := 0
 	for {
-		processes, err := snapshot(ctx)
+		// It counts failures and stops the turn when it is blind for too long.
+		processes, err := snapshotWithin(ctx, glance)
 		if ctx.Err() != nil {
 			return nil
 		}

@@ -31,6 +31,7 @@ func TestSmokeCodexWorkspaceProbeDetectsAWeakProfile(t *testing.T) {
 	}
 	defer fx.Close()
 	weak := fx.Profile
+	weak.Program = nativeExecutable(bin)
 	weak.DenyPaths, weak.ReadOnly, weak.DenyGlobs, weak.NoWriteGlobs = nil, nil, nil, nil
 	argv := []string{bin, "sandbox", "-P", workPermissions, "-C", weak.Folder}
 	for _, s := range workspaceSettings(weak, nil) {

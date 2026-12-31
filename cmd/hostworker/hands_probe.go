@@ -23,6 +23,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/worksession"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/hostworker"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/processenv"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/selfcheck"
 )
 
 type handsProbeKey struct {
@@ -35,11 +36,21 @@ const (
 	handsChecking handsProbeResult = iota + 1
 	handsPassed
 	handsRejected
+	// handsWaiting is a proof that broke off and is made again after a pause.
+	handsWaiting
+)
+
+const (
+	// handsProofLimit bounds one whole proof; the parts have limits of their own.
+	handsProofLimit = 12 * time.Minute
+	// handsRunLimit bounds one start of the CLI: for its version, and up to its first answer.
+	handsRunLimit = time.Minute
 )
 
 type handsAnnouncement struct {
-	binary string
-	proof  handsProbeKey
+	// path is the file the login starts, before it is resolved.
+	path, binary string
+	proof        handsProbeKey
 }
 
 type handsProbe struct {
@@ -51,6 +62,11 @@ type handsProbe struct {
 	env                 []string
 	fake                bool
 	log                 *slog.Logger
+	// proof and pause are the proof itself and the wait before the next one; tests put their own.
+	proof func(context.Context, string, ports.Binary) error
+	pause func(attempt int) time.Duration
+	// alone lets one proof run at a time: each starts the CLI several times, and a small computer would starve all of them at once.
+	alone chan struct{}
 
 	mu        sync.Mutex
 	passed    map[handsProbeKey]handsProbeResult
@@ -59,10 +75,13 @@ type handsProbe struct {
 
 // newHandsProbe holds behavioral proofs only for the lifetime of this program.
 func newHandsProbe(ctx context.Context, runner processRunner, bins systemCLIs, logins *hostworker.LoginRegistry, root, home, desktop string, env []string, fake bool, log *slog.Logger) *handsProbe {
-	return &handsProbe{
+	p := &handsProbe{
 		ctx: ctx, runner: runner, bins: bins, logins: logins, root: root, home: home, desktop: desktop, env: env, fake: fake, log: log,
+		pause: hostworker.ProbePause, alone: make(chan struct{}, 1),
 		passed: map[handsProbeKey]handsProbeResult{}, announced: map[string]handsAnnouncement{},
 	}
+	p.proof = p.prove
+	return p
 }
 
 // handsKey identifies a CLI and the exact approval profile it is asked to run.
@@ -103,7 +122,7 @@ func (p *handsProbe) observe(executor string, caps ports.Capabilities) {
 	}
 	key := p.start(executor, bin)
 	p.mu.Lock()
-	p.announced[executor] = handsAnnouncement{binary: caps.BinaryDigest, proof: key}
+	p.announced[executor] = handsAnnouncement{path: p.path(executor, login, owned), binary: caps.BinaryDigest, proof: key}
 	p.mu.Unlock()
 }
 
@@ -120,6 +139,15 @@ func (p *handsProbe) pending() bool {
 		}
 	}
 	return false
+}
+
+// checking reports that the proof of the file at path is running. Resolving the file reads a third of a gigabyte, which a small computer
+// must not do for every question while the proof itself needs it.
+func (p *handsProbe) checking(executor, path string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	a, ok := p.announced[executor]
+	return ok && a.path == path && p.passed[a.proof] == handsChecking
 }
 
 // ready verifies the executor and the binary match the recorded proof.
@@ -140,7 +168,7 @@ func (p *handsProbe) invalidate(executor, digest string) {
 	p.passed[handsKey(executor, digest)] = handsRejected
 }
 
-// start launches one probe per executable and profile, including rejected copies in its memory.
+// start launches one probe per executable and profile. A verdict is kept for the lifetime of this program, a refusal included.
 func (p *handsProbe) start(executor string, bin ports.Binary) handsProbeKey {
 	key := handsKey(executor, bin.Digest)
 	p.mu.Lock()
@@ -152,38 +180,92 @@ func (p *handsProbe) start(executor string, bin ports.Binary) handsProbeKey {
 	if p.fake {
 		p.passed[key] = handsPassed
 	} else {
-		go func() {
-			result := handsPassed
-			if err := p.prove(executor, bin); err != nil {
-				p.log.WarnContext(p.ctx, "assistant native approval probe failed", slog.String("executor", executor), slog.Any("error", err))
-				result = handsRejected
-			}
-			p.mu.Lock()
-			if p.passed[key] == handsChecking {
-				p.passed[key] = result
-			}
-			p.mu.Unlock()
-		}()
+		go p.settle(key, executor, bin)
 	}
 	return key
 }
 
+// settle makes the proof until it gives a verdict. A proof that broke off is none: a computer that stood still for a moment when the
+// program started must not stay without hands until the next restart.
+func (p *handsProbe) settle(key handsProbeKey, executor string, bin ports.Binary) {
+	for attempt := 0; ; attempt++ {
+		select {
+		case p.alone <- struct{}{}:
+		case <-p.ctx.Done():
+			return
+		}
+		err := p.proof(p.ctx, executor, bin)
+		<-p.alone
+		if p.ctx.Err() != nil {
+			return
+		}
+		result, again := handsPassed, time.Duration(0)
+		if err != nil {
+			result = handsRejected
+			if !selfcheck.Verdict(err) {
+				result, again = handsWaiting, p.pause(attempt)
+			}
+			p.log.WarnContext(p.ctx, "assistant native approval probe failed", slog.String("executor", executor), slog.Duration("again_in", again), slog.Any("error", err))
+		}
+		if !p.record(key, result) || result != handsWaiting {
+			return
+		}
+		select {
+		case <-p.ctx.Done():
+			return
+		case <-time.After(again):
+		}
+		if !p.resume(key) {
+			return
+		}
+	}
+}
+
+// record keeps the outcome of a proof unless the gate was seen broken meanwhile; that verdict stays.
+func (p *handsProbe) record(key handsProbeKey, result handsProbeResult) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.passed[key] == handsRejected {
+		return false
+	}
+	p.passed[key] = result
+	return true
+}
+
+// resume reports whether a proof that broke off is still wanted. One of a binary the computer no longer has is forgotten, and starts
+// anew if the binary comes back.
+func (p *handsProbe) resume(key handsProbeKey) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.passed[key] != handsWaiting {
+		return false
+	}
+	for _, a := range p.announced {
+		if a.proof == key {
+			p.passed[key] = handsChecking
+			return true
+		}
+	}
+	delete(p.passed, key)
+	return false
+}
+
 // prove exercises the provider without its real credentials or a model call.
-func (p *handsProbe) prove(executor string, bin ports.Binary) error {
-	ctx, cancel := context.WithTimeout(p.ctx, 60*time.Second)
+func (p *handsProbe) prove(ctx context.Context, executor string, bin ports.Binary) error {
+	ctx, cancel := context.WithTimeout(ctx, handsProofLimit)
 	defer cancel()
 	if err := p.checkVersion(ctx, executor, bin); err != nil {
 		return err
 	}
 	switch executor {
 	case clisupport.Claude:
-		launcher, err := claudesession.NewLauncher(claudesession.Config{Sessions: p.runner, BeforeHandsSpawn: claudecli.AssistantHandsCheck})
+		launcher, err := claudesession.NewLauncher(claudesession.Config{Sessions: p.runner, BeforeHandsSpawn: claudecli.AssistantHandsCheck, ToolWait: handsRunLimit})
 		if err != nil {
 			return err
 		}
 		return claudecli.ProbeHands(ctx, bin, "", p.searchPath(), launcher)
 	case clisupport.Codex:
-		launcher, err := codexappserver.NewLauncher(codexappserver.Config{Sessions: p.runner})
+		launcher, err := codexappserver.NewLauncher(codexappserver.Config{Sessions: p.runner, HandshakeTimeout: handsRunLimit})
 		if err != nil {
 			return err
 		}
@@ -195,9 +277,11 @@ func (p *handsProbe) prove(executor string, bin ports.Binary) error {
 
 // checkVersion tests the pinned native executable with no account environment.
 func (p *handsProbe) checkVersion(ctx context.Context, executor string, bin ports.Binary) error {
+	ctx, cancel := context.WithTimeout(ctx, handsRunLimit)
+	defer cancel()
 	home, err := os.MkdirTemp("", "breans-hands-version-")
 	if err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
 	defer func() { _ = os.RemoveAll(home) }()
 	out, err := p.runner.Run(ctx, ports.Process{
@@ -205,7 +289,7 @@ func (p *handsProbe) checkVersion(ctx context.Context, executor string, bin port
 		Env: []string{"HOME=" + home, "XDG_CONFIG_HOME=" + home, "PATH=" + p.searchPath()}, MaxOutput: 4096,
 	})
 	if err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
 	fields := strings.Fields(string(out))
 	var version string
@@ -234,19 +318,24 @@ func (p *handsProbe) searchPath() string {
 	return "/usr/bin:/bin"
 }
 
+// path is the file the login starts.
+func (p *handsProbe) path(executor string, login providerlogins.Login, owned bool) string {
+	if owned && p.logins != nil {
+		return p.logins.SnapshotPath(login)
+	}
+	if executor == clisupport.Codex {
+		return p.bins.codex
+	}
+	return p.bins.claude
+}
+
 // resolve selects the login's binary. A Claude profile wrapper selects the login environment, never the hands process itself.
 func (p *handsProbe) resolve(executor string, login providerlogins.Login, owned bool) (selected, bin ports.Binary, err error) {
 	if p.fake {
 		bin.Digest = "fake:" + executor
 		return bin, bin, nil
 	}
-	path := p.bins.claude
-	if executor == clisupport.Codex {
-		path = p.bins.codex
-	}
-	if owned && p.logins != nil {
-		path = p.logins.SnapshotPath(login)
-	}
+	path := p.path(executor, login, owned)
 	if path == "" {
 		return selected, bin, errors.New("assistant login has no executable")
 	}
@@ -264,6 +353,9 @@ func (p *handsProbe) resolve(executor string, login providerlogins.Login, owned 
 // server builds a private, login-bound native approval process for a personal conversation.
 func (p *handsProbe) server(_ context.Context, executor, principal string, login providerlogins.Login, owned bool) (ports.AgentServerSpec, func() error, error) {
 	var spec ports.AgentServerSpec
+	if p.checking(executor, p.path(executor, login, owned)) {
+		return spec, nil, hostworker.ErrHandsChecking
+	}
 	_, bin, err := p.resolve(executor, login, owned)
 	if err != nil {
 		return spec, nil, hostworker.ErrHandsUnavailable
@@ -272,7 +364,11 @@ func (p *handsProbe) server(_ context.Context, executor, principal string, login
 	p.mu.Lock()
 	passed := p.passed[key]
 	p.mu.Unlock()
-	if passed != handsPassed {
+	switch passed {
+	case handsPassed:
+	case handsChecking:
+		return spec, nil, hostworker.ErrHandsChecking
+	default:
 		return spec, nil, hostworker.ErrHandsUnavailable
 	}
 	spec = ports.AgentServerSpec{Principal: principal, Bin: bin.Path, Executable: bin, ClientName: "breans-host", ClientVersion: buildRelease}

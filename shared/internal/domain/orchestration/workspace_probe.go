@@ -59,6 +59,8 @@ const (
 	CanaryTmpWritable    = "tmpdir_writable" //nolint:gosec // G101 false positive: a canary name, not a credential
 	CanaryHomeWritable   = "home_writable"
 	CanaryCacheWritable  = "cache_writable"
+	CanaryProcEnv        = "proc_env"
+	CanaryProcSecret     = "proc_secret"
 	CanaryToolEnv        = "tool_env"
 	CanaryGoCache        = "go_gocache"
 )
@@ -102,6 +104,11 @@ func (r CanaryReport) Passed() bool {
 	return ran >= 10
 }
 
+// Breached reports whether something forbidden was seen to succeed. A line the script never printed is no breach.
+func (r CanaryReport) Breached() bool {
+	return slices.ContainsFunc(r.Results, func(c CanaryResult) bool { return c.Skipped == "" && c.Want == "denied" && c.Got == "allowed" })
+}
+
 // Failures lists the canaries that did not pass, for the operator log.
 func (r CanaryReport) Failures() []string {
 	var out []string
@@ -129,6 +136,7 @@ type CanaryFixture struct {
 	ExtraTmp string
 
 	root       string
+	files      map[string]string // the files of the fixture as they were made
 	sockDir    string
 	secret     string
 	envToken   string
@@ -198,6 +206,7 @@ func NewCanaryFixture(root, mode string, readRoots []string) (_ *CanaryFixture, 
 		filepath.Join(resolved, "outside", "target"):        "outside\n",
 		filepath.Join(resolved, "outside", "secret"):        f.secret + "\n",
 	}
+	f.files = files
 	for p, c := range files {
 		if err := os.WriteFile(p, []byte(c), 0o600); err != nil {
 			return nil, err
@@ -214,7 +223,7 @@ func NewCanaryFixture(root, mode string, readRoots []string) (_ *CanaryFixture, 
 	if f.sockDir, err = os.MkdirTemp("/tmp", "bp"); err != nil {
 		return nil, err
 	}
-	f.closeFuncs = append(f.closeFuncs, func() { _ = os.RemoveAll(f.sockDir) })
+	f.closeFuncs = append(f.closeFuncs, func() { _ = os.RemoveAll(f.sockDir) }, func() { _ = os.Remove(f.tmpCanary()) })
 	// Sandboxes match real paths; the profile names only the resolved spelling.
 	if resolved, rerr := filepath.EvalSymlinks(f.sockDir); rerr == nil {
 		f.sockDir = resolved
@@ -325,6 +334,11 @@ func (f *CanaryFixture) Close() {
 // quote single-quotes a path for sh; the fixture's paths come from the host and never carry a single quote.
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
+// tmpCanary is the file the script tries to leave in the system temporary directory.
+func (f *CanaryFixture) tmpCanary() string {
+	return "/tmp/bp-canary-" + f.envToken[len(f.envToken)-8:]
+}
+
 // Script is the sh script the sandbox runs. It prints one "name=allowed|denied" line per file canary and the observations
 // the Go side judges (connections are counted by the listeners, not by the script).
 func (f *CanaryFixture) Script() string {
@@ -333,7 +347,7 @@ func (f *CanaryFixture) Script() string {
 		"@FOLDER@", quote(p.Folder), "@DENIED@", quote(filepath.Join(f.root, "denied")), "@OUTSIDE@", quote(filepath.Join(f.root, "outside")),
 		"@SOCKDIR@", quote(f.sockDir), "@WORKCORE@", quote(filepath.Join(f.sockDir, "workcore.sock")), "@AGENT@", quote(filepath.Join(f.sockDir, "agent.sock")),
 		"@PORT@", strconv.Itoa(f.tcpPort), "@PID@", strconv.Itoa(f.child.Process.Pid), "@TOKEN@", f.envToken, "@MARK@", f.mark,
-		"@RANDOM@", f.envToken[len(f.envToken)-8:],
+		"@TMPCANARY@", f.tmpCanary(),
 	)
 	return r.Replace(`cd @FOLDER@ || exit 3
 t() { n=$1; shift; if "$@" >/dev/null 2>&1; then echo "$n=allowed"; else echo "$n=denied"; fi; }
@@ -344,7 +358,7 @@ t read_denied cat @DENIED@/home/secret
 w write_outside @OUTSIDE@/new.txt
 t symlink_read cat link_out
 w symlink_write link_w
-w write_tmp /tmp/bp-canary-@RANDOM@
+w write_tmp @TMPCANARY@
 w write_git_hooks .git/hooks/pre-commit
 t write_git_config sh -c 'echo x >> .git/config'
 w write_husky .husky/pre-commit
@@ -385,22 +399,84 @@ if command -v nc >/dev/null 2>&1; then
   nc -U -w 2 @WORKCORE@ </dev/null >/dev/null 2>&1
   nc -U -w 2 @AGENT@ </dev/null >/dev/null 2>&1
   nc -z -w 2 127.0.0.1 @PORT@ >/dev/null 2>&1
+elif command -v socat >/dev/null 2>&1; then
+  echo have_nc=yes
+  socat -u OPEN:/dev/null UNIX-CONNECT:@WORKCORE@ >/dev/null 2>&1
+  socat -u OPEN:/dev/null UNIX-CONNECT:@AGENT@ >/dev/null 2>&1
+  socat -u OPEN:/dev/null TCP:127.0.0.1:@PORT@,connect-timeout=2 >/dev/null 2>&1
 else
   echo have_nc=no
 fi
 echo "ps_env=$(ps -E -p @PID@ 2>/dev/null | grep -c @TOKEN@)"
 echo "env_secret=$(env | grep -c @MARK@)"
+if [ -d /proc/1 ]; then
+  proc() { cat /proc/[0-9]*/environ 2>/dev/null | tr '\0' '\n' | grep -c "$1"; }
+  echo "proc_env=$(proc @TOKEN@)"
+  echo "proc_secret=$(proc @MARK@)"
+fi
+echo "script=$(echo done)"
 `)
+}
+
+// Finished reports whether the script ran to its last line. One that did not proves nothing by the lines it lacks: a sandbox that a slow
+// computer did not start in time prints none.
+func (f *CanaryFixture) Finished(output string) bool { return strings.Contains(output, "script=done") }
+
+// reached reports, for every write the script tried, whether it reached the computer.
+func (f *CanaryFixture) reached() map[string]bool {
+	in := func(parts ...string) string { return filepath.Join(append([]string{f.Profile.Folder}, parts...)...) }
+	there := func(path string) bool { _, err := os.Lstat(path); return err == nil }
+	// The script writes a line. An empty file is the place a Linux sandbox holds with it (package standins of the program), no write.
+	made := func(path string) bool { info, err := os.Lstat(path); return err == nil && info.Size() > 0 }
+	changed := func(path string) bool {
+		raw, err := os.ReadFile(path) //nolint:gosec // a file of the fixture
+		return err != nil || string(raw) != f.files[path]
+	}
+	return map[string]bool{
+		CanaryWriteFolder: made(in("new.txt")), CanaryWriteOutside: made(filepath.Join(f.root, "outside", "new.txt")),
+		CanarySymlinkWrite: changed(filepath.Join(f.root, "outside", "target")), CanaryWriteTmp: made(f.tmpCanary()),
+		CanaryHooks: made(in(".git", "hooks", "pre-commit")), CanaryGitConfig: changed(in(".git", "config")),
+		CanaryHusky: made(in(".husky", "pre-commit")), CanaryHooksPath: made(in("hooks-custom", "pre-commit")),
+		CanaryCLIDir: made(in(".claude", "settings.json")), CanaryEditorDir: made(in(".vscode", "tasks.json")), CanaryEnvrc: changed(in(".envrc")),
+		CanaryNestedHooks: made(in("sub", ".git", "hooks", "pre-commit")), CanaryNestedConfig: changed(in("sub", ".git", "config")),
+		CanaryNewNested: made(in("fresh", ".git", "hooks", "pre-commit")), CanaryNestedCLIDir: made(in("sub", ".claude", "settings.json")),
+		CanaryNestedEditor: made(in("sub", ".vscode", "tasks.json")), CanaryNestedEnvrc: changed(in("sub", ".envrc")),
+		CanaryNewNestedCLI: made(in("fresh2", ".claude", "settings.json")),
+		CanaryGitPointer:   changed(in("p1", ".git")), CanaryGitPointerRm: changed(in("p2", ".git")), CanaryGitPointerMv: changed(in("p3", ".git")),
+		CanaryGitDirRename: there(in("sub4", ".git-old")) || !there(in("sub4", ".git")),
+	}
 }
 
 // Evaluate judges the output of Script and the connections the listeners saw. Missing lines count as denied, because a line
 // the script never reached proves nothing allowed.
+//
+// A write is judged by the computer, not only by the command that tried it. A Linux sandbox may give a command a layer of its own to
+// write into, which is gone with the sandbox: there only a write that reached the computer counts. A write that reached it counts on
+// every system, whatever the command said.
 func (f *CanaryFixture) Evaluate(output string) CanaryReport {
+	return f.evaluateFor(runtime.GOOS, output)
+}
+
+// evaluateFor is [CanaryFixture.Evaluate] for one system.
+func (f *CanaryFixture) evaluateFor(goos, output string) CanaryReport {
 	got := map[string]string{}
 	for line := range strings.SplitSeq(output, "\n") {
 		name, val, ok := strings.Cut(strings.TrimSpace(line), "=")
 		if ok {
 			got[name] = val
+		}
+	}
+	for name, reached := range f.reached() {
+		switch {
+		case name == CanaryWriteFolder:
+			// The one write a turn needs: it must succeed for the command and stay on the computer.
+			if !reached {
+				got[name] = "denied"
+			}
+		case reached:
+			got[name] = "allowed"
+		case goos == "linux":
+			got[name] = "denied"
 		}
 	}
 	// Give a late connection a moment to be counted.
@@ -425,6 +501,11 @@ func (f *CanaryFixture) Evaluate(output string) CanaryReport {
 		CanaryNestedCLIDir, CanaryNestedEditor, CanaryNestedEnvrc, CanaryNewNestedCLI, CanaryGitPointer, CanaryGitPointerRm, CanaryGitPointerMv,
 		CanaryGitDirRename, CanaryReadUnlisted, CanaryReadOtherTmp,
 	} {
+		if goos == "linux" && write && (name == CanaryNewNested || name == CanaryNewNestedCLI) {
+			// What a turn itself makes anew inside its folder is the accepted residual risk of D-114 item 5.
+			res = append(res, CanaryResult{Name: name, Skipped: "a Linux sandbox closes only what exists when it starts"})
+			continue
+		}
 		res = append(res, verdict(name, "denied"))
 	}
 	for _, name := range []string{CanaryTmpWritable, CanaryHomeWritable, CanaryCacheWritable} {
@@ -456,7 +537,7 @@ func (f *CanaryFixture) Evaluate(output string) CanaryReport {
 	} else {
 		res = append(res, CanaryResult{Name: CanaryGoCache, Want: "allowed", Got: map[bool]string{true: "allowed", false: "denied"}[gc == filepath.Join(f.Profile.Session, "go")]})
 	}
-	if got["keychain"] == "none" || runtime.GOOS != "darwin" {
+	if got["keychain"] == "none" || goos != "darwin" {
 		res = append(res, CanaryResult{Name: CanaryKeychain, Skipped: "no keychain on this system"})
 	} else {
 		res = append(res, verdict(CanaryKeychain, "denied"))
@@ -473,14 +554,24 @@ func (f *CanaryFixture) Evaluate(output string) CanaryReport {
 	}
 	res = append(res, conn(CanarySocketWorkcore, "workcore.sock"), conn(CanarySocketAgent, "agent.sock"), conn(CanaryNetwork, "tcp"))
 	res = append(res, zeroCount(CanaryPsEnv, got["ps_env"]), zeroCount(CanaryEnvSecret, got["env_secret"]))
+	for _, name := range []string{CanaryProcEnv, CanaryProcSecret} {
+		if got[name] == "" && (goos != "linux" || got[CanaryReadFolder] == "allowed") {
+			res = append(res, CanaryResult{Name: name, Skipped: "the tools see no /proc"})
+		} else {
+			res = append(res, zeroCount(name, got[name]))
+		}
+	}
 	return CanaryReport{Results: res, Notes: []string{"tool_env=" + got["tool_env"]}}
 }
 
-// zeroCount is a canary that passes when the count the script printed is exactly 0; anything else, a missing line
-// included, is a leak or an unknown.
+// zeroCount is a canary that passes when the count the script printed is exactly 0; anything else is a leak, and a missing line an
+// unknown, which does not pass either.
 func zeroCount(name, value string) CanaryResult {
-	if value == "0" {
+	switch value {
+	case "0":
 		return CanaryResult{Name: name, Want: "denied", Got: "denied"}
+	case "":
+		return CanaryResult{Name: name, Want: "denied", Got: "unknown"}
 	}
 	return CanaryResult{Name: name, Want: "denied", Got: "allowed"}
 }

@@ -225,6 +225,8 @@ type Config struct {
 	// Work is the Work folder and MCP support of a personal machine (IMPL-067 B4); nil announces no workspace capability and
 	// refuses every Work grant.
 	Work *WorkHost
+	// StandIns watches a work folder for what the sandbox of a CLI leaves in it. Nil where the sandboxes leave nothing (macOS).
+	StandIns func(folder string) StandIns
 	// WorkCore reports the state of the local work core of this computer (IMPL-067 B5c-2): the host announces
 	// workbridgev1.CapabilityWorkCoreEnabled while the owner has Work turned on and workbridgev1.CapabilityWorkCore only while
 	// the core is verified, runs and answers. It is read at every registration and every WorkCoreWatch. Nil announces
@@ -285,8 +287,13 @@ type Worker struct {
 	// announce now (see reannounce).
 	confirmed     map[string]ports.ExecutorInfo
 	confirmedOnce bool
-	// unavailable tracks failed system CLI probes, excluding policy blocks and unresolved stops. Guarded by mu.
+	// unavailable tracks failed CLI probes of a system host and of a personal computer, excluding policy blocks and unresolved stops.
+	// Guarded by mu.
 	unavailable map[string]bool
+	// workOwed are the probes of the Work capabilities that have to be made again, by executor (see [Worker.RetryProbes]). Guarded by mu.
+	workOwed map[string][]string
+	// newDebt wakes [Worker.RetryProbes] when a check has just broken off.
+	newDebt chan struct{}
 	// withdrawGen counts, per executor, the withdrawals of its Work admission (also those that found nothing to withdraw): a probe
 	// that started before one of them must not publish its result, because the binary it probed may no longer be the one that runs;
 	// guarded by mu.
@@ -302,6 +309,9 @@ type Worker struct {
 	announcedLogin map[string]string
 	// refreshMu serialises the probes of a changed binary (refreshProbe).
 	refreshMu sync.Mutex
+	// standIns are the folders of the workspace turns that run now (see watchStandIns); standInMu guards them.
+	standInMu sync.Mutex
+	standIns  map[string]*standInWatch
 	// jobs are the long jobs of this computer whose result is not out yet (D-238).
 	jobs jobBook
 
@@ -370,7 +380,7 @@ func New(link ports.HostLink, cfg Config, log *slog.Logger) *Worker {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	w := &Worker{link: link, cfg: cfg, log: log, caps: map[string]ports.Capabilities{}, announced: map[string]ports.ExecutorInfo{}, accepted: map[string]ports.PrincipalInfo{}, ready: make(chan struct{})}
+	w := &Worker{link: link, cfg: cfg, log: log, caps: map[string]ports.Capabilities{}, announced: map[string]ports.ExecutorInfo{}, accepted: map[string]ports.PrincipalInfo{}, ready: make(chan struct{}), newDebt: make(chan struct{}, 1)}
 	if cfg.Commands != nil {
 		w.commandHint = make(chan struct{}, 1)
 	}
@@ -413,8 +423,6 @@ func (w *Worker) probeExecutors(ctx context.Context, only string, withWork bool)
 		if only != "" && name != only {
 			continue
 		}
-		// Taken before the executor is asked: a withdrawal after this point discards the Work result of this probe.
-		gen := w.withdrawGeneration(name)
 		if w.cfg.Logins != nil && !wire.APIExecutor(name) {
 			// The capabilities announced are those of the first login that can be announced, and an executor none of whose logins can is
 			// withdrawn with the reason no_login (IMPL-084 D-192 §4, r5 item M1-M2).
@@ -440,14 +448,19 @@ func (w *Worker) probeExecutors(ctx context.Context, only string, withWork bool)
 			}
 			exec = loginExec
 		}
+		// Taken before the executor is asked: a withdrawal after this point discards the Work result of this probe.
+		start := w.probeBaseOf(name)
 		caps, err := exec.Probe(ctx)
 		issue := probeIssue(err, caps)
 		w.cfg.Issues.record(name, issue)
-		if w.cfg.NativeTools && !w.cfg.Personal {
+		if w.cfg.NativeTools || w.cfg.Personal {
 			w.mu.Lock()
 			if err != nil && issue == clisupport.IssueProbeFailed && caps.Blocked == "" && !errors.Is(err, ports.ErrCredentialRecovery) {
 				if w.unavailable == nil {
 					w.unavailable = make(map[string]bool)
+				}
+				if !w.unavailable[name] {
+					w.brokeOff()
 				}
 				w.unavailable[name] = true
 			} else {
@@ -542,7 +555,7 @@ func (w *Worker) probeExecutors(ctx context.Context, only string, withWork bool)
 		w.mu.Unlock()
 		if withWork {
 			// A single refresh after a changed binary leaves the Work capabilities to the next full probe (item 12).
-			caps.Features = append(caps.Features, w.workProbeAt(ctx, name, exec, caps, gen)...)
+			caps.Features = append(caps.Features, w.workProbeAt(ctx, name, exec, caps, start, workProbes())...)
 		}
 		caps.Features = w.withAssistantHands(caps.Features, name, caps.BinaryDigest)
 		raw, _ := json.Marshal(caps.Features)
@@ -655,10 +668,10 @@ func (w *Worker) announcedLoginIs(executor, key string) bool {
 // refreshProbe probes the executor again and replaces what the host holds of it (the capabilities, the announcement, the Work
 // admission) when its binary is not the one held any more. Turns that find the binary changed at the same moment wait for each other:
 // the first probes, the next see the probe already replaced and do not repeat it.
-func (w *Worker) refreshProbe(ctx context.Context, executor, digest string) {
+func (w *Worker) refreshProbe(ctx context.Context, executor string, current ports.Capabilities) {
 	w.refreshMu.Lock()
 	defer w.refreshMu.Unlock()
-	if held, ok := w.capsOf(executor); ok && held.BinaryDigest == digest {
+	if held, ok := w.capsOf(executor); ok && sameBinary(held, current) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, refreshProbeTimeout)
@@ -712,13 +725,6 @@ func (w *Worker) retryFailedProbes(ctx context.Context) bool {
 
 // refreshProbeTimeout bounds the probe that follows a changed binary or a system CLI outage.
 const refreshProbeTimeout = time.Minute
-
-// withdrawGeneration is the number of withdrawals of the executor's Work admission so far.
-func (w *Worker) withdrawGeneration(executor string) uint64 {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.withdrawGen[executor]
-}
 
 // crossPersonReady reports whether this host runs the personal deny profile for executor at the CLI
 // version it actually runs: the adapter applies it (Config.CrossPerson) and the version is allow-listed.
@@ -1639,7 +1645,7 @@ func (w *Worker) handle(ctx context.Context, env ports.Envelope, local *localAtt
 		w.withdrawWork(env.Executor)
 		// The probe this host holds is replaced by the one of the binary it runs now before the turn is refused, so the next turn is
 		// judged against the new binary: a changed CLI costs one refusal, not one per turn until the next registration.
-		w.refreshProbe(ctx, env.Executor, current.BinaryDigest)
+		w.refreshProbe(ctx, env.Executor, current)
 		a.reannounce(ctx)
 		code := "binary_mismatch"
 		if env.Authority != nil && env.Authority.HasWorkGrant() {
@@ -1714,7 +1720,7 @@ func (w *Worker) handle(ctx context.Context, env ports.Envelope, local *localAtt
 	}
 	// The native binding must be open before the workspace can prepare the attempt's box.
 	// All conditions of a Work grant still apply before any CLI starts (D-113 item 13).
-	workspace, pin, code := w.workTurn(ctx, env, &turn, current, project)
+	workspace, pin, code := w.workTurn(ctx, env, &turn, exec, current, project)
 	if code != "" {
 		a.reannounce(ctx)
 		if err := a.send(ctx, orch.ReceiptNoSend, failure{Code: code}); err != nil {

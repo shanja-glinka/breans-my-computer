@@ -164,7 +164,7 @@ const (
 	HelpTaskNotHere = "not_here"
 	// HelpTaskWaiting means that enough cards already wait for the owner.
 	HelpTaskWaiting = "waiting"
-	// HelpTaskOutdated means that the program of the computer has to update first.
+	// HelpTaskOutdated means that the program of the computer still checks its CLIs, or has to update first.
 	HelpTaskOutdated = "outdated"
 	// HelpTaskText means that the title or the text is not acceptable.
 	HelpTaskText = "text"

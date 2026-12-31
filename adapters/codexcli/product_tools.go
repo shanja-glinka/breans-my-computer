@@ -85,7 +85,6 @@ func productFilesystem(t ports.Turn) string {
 		":root":            `"deny"`,
 		":minimal":         `"read"`,
 		":workspace_roots": `{"."="read"}`,
-		"/proc":            `"deny"`,
 	}
 	for _, path := range append([]string{t.CredentialHome, t.Home, t.CLIHome, t.Journal}, t.ToolDenyPaths...) {
 		if path != "" {

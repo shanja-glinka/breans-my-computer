@@ -10,11 +10,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/projectjobs"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/standins"
 )
 
 const (
@@ -31,7 +33,8 @@ type fileState struct {
 	at   time.Time
 }
 
-// changes lists what differs from the last commit in the copy, by path; ok is false for a folder without git.
+// changes lists what differs from the last commit in the copy, by path; ok is false for a folder without git. The empty files that a Linux
+// sandbox holds in the copy while a command of a CLI runs are no change of the project.
 func (k *Kit) changes(ctx context.Context, folder string) (map[string]fileState, bool) {
 	list, err := k.git(ctx, folder, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=dirty")
 	if err != nil {
@@ -53,6 +56,9 @@ func (k *Kit) changes(ctx context.Context, folder string) (map[string]fileState,
 		}
 		s := fileState{how: rec[:2]}
 		if info, err := root.Lstat(name); err == nil && !info.IsDir() {
+			if s.how == "??" && runtime.GOOS == "linux" && standins.Is(rec[3:], info) {
+				continue
+			}
 			s.size, s.mode, s.at = info.Size(), info.Mode(), info.ModTime()
 		}
 		out[rec[3:]] = s
@@ -70,7 +76,7 @@ func (k *Kit) treeOf(ctx context.Context, folder string, list map[string]fileSta
 		return ""
 	}
 	defer func() { _ = root.Close() }()
-	if _, err := root.Lstat(".gitmodules"); err == nil {
+	if info, err := root.Lstat(".gitmodules"); err == nil && info.Size() > 0 { // an empty one names no submodule
 		return ""
 	}
 	head, err := k.git(ctx, folder, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
@@ -91,7 +97,7 @@ func (k *Kit) treeOf(ctx context.Context, folder string, list map[string]fileSta
 		if !strings.HasPrefix(path.Base(name), ".env") || strings.HasSuffix(name, "/") {
 			continue
 		}
-		if info, err := root.Lstat(filepath.FromSlash(name)); err == nil {
+		if info, err := root.Lstat(filepath.FromSlash(name)); err == nil && (runtime.GOOS != "linux" || !standins.Is(name, info)) {
 			_, _ = fmt.Fprintf(sum, "%s\x00%d\x00%d\x00", name, info.Size(), info.ModTime().UnixNano())
 		}
 	}

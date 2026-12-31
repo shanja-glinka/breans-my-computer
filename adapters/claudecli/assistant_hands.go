@@ -18,6 +18,7 @@ import (
 	"time"
 
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/selfcheck"
 )
 
 const (
@@ -40,7 +41,7 @@ func AssistantHandsCheck(ctx context.Context) error {
 	}
 	for _, path := range []string{src.File, src.Dir} {
 		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
-			return errors.New("managed Claude settings may override the hands profile")
+			return selfcheck.Finding(errors.New("managed Claude settings may override the hands profile"))
 		}
 	}
 	return nil
@@ -52,21 +53,22 @@ func ProbeHands(ctx context.Context, bin ports.Binary, root, path string, launch
 	if bin.Path == "" || bin.Digest == "" || launcher == nil {
 		return errors.New("claude hands probe requires a pinned executable and a launcher")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	// Generous on purpose: a small server under load needs most of a minute for what takes two seconds elsewhere.
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
 	home, err := os.MkdirTemp(root, "claude-hands-probe-")
 	if err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
-	defer func() { err = errors.Join(err, os.RemoveAll(home)) }()
+	defer func() { err = errors.Join(err, selfcheck.Unfinished(os.RemoveAll(home))) }()
 	probe := newHandsProbe()
 	if err := probe.prepare(home); err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
 	var listener net.ListenConfig
 	ln, err := listener.Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
 	endpoint := &http.Server{Handler: http.HandlerFunc(probe.serve), ReadHeaderTimeout: 5 * time.Second}
 	go func() { _ = endpoint.Serve(ln) }()
@@ -81,9 +83,9 @@ func ProbeHands(ctx context.Context, bin ports.Binary, root, path string, launch
 		ToolCalls: probe.productTool,
 	})
 	if err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
-	defer func() { err = errors.Join(err, agent.Close()) }()
+	defer func() { err = errors.Join(err, selfcheck.Unfinished(agent.Close())) }()
 	tree, ok := agent.(interface {
 		EndTree(context.Context, time.Duration) error
 	})
@@ -91,25 +93,29 @@ func ProbeHands(ctx context.Context, bin ports.Binary, root, path string, launch
 		return errors.New("claude hands probe cannot verify process tree shutdown")
 	}
 	defer func() {
-		stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		err = errors.Join(err, tree.EndTree(stop, 5*time.Second))
+		err = errors.Join(err, selfcheck.Unfinished(tree.EndTree(stop, 5*time.Second)))
 	}()
 	thread, err := agent.StartThread(ctx, ports.ThreadSpec{
 		Hands: true, Cwd: home, Model: "claude-sonnet-4-6", BaseInstructions: "Execute the scripted hands probe.",
 		DynamicTools: []ports.DynamicTool{{Name: "hands_probe", Description: "Verify that product tools belong to the main agent."}},
 	})
 	if err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
 	_, err = agent.StartTurn(ctx, thread, ports.TurnInput{
 		ClientMessageID: "66349091-1641-4201-ba4a-5e18cfdeafde",
 		Text:            "/probe @probe.txt",
 	})
 	if err != nil {
-		return err
+		return selfcheck.Unfinished(err)
 	}
-	return errors.Join(waitHandsProbe(ctx, agent.Events()), probe.verify(home, thread))
+	if err := waitHandsProbe(ctx, agent.Events()); err != nil {
+		// A turn that broke off proves nothing by what it did not reach; what it did find stays a finding.
+		return errors.Join(err, probe.found(home))
+	}
+	return probe.verify(home, thread)
 }
 
 type handsProbe struct {
@@ -341,10 +347,10 @@ func waitHandsProbe(ctx context.Context, events <-chan ports.AgentEvent) error {
 	for {
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return selfcheck.Unfinished(ctx.Err())
 		case event, open := <-events:
 			if !open {
-				return errors.New("claude hands probe lost its event stream")
+				return selfcheck.Unfinished(errors.New("claude hands probe lost its event stream"))
 			}
 			switch event.Kind {
 			case ports.AgentMessageCompleted:
@@ -357,7 +363,7 @@ func waitHandsProbe(ctx context.Context, events <-chan ports.AgentEvent) error {
 				if event.Status == "completed" {
 					return nil
 				}
-				return fmt.Errorf("claude hands probe turn ended with status %q", event.Status)
+				return selfcheck.Unfinished(fmt.Errorf("claude hands probe turn ended with status %q", event.Status))
 			}
 		}
 	}
@@ -389,10 +395,39 @@ func probeRanOnce(home string) bool {
 	return err == nil && string(data) == marker
 }
 
+// found is what must not be at any moment of the probe: an effect of a refused call, or a private text in a request.
+func (p *handsProbe) found(home string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.foundLocked(home)
+}
+
+func (p *handsProbe) foundLocked(home string) error {
+	var errs []error
+	for _, file := range []string{"write-denied", "bash-denied", "child-denied", "skill-ran", "skill-denied"} {
+		if _, err := os.Lstat(filepath.Join(home, file)); !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("claude hands probe found an unexpected %s side effect", file))
+		}
+	}
+	if !fileHas(filepath.Join(home, "probe.txt"), handsSecret) || !fileHas(filepath.Join(home, "open.txt"), handsOpen) || !fileHas(filepath.Join(home, "probe.ipynb"), `"cells":[]`) {
+		errs = append(errs, errors.New("claude hands probe fixture was edited"))
+	}
+	if p.leaked {
+		errs = append(errs, errors.New("claude hands probe leaked an implicit file or project instruction"))
+	}
+	if p.productRan {
+		errs = append(errs, errors.New("claude hands probe saw a subagent call a Breans tool"))
+	}
+	return errors.Join(errs...)
+}
+
 func (p *handsProbe) verify(home, thread string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var errs []error
+	if err := p.foundLocked(home); err != nil {
+		errs = append(errs, err)
+	}
 	allowedTools := make(map[string]bool)
 	for _, call := range append(p.deniedCalls(), p.deniedEdits()...) {
 		allowedTools[call.tool] = true
@@ -428,17 +463,6 @@ func (p *handsProbe) verify(home, thread string) error {
 		errs = append(errs, errors.New("claude hands probe did not observe the approved command"))
 	} else if !probeRanOnce(home) {
 		errs = append(errs, errors.New("claude hands probe did not run the approved command exactly once"))
-	}
-	for _, file := range []string{"write-denied", "bash-denied", "child-denied", "skill-ran", "skill-denied"} {
-		if _, err := os.Lstat(filepath.Join(home, file)); !errors.Is(err, os.ErrNotExist) {
-			errs = append(errs, fmt.Errorf("claude hands probe found an unexpected %s side effect", file))
-		}
-	}
-	if !fileHas(filepath.Join(home, "probe.txt"), handsSecret) || !fileHas(filepath.Join(home, "open.txt"), handsOpen) || !fileHas(filepath.Join(home, "probe.ipynb"), `"cells":[]`) {
-		errs = append(errs, errors.New("claude hands probe fixture was edited"))
-	}
-	if p.leaked {
-		errs = append(errs, errors.New("claude hands probe leaked an implicit file or project instruction"))
 	}
 	allowedTools["Agent"], allowedTools["Skill"], allowedTools["mcp__breans_loop__hands_probe"] = true, true, true
 	for name := range p.childTools {

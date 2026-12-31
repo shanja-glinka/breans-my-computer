@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -16,7 +17,7 @@ import (
 )
 
 // testCLITmp is a run's temporary base as the settings name it.
-const testCLITmp = "/private/tmp/bptest"
+var testCLITmp = filepath.Join(orch.SystemTmp(), "bptest")
 
 // workProfile is a valid folder profile with a real folder and a session area.
 func workProfile(t *testing.T, mode string) orch.WorkspaceProfile {
@@ -233,7 +234,7 @@ func TestWorkSettingsKeepEveryListNonNullAndNeverDenyThePlaceTheSandboxNeeds(t *
 func TestWorkSettingsEnvPutsHomeAndCachesInTheSessionArea(t *testing.T) {
 	t.Parallel()
 	ws := workProfile(t, "write")
-	env := sandboxOf(t, workSettings(ws, nil, testCLITmp))["env"].(map[string]any)
+	env := sandboxOf(t, workSettingsFor("darwin", ws, nil, testCLITmp, nil))["env"].(map[string]any)
 	for name, want := range map[string]string{"HOME": filepath.Join(ws.Session, "home"), "GOCACHE": filepath.Join(ws.Session, "go"), "npm_config_cache": filepath.Join(ws.Session, "npm"), "XDG_CACHE_HOME": filepath.Join(ws.Session, "cache")} {
 		if env[name] != want {
 			t.Errorf("%s = %v, want %s", name, env[name], want)
@@ -274,8 +275,8 @@ func TestRunWorkspaceRunsInTheFolderWithServiceFilesOutsideIt(t *testing.T) {
 	if i := slices.Index(p.Argv, "--tools"); p.Argv[i+1] != "Bash,Read,Glob,Grep,Edit,Write" {
 		t.Fatalf("tools = %q", p.Argv[i+1])
 	}
-	if !slices.Contains(p.Env, "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1") {
-		t.Fatal("the credential scrub is not set")
+	if slices.Contains(p.Env, "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1") != (runtime.GOOS == "darwin") {
+		t.Fatal("the credential scrub belongs to macOS alone: on Linux it opens the owner's home")
 	}
 	tmp := ""
 	for _, kv := range p.Env {

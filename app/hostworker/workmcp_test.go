@@ -70,6 +70,37 @@ func TestListWorkMCPToolsReadsTheRealToolList(t *testing.T) {
 	}
 }
 
+// listed are the MCP capabilities of an executor that holds none yet.
+func (f *workFixture) listed(executor string) []string {
+	out, _ := f.w.mcpCapabilities(context.Background(), executor, workCapState{}, true)
+	return out
+}
+
+// A server that did not answer in time takes no tool from the roles that have it, and is asked again without the folders.
+func TestAListingThatBrokeOffIsOwed(t *testing.T) {
+	t.Parallel()
+	f := newWorkFixture(t)
+	f.w.cfg.Personal, f.w.cfg.Work.MCP = true, []orch.WorkMCP{{Name: "devops", Command: "/bin/s"}}
+	tools, late := []string{"pm2.list"}, error(nil)
+	f.w.cfg.Work.ListTools = func(context.Context, orch.WorkMCP) ([]string, error) { return tools, late }
+	f.w.Probe(t.Context())
+	want := []string{"workspace.read", "workspace.write", "mcp:devops:pm2.list"}
+	if got := f.folderCaps(); !slices.Equal(got, want) || f.w.owesProbes() {
+		t.Fatalf("at the start: %v, owed %t", got, f.w.owesProbes())
+	}
+	late = context.DeadlineExceeded
+	f.w.Probe(t.Context())
+	if got := f.folderCaps(); !slices.Equal(got, want) || !f.w.owesProbes() {
+		t.Fatalf("after a listing that broke off: %v, owed %t", got, f.w.owesProbes())
+	}
+	probes := f.exec.probes.Load()
+	tools, late = []string{"docker.logs"}, nil
+	f.w.retryBrokenOff(t.Context())
+	if got := f.folderCaps(); !slices.Equal(got, []string{"workspace.read", "workspace.write", "mcp:devops:docker.logs"}) || f.w.owesProbes() || f.exec.probes.Load() != probes {
+		t.Fatalf("after the retry: %v, owed %t, folder probes %d", got, f.w.owesProbes(), f.exec.probes.Load()-probes)
+	}
+}
+
 func TestMCPCapabilitiesFollowTheServerAndNeverIncludeAnAction(t *testing.T) {
 	t.Parallel()
 	f := newWorkFixture(t)
@@ -77,7 +108,7 @@ func TestMCPCapabilitiesFollowTheServerAndNeverIncludeAnAction(t *testing.T) {
 	f.w.cfg.Work.ListTools = func(_ context.Context, _ orch.WorkMCP) ([]string, error) {
 		return []string{"pm2.list", "docker.logs", "remediation.execute", "remediation_execute", "ops.exec", "postgres.query", "pm2.restart", "unknown_tool"}, nil
 	}
-	got := f.w.mcpCapabilities(context.Background(), "codex")
+	got := f.listed("codex")
 	want := []string{"mcp:devops:docker.logs", "mcp:devops:pm2.list"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("announced %v, want exactly the catalogue tools the server has: %v", got, want)
@@ -89,12 +120,12 @@ func TestMCPCapabilitiesFollowTheServerAndNeverIncludeAnAction(t *testing.T) {
 	}
 	// A tool in the catalogue that the real server does not have is not announced (the list is the server's, not the config's).
 	f.w.cfg.Work.ListTools = func(context.Context, orch.WorkMCP) ([]string, error) { return []string{"pm2.list"}, nil }
-	if got := f.w.mcpCapabilities(context.Background(), "codex"); !slices.Equal(got, []string{"mcp:devops:pm2.list"}) {
+	if got := f.listed("codex"); !slices.Equal(got, []string{"mcp:devops:pm2.list"}) {
 		t.Fatalf("announced %v", got)
 	}
 	// A server that cannot be listed announces nothing.
 	f.w.cfg.Work.ListTools = func(context.Context, orch.WorkMCP) ([]string, error) { return nil, context.DeadlineExceeded }
-	if got := f.w.mcpCapabilities(context.Background(), "codex"); got != nil {
+	if got := f.listed("codex"); got != nil {
 		t.Fatalf("announced %v", got)
 	}
 }
@@ -181,7 +212,7 @@ func TestToolsThatShareTheCLIsSpellingAreNeverAnnounced(t *testing.T) {
 		// "pm2.list" and "pm2_list" are one name to the CLI; docker.logs has no twin.
 		return []string{"pm2.list", "pm2_list", "docker.logs"}, nil
 	}
-	if got := f.w.mcpCapabilities(context.Background(), "claude"); !slices.Equal(got, []string{"mcp:devops:docker.logs"}) {
+	if got := f.listed("claude"); !slices.Equal(got, []string{"mcp:devops:docker.logs"}) {
 		t.Fatalf("announced %v", got)
 	}
 }

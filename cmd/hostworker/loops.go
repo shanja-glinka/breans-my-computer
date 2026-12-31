@@ -140,7 +140,8 @@ func newAssistantLoops(enabled bool, codexBin, claudeBin string, probes map[stri
 		}
 	}
 	if codexBin != "" {
-		launcher, err := codexappserver.NewLauncher(codexappserver.Config{Sessions: runner})
+		// A small computer copies and starts the CLI for longer than the default ten seconds.
+		launcher, err := codexappserver.NewLauncher(codexappserver.Config{Sessions: runner, HandshakeTimeout: 30 * time.Second})
 		if err != nil {
 			return nil, err
 		}

@@ -113,7 +113,7 @@ func TestHostCodexHandsInstalledCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := probe.prove("codex", bin); err != nil {
+	if err := probe.prove(t.Context(), "codex", bin); err != nil {
 		t.Fatal(err)
 	}
 }

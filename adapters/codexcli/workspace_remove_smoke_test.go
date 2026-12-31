@@ -32,6 +32,7 @@ func TestSmokeCodexWorkspaceRemovalIsWhatTheEnvironmentLayerSays(t *testing.T) {
 	}
 	defer fx.Close()
 	ws := fx.Profile
+	ws.Program = nativeExecutable(bin)
 	argv := []string{bin, "sandbox", "-P", workPermissions, "-C", ws.Folder}
 	for _, s := range workspaceSettings(ws, nil) {
 		argv = append(argv, "-c", s)

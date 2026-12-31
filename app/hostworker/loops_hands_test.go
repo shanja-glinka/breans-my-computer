@@ -6,9 +6,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/shanja-glinka/agent-threads/services/main/internal/domain/providerlogins"
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
 	"github.com/shanja-glinka/agent-threads/services/main/internal/wire/loopv1"
 )
@@ -120,5 +122,77 @@ func TestHandsSteerNeedsProviderDeliveryAfterForeignText(t *testing.T) {
 	s.mu.Unlock()
 	if result := l.nativeCall(t.Context(), srv, call); !result.Allow {
 		t.Fatalf("delivered owner's word did not open the gate: %+v", result)
+	}
+}
+
+// A message that came while the computer proves its native approvals waits for the proof: it asks now and then instead of spinning, and
+// after a while leaves the answer to the ordinary fallback.
+func TestAMessageWaitsForTheHandsProofPatiently(t *testing.T) {
+	t.Parallel()
+	var asked atomic.Int32
+	var ahead atomic.Int64
+	home := t.TempDir()
+	f := newLoopFixtureWith(t, "", 0, nil, func(cfg *AssistantLoopsConfig) {
+		cfg.ComputerHome, cfg.Devices = home, &setAccess{open: []string{"conv-s1"}}
+		cfg.Now = func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) }
+		cfg.HandsServer = func(context.Context, string, string, providerlogins.Login, bool) (ports.AgentServerSpec, func() error, error) {
+			asked.Add(1)
+			return ports.AgentServerSpec{}, nil, ErrHandsChecking
+		}
+	})
+	args := loopArgs("s1", "c1", 1, "d1")
+	args.Manifest = profileManifest("hands", "codex", loopv1.ToolProfileComputer)
+	args.Manifest.Hands = true
+	args.Manifest = freezeManifest(args.Manifest)
+	args.MaxInputBytes, args.ExpiresAt = 1<<16, time.Now().Add(time.Hour)
+	f.send(t, args)
+	eventually(t, "a question about the proof", func() bool { return asked.Load() == 1 })
+	time.Sleep(3 * loopTick)
+	if n := asked.Load(); n != 1 || f.status("c1") != loopv1.StatusQueued {
+		t.Fatalf("within one pause: asked %d times, status %q", n, f.status("c1"))
+	}
+	ahead.Store(int64(handsCheckEvery))
+	eventually(t, "the next question", func() bool { return asked.Load() == 2 })
+	second := args
+	second.Input.CommandID, second.HostCommandID, second.Input.Seq = "c2", "c2", 2
+	f.send(t, second)
+	ahead.Store(int64(handsCheckWait + time.Second))
+	eventually(t, "the fallback", func() bool { return f.reports.last("c1").Reason == loopv1.FallbackHostCapabilityMissing })
+	eventually(t, "the fallback of the message behind it, without a wait of its own", func() bool {
+		return f.reports.last("c2").Reason == loopv1.FallbackHostCapabilityMissing
+	})
+	if n := asked.Load(); n != 4 {
+		t.Fatalf("asked %d times in all", n)
+	}
+}
+
+// A server that does not start is tried again after a pause that grows: each attempt can cost a small computer a copy of the CLI.
+func TestAServerThatDoesNotStartIsNotTriedInALoop(t *testing.T) {
+	t.Parallel()
+	var tried atomic.Int32
+	var ahead atomic.Int64
+	home := t.TempDir()
+	f := newLoopFixtureWith(t, "", 0, nil, func(cfg *AssistantLoopsConfig) {
+		cfg.ComputerHome, cfg.Devices = home, &setAccess{open: []string{"conv-s1"}}
+		cfg.Now = func() time.Time { return time.Now().Add(time.Duration(ahead.Load())) }
+		cfg.HandsServer = func(context.Context, string, string, providerlogins.Login, bool) (ports.AgentServerSpec, func() error, error) {
+			tried.Add(1)
+			return ports.AgentServerSpec{}, nil, errors.New("no sign-in")
+		}
+	})
+	args := loopArgs("s1", "c1", 1, "d1")
+	args.Manifest = profileManifest("hands", "codex", loopv1.ToolProfileComputer)
+	args.Manifest.Hands = true
+	args.Manifest = freezeManifest(args.Manifest)
+	args.MaxInputBytes, args.ExpiresAt = 1<<16, time.Now().Add(time.Hour)
+	f.send(t, args)
+	eventually(t, "the first attempt", func() bool { return tried.Load() == 1 })
+	time.Sleep(loopTick + loopTick/2)
+	if n := tried.Load(); n != 1 {
+		t.Fatalf("%d attempts within the first pause", n)
+	}
+	for i, pause := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 15 * time.Second, 15 * time.Second} {
+		ahead.Add(int64(pause))
+		eventually(t, "the next attempt", func() bool { return tried.Load() == int32(i+2) })
 	}
 }

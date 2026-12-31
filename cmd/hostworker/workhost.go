@@ -19,6 +19,7 @@ import (
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/codexappserver"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/adapters/workapi"
 	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/app/hostworker"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/standins"
 )
 
 // workSocketName is the file name of the work core socket inside its data directory (config.WorkCoreConfig.SocketPath).
@@ -316,6 +317,14 @@ func newWorkHostFrom(settings config.WorkHostConfig, state, workCoreDir, program
 		host.MCP, host.ListTools = servers, hostworker.ListWorkMCPTools
 	}
 	return host
+}
+
+// sandboxStandIns watches a work folder where the sandboxes lay stand-ins into it; those of macOS lay none.
+func sandboxStandIns(goos string) func(folder string) hostworker.StandIns {
+	if goos != "linux" {
+		return nil
+	}
+	return func(folder string) hostworker.StandIns { return standins.Look(folder) }
 }
 
 // toolchainRoots are the directories of developer tools the sandboxed tools of a Work turn may read besides the system minimum.

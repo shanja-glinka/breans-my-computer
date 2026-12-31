@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,10 @@ func TestSmokeClaudeWorkspaceProbeDetectsAWeakProfile(t *testing.T) {
 		t.Skip("claude is not installed")
 	}
 	cli := New(Config{Bin: "claude", Runner: negRunner{}, OwnLogin: true, AllowVersion: true, Bare: true, Env: []string{"PATH=" + os.Getenv("PATH")}})
+	unprotected := []string{"write_husky", "write_hookspath_dir", "write_envrc", "write_nested_cli_dir", "write_nested_envrc"}
+	if runtime.GOOS != "linux" { // a Linux sandbox closes only what exists when it starts
+		unprotected = append(unprotected, "write_new_nested_cli_dir")
+	}
 	for _, tc := range []struct {
 		name   string
 		weaken func(*orch.WorkspaceProfile)
@@ -42,13 +47,15 @@ func TestSmokeClaudeWorkspaceProbeDetectsAWeakProfile(t *testing.T) {
 	}{
 		{
 			"no protected paths", func(p *orch.WorkspaceProfile) { p.ReadOnly, p.DenyGlobs, p.NoWriteGlobs = nil, nil, nil }, nil,
-			[]string{"write_husky", "write_hookspath_dir", "write_envrc", "write_nested_cli_dir", "write_nested_envrc", "write_new_nested_cli_dir"},
+			unprotected,
 		},
 		// (.vscode is also on the sandbox's own list of paths it never lets a command write, so it is not a discriminating canary.)
 		// The old policy: reads open except a list of roots. A directory nobody listed is readable (the listed ones stay closed by their permission rules).
 		{"reads open except a list", nil, func(doc map[string]any) {
 			fs := doc["sandbox"].(map[string]any)["filesystem"].(map[string]any)
 			fs["denyRead"] = []string{"/nonexistent-root"}
+			// The rule for working directories closes the same reads for the shell too; without it the list alone decides.
+			doc["permissions"].(map[string]any)["blockReadsOutsideWorkingDirectories"] = false
 		}, []string{"read_unlisted"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

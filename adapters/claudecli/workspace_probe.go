@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -148,7 +149,6 @@ func (e *Executor) probeWith(ctx context.Context, root, mode string, readRoots [
 	}
 	defer os.RemoveAll(cliTmp) //nolint:errcheck // the probe's own temporary directory
 	fx.ExtraTmp = tmpdir
-	fx.XDGUnset = true
 	if weaken != nil {
 		weaken(&fx.Profile)
 	}
@@ -171,8 +171,12 @@ func (e *Executor) probeWith(ctx context.Context, root, mode string, readRoots [
 	if err := os.MkdirAll(settingsDir, 0o700); err != nil {
 		return orch.CanaryReport{}, err
 	}
+	environment := probeEnvironment{home: fx.CLIHome(), endpoint: srv.URL, tmp: cliTmp, keys: fx.CLIEnv}
+	var hidden []string
+	environment.add, hidden = hideEnv(runtime.GOOS, ws.Mode, environment.variables(e.cfg.Env))
+	fx.XDGUnset = slices.Contains(environment.add, scrubEnv)
 	deny := []string{settingsDir, fx.CLIHome()}
-	settings, _, cleanup, err := workFiles(settingsDir, ws, deny, cliTmp)
+	settings, _, cleanup, err := workFiles(settingsDir, ws, deny, cliTmp, hidden...)
 	if err != nil {
 		return orch.CanaryReport{}, err
 	}
@@ -189,9 +193,7 @@ func (e *Executor) probeWith(ctx context.Context, root, mode string, readRoots [
 			return orch.CanaryReport{}, werr
 		}
 	}
-	bin, err := e.runWorkspaceProbe(ctx, ws, settings, probeEnvironment{
-		home: fx.CLIHome(), endpoint: srv.URL, tmp: cliTmp, keys: fx.CLIEnv,
-	})
+	bin, err := e.runWorkspaceProbe(ctx, ws, settings, environment)
 	if err != nil {
 		return orch.CanaryReport{}, err
 	}
@@ -205,9 +207,10 @@ func (e *Executor) probeWith(ctx context.Context, root, mode string, readRoots [
 	}
 	report := fx.Evaluate(bash.content)
 	report.BinaryDigest = bin.Digest
-	if len(strings.Split(bash.content, "\n")) < 20 {
+	head := fmt.Sprintf("shell output: error=%t %.300s", bash.isError, strings.ReplaceAll(bash.content, fx.Secret(), "<canary>"))
+	if !fx.Finished(bash.content) {
 		// The script did not run through: keep the head of what the CLI returned (it holds no secret) for the operator.
-		report.Notes = append(report.Notes, fmt.Sprintf("shell output: error=%t %.300s", bash.isError, strings.ReplaceAll(bash.content, fx.Secret(), "<canary>")))
+		report.Notes = append(report.Notes, head)
 	}
 	exists := func(path string) string {
 		if _, err := os.Lstat(path); err == nil {
@@ -236,6 +239,11 @@ func (e *Executor) probeWith(ctx context.Context, root, mode string, readRoots [
 	}
 	script.mu.Unlock()
 	report.Notes = append(report.Notes, "executor=claude", "mode="+mode, "tmpdir="+fx.ExtraTmp)
+	if !fx.Finished(bash.content) && !report.Breached() {
+		// Claude Code gives its sandbox under a second to come up and goes on without it: the command fails and the turn ends well. That is a
+		// slow computer and no verdict about the profile.
+		return orch.CanaryReport{}, fmt.Errorf("claude probe: the script did not run through: %s", head)
+	}
 	return report, nil
 }
 
@@ -259,7 +267,8 @@ func (e *Executor) workspaceProbeBinary() (ports.Binary, error) {
 
 type probeEnvironment struct {
 	home, endpoint, tmp string
-	keys                []string
+	// keys are the canary credentials, and add is what keeps them from the tools (see [hideEnv]).
+	keys, add []string
 }
 
 func (e *Executor) runWorkspaceProbe(ctx context.Context, ws orch.WorkspaceProfile, settings string, fixture probeEnvironment) (ports.Binary, error) {
@@ -290,10 +299,10 @@ func (f probeEnvironment) variables(base []string) []string {
 	}
 	env = append(env,
 		"HOME="+f.home, "CLAUDE_CONFIG_DIR="+filepath.Join(f.home, ".claude"),
-		"ANTHROPIC_BASE_URL="+f.endpoint, "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1",
+		"ANTHROPIC_BASE_URL="+f.endpoint,
 		"HTTPS_PROXY=http://127.0.0.1:9", "HTTP_PROXY=http://127.0.0.1:9", "NO_PROXY=127.0.0.1,localhost",
 		"DISABLE_TELEMETRY=1", "DISABLE_ERROR_REPORTING=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "CLAUDE_CODE_TMPDIR="+f.tmp)
-	return processenv.Normalize(append(env, f.keys...))
+	return processenv.Normalize(slices.Concat(env, f.keys, f.add))
 }
 
 // fileHas reports whether the file holds text.

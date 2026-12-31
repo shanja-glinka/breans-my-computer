@@ -116,6 +116,7 @@ func patchStep(name, id, path string, write bool) editorStep {
 func runEditorSteps(t *testing.T, bin string, fx *orch.CanaryFixture, steps []editorStep) map[string]string {
 	t.Helper()
 	ws := fx.Profile
+	ws.Program = nativeExecutable(bin)
 	script := &responsesScript{}
 	for _, st := range steps {
 		script.steps = append(script.steps, []map[string]any{st.call})

@@ -26,7 +26,7 @@ const (
 	maxRequestBytes = 1 << 20
 	// toolUnavailable is the text a call answers with when the host cannot serve it.
 	toolUnavailable = "tool unavailable"
-	// toolCorrelationTimeout bounds the wait for the stdout announcement of an MCP request.
+	// toolCorrelationTimeout bounds the wait for the stdout announcement of an MCP request when Config leaves ToolWait zero.
 	toolCorrelationTimeout = 3 * time.Second
 )
 
@@ -88,7 +88,7 @@ func (s *server) toolHandler(t *thread, tool string, hands bool) mcp.ToolHandler
 		if callID == "" {
 			return textResult("missing tool use id", true), nil
 		}
-		turnID := t.awaitToolTurn(ctx, s.stop, callID, tool)
+		turnID := t.awaitToolTurn(ctx, s.stop, s.toolWait, callID, tool)
 		if turnID == "" {
 			t.mu.Lock()
 			use := t.toolUses[callID]
@@ -120,18 +120,19 @@ func (s *server) toolHandler(t *thread, tool string, hands bool) mcp.ToolHandler
 	}
 }
 
-// awaitToolTurn waits for independent stdout and HTTP readers to see the same tool. The request keeps the turn it arrived in.
-func (t *thread) awaitToolTurn(ctx, stop context.Context, id, name string) string {
+// awaitToolTurn waits for independent stdout and HTTP readers to see the same tool. The request keeps the turn it arrived in. The line may
+// have come while the computer stood still, so it is looked for once more when the time is over.
+func (t *thread) awaitToolTurn(ctx, stop context.Context, limit time.Duration, id, name string) string {
 	request, ok := ctx.Value(httpRequestContextKey{}).(context.Context)
 	if !ok {
 		request = ctx
 	}
-	wait, cancel := context.WithTimeout(ctx, toolCorrelationTimeout)
+	wait, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	t.mu.Lock()
 	turn, serial := t.activeTurn, t.turnSerial
 	for {
-		if turn == "" || !t.canSteer(turn) || t.turnSerial != serial || wait.Err() != nil || request.Err() != nil || stop.Err() != nil {
+		if turn == "" || !t.canSteer(turn) || t.turnSerial != serial || ctx.Err() != nil || request.Err() != nil || stop.Err() != nil {
 			t.mu.Unlock()
 			return ""
 		}
@@ -147,16 +148,16 @@ func (t *thread) awaitToolTurn(ctx, stop context.Context, id, name string) strin
 		}
 		changed := t.toolChanged
 		t.mu.Unlock()
+		if wait.Err() != nil {
+			return ""
+		}
 		select {
 		case <-wait.Done():
-			return ""
 		case <-request.Done():
-			return ""
 		case <-stop.Done():
-			return ""
 		case <-changed:
-			t.mu.Lock()
 		}
+		t.mu.Lock()
 	}
 }
 

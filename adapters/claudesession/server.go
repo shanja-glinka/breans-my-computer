@@ -33,6 +33,7 @@ type server struct {
 	sessions         ports.SessionRunner
 	grace            time.Duration
 	resumeWindow     time.Duration
+	toolWait         time.Duration
 	beforeSpawn      func(context.Context) error
 	beforeHandsSpawn func(context.Context) error
 	ids              coreports.IDGenerator
@@ -92,6 +93,7 @@ func newServer(cfg Config, spec ports.AgentServerSpec, privDir string, ln net.Li
 		sessions:         cfg.Sessions,
 		grace:            cfg.Grace,
 		resumeWindow:     cfg.ResumeWindow,
+		toolWait:         cfg.ToolWait,
 		beforeSpawn:      cfg.BeforeSpawn,
 		beforeHandsSpawn: cfg.BeforeHandsSpawn,
 		ids:              cfg.IDs,

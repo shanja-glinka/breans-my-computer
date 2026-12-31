@@ -61,7 +61,7 @@ const (
 	workCoreMinBackoff     = 2 * time.Second
 	workCoreMaxBackoff     = 5 * time.Minute
 	workCoreStableAfter    = time.Minute
-	workCoreVersionTimeout = 10 * time.Second
+	workCoreVersionTimeout = 30 * time.Second
 	workCoreStopWait       = 10 * time.Second
 	// workCoreReadyEvery is how often a running work core is pinged; workCoreReadyTimeout bounds one ping, and
 	// workCoreReadyFailures pings in a row without a correct answer take the core off.
@@ -296,11 +296,24 @@ func (s *workCoreSupervisor) Run(ctx context.Context) {
 		return
 	}
 	defer func() { _ = unlockFile(lock) }()
-	if err := s.checkVersion(ctx); err != nil {
-		s.Logger.WarnContext(ctx, "work core is not started; Work is off on this computer", slog.String("reason", err.Error()))
-		return
-	}
 	backoff := s.minBackoff()
+	for {
+		err := s.checkVersion(ctx)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, errWorkCoreSilent) {
+			s.Logger.WarnContext(ctx, "work core is not started; Work is off on this computer", slog.String("reason", err.Error()))
+			return
+		}
+		// A computer that stood still for a moment is no reason to leave Work off until the next restart.
+		s.Logger.WarnContext(ctx, "work core did not answer in time; it is asked again", slog.Duration("again_in", backoff))
+		if !s.pause(ctx, backoff) {
+			return
+		}
+		backoff = min(2*backoff, s.maxBackoff())
+	}
+	backoff = s.minBackoff()
 	for ctx.Err() == nil {
 		// The file is checked again right before each start: a work core replaced since the last start never runs.
 		binary, err := s.Verify()
@@ -376,6 +389,9 @@ type versionAnswer struct {
 	Features []string `json:"features,omitempty"`
 }
 
+// errWorkCoreSilent reports a work core that did not name its version in time.
+var errWorkCoreSilent = errors.New("the work core did not answer in time")
+
 // checkVersion asks the work core program for its release and protocol and refuses one that does not belong to this
 // worker: another local protocol than the worker's socket client speaks (workv1.Version), or another release label.
 func (s *workCoreSupervisor) checkVersion(ctx context.Context) error {
@@ -391,6 +407,9 @@ func (s *workCoreSupervisor) checkVersion(ctx context.Context) error {
 	cmd.Stdout = &out
 	cmd.Stderr = s.Output
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return errors.Join(errWorkCoreSilent, err)
+		}
 		return fmt.Errorf("%s version: %w (a work core older than this worker, or a damaged release)", workCoreName, err)
 	}
 	var answer versionAnswer

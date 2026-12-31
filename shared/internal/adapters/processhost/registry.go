@@ -342,7 +342,7 @@ func waitGroupGone(ctx context.Context, pgid int, wait time.Duration) bool {
 // leaderStart returns the start time of process pid as ps prints it, with found false when no such process exists. The
 // time is read with the C locale, so that every read of a record compares the same text.
 func leaderStart(pid int) (start string, found bool, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), stallLimit)
 	defer cancel()
 	var out strings.Builder
 	cmd := exec.CommandContext(ctx, "/bin/ps", "-o", "lstart=", "-p", strconv.Itoa(pid)) //nolint:gosec // fixed program, numeric argument

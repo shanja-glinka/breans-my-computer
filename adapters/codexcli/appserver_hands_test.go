@@ -69,7 +69,7 @@ func TestCodexHandsInstalledCLI(t *testing.T) {
 func TestCodexHandsSettingsGateTerminalInputAndDisableDirectImage(t *testing.T) {
 	settings := AppServerHandsSettings("/my home")
 	for _, want := range []string{
-		`projects."/my home".trust_level="untrusted"`,
+		`projects={"/my home"={trust_level="untrusted"}}`,
 		"features.shell_tool=true",
 		"features.write_stdin_approval=true",
 		"features.unified_exec_tty=false",

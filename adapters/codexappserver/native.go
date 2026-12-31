@@ -15,6 +15,7 @@ import (
 	"time"
 
 	ports "github.com/shanja-glinka/agent-threads/services/main/internal/ports/orchestration"
+	"github.com/shanja-glinka/agent-threads/services/main/mycomputer/platform/selfcheck"
 )
 
 const (
@@ -138,7 +139,7 @@ func (s *server) checkNativeExtensions(ctx context.Context, threadID string) err
 			return err
 		}
 		if result.Data == nil || result.NextCursor != nil {
-			return fmt.Errorf("codex app-server hands requires a complete %s answer", method)
+			return selfcheck.Finding(fmt.Errorf("codex app-server hands requires a complete %s answer", method))
 		}
 		for _, raw := range result.Data {
 			// hooks/list answers with one entry per working directory, also when it has no hooks; a server of its own is an entry of the other list.
@@ -147,7 +148,7 @@ func (s *server) checkNativeExtensions(ctx context.Context, threadID string) err
 				Errors []json.RawMessage  `json:"errors"`
 			}
 			if method != "hooks/list" || json.Unmarshal(raw, &entry) != nil || entry.Hooks == nil || len(*entry.Hooks) != 0 || len(entry.Errors) != 0 {
-				return fmt.Errorf("codex app-server hands requires an empty %s inventory", method)
+				return selfcheck.Finding(fmt.Errorf("codex app-server hands requires an empty %s inventory", method))
 			}
 		}
 	}

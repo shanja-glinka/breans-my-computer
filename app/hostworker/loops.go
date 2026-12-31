@@ -271,6 +271,8 @@ type loopSession struct {
 	handsEnding     string
 	handsEpoch      uint64
 	handsStopReason string
+	// handsSince is since when the messages of the session wait for the proof of native approvals (see waitsForHands).
+	handsSince time.Time
 	// attachmentDirs are used by the session goroutine and removed after the turn.
 	attachmentDirs []string
 	generatedImage []byte
@@ -445,6 +447,9 @@ type loopInput struct {
 	// priorRetired caches an authoritative ordering decision without changing the signed handout or its digest.
 	priorRetired   bool
 	nextPriorCheck time.Time
+	// nextTry holds the input back after an attempt that could not start, and failures counts those (see later).
+	nextTry  time.Time
+	failures int
 	// unsaved marks an input taken while the state could not be written: it is neither given nor reported until it is (review R2-04).
 	unsaved bool
 }
@@ -1199,6 +1204,15 @@ func (s *loopSession) needsPrior(id string) bool {
 	return false
 }
 
+// later holds back an input whose attempt could not start. What failed a moment ago fails again, a released slot wakes this very session, and
+// each attempt can cost a small computer a copy of the CLI. The pause grows to a quarter of a minute; the deadline of the input still holds.
+func (l *AssistantLoops) later(s *loopSession, in *loopInput) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	in.nextTry = l.cfg.Now().Add(min(time.Second<<min(in.failures, 4), 15*time.Second))
+	in.failures++
+}
+
 // giveNext gives the next input of the session to its thread; it reports whether it gave one.
 func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 	s.mu.Lock()
@@ -1225,6 +1239,10 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 	if args.Manifest.Hands && !l.handsAvailable() {
 		s.mu.Unlock()
 		return l.writeFailure(s, in, loopWriteRefused{reason: loopv1.FallbackHostCapabilityMissing})
+	}
+	if now.Before(in.nextTry) {
+		s.mu.Unlock()
+		return false
 	}
 	if !args.ExpiresAt.IsZero() && now.After(args.ExpiresAt) {
 		// The deadline is checked again right before a send, also after a recovery took the given mark back (review F06).
@@ -1283,7 +1301,12 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 	if err == nil {
 		srv, err = l.serverForProfile(ctx, s, args.Manifest.Executor, false, &setup, args.Manifest.Hands)
 	}
-	if errors.Is(err, ErrHandsUnavailable) {
+	if args.Manifest.Hands && l.waitsForHands(s, in, err) {
+		l.liveRelease(s)
+		l.dropSlot(s)
+		return false
+	}
+	if errors.Is(err, ErrHandsUnavailable) || errors.Is(err, ErrHandsChecking) {
 		l.liveRelease(s)
 		l.dropSlot(s)
 		return l.writeFailure(s, in, loopWriteRefused{reason: loopv1.FallbackHostCapabilityMissing})
@@ -1295,6 +1318,7 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 		return true
 	}
 	if err != nil {
+		l.later(s, in)
 		l.liveRelease(s)
 		l.dropSlot(s)
 		l.cfg.Log.WarnContext(ctx, "loop server unavailable", slog.String("session", s.key), slog.Any("error", err))
@@ -1410,6 +1434,7 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 			l.lost(s, args.Input.CommandID, err)
 			return false
 		}
+		l.later(s, in)
 		l.cfg.Log.WarnContext(ctx, "loop thread unavailable", slog.String("session", s.key), slog.Any("error", err))
 		return false
 	}
@@ -1496,6 +1521,7 @@ func (l *AssistantLoops) giveNext(ctx context.Context, s *loopSession) bool {
 		in.Given, in.ThreadID = previousGiven, previousThread
 		in.ForeignContext, s.st.ForeignTurn, s.st.ForeignServiceID = previousContext, previousForeignTurn, previousService
 		s.mu.Unlock()
+		l.later(s, in)
 		l.dropSlot(s)
 		return false
 	}
