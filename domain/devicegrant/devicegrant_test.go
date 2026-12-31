@@ -27,7 +27,7 @@ func newKey(t *testing.T) (*ecdsa.PrivateKey, Key) {
 	return private, key
 }
 
-func sign(t *testing.T, private *ecdsa.PrivateKey, s Statement) string {
+func sign(t *testing.T, private *ecdsa.PrivateKey, s Signed) string {
 	t.Helper()
 	text, err := s.Bytes()
 	if err != nil {
@@ -89,6 +89,33 @@ func TestTheTextAndTheCodeAreTheOnesTheClientsCompute(t *testing.T) {
 	}
 	if key.Code() != "FBFMV-SSQK4" || key.ID() != "698bea63dc44a344663ff1429aea10842df27b6b991ef25866b2c6c02cdcc5be" || !SameCode(" fbfmv ssqk4", key.Code()) {
 		t.Fatalf("the code is %q, the id %q", key.Code(), key.ID())
+	}
+}
+
+// TestTheTextOfADecisionIsTheOneTheClientsCompute fixes the second contract with the shared code of the clients.
+func TestTheTextOfADecisionIsTheOneTheClientsCompute(t *testing.T) {
+	private, key := newKey(t)
+	id := "698bea63dc44a344663ff1429aea10842df27b6b991ef25866b2c6c02cdcc5be"
+	d := Decision{HostID: "host-1", DeviceID: id, Allow: true, Challenge: "0123456789abcdef"}
+	text, err := d.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "breans-device-approval/v1\ncomputer:host-1\naction:approve_device\ndevice:" + id + "\nchallenge:0123456789abcdef"; string(text) != want {
+		t.Fatalf("the text is %q", text)
+	}
+	signature := sign(t, private, d)
+	if !key.Verify(d, signature) {
+		t.Fatal("the decision that was signed does not pass")
+	}
+	d.Allow = false
+	if key.Verify(d, signature) {
+		t.Fatal("an approval passes for a refusal")
+	}
+	for _, bad := range []Decision{{HostID: "host-1", DeviceID: "x", Challenge: d.Challenge}, {HostID: "a\nb", DeviceID: id, Challenge: d.Challenge}, {HostID: "host-1", DeviceID: id, Challenge: "short"}} {
+		if _, err := bad.Bytes(); err == nil {
+			t.Errorf("%+v is signed", bad)
+		}
 	}
 }
 

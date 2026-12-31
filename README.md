@@ -89,12 +89,14 @@ To disconnect completely, revoke the computer in Breans and separately revoke pe
 Connecting the computer to Breans and approving a device are separate decisions. The computer keeps its own list of approved devices.
 
 1. On the device you want to use, request approval in Breans. Keep the device code in view.
-2. At the computer, compare the code on the device with the one in the Mac dialog or the waiting entry in `breans devices`. If you initiated the request and the codes match, choose **Allow** or run `breans devices allow CODE` with that code. On Linux use the terminal.
+2. Answer in one of two places.
+   - **At the computer.** Compare the code on the device with the one in the Mac dialog or the waiting entry in `breans devices`. If you initiated the request and the codes match, choose **Allow** or run `breans devices allow CODE` with that code. On Linux use the terminal. The first device is always approved here.
+   - **On a device you have already approved.** The computer agent writes about the request in its chat. Compare the code under the message with the one on the new device and choose **Allow** or **Decline**. The approved device signs the answer and the computer verifies it, so the server cannot answer for you.
 3. From the approved device, open full access for the computer chat and choose its duration. Approval alone leaves access closed.
 
-If you did not make the request or the codes differ, choose **Don't Allow** or leave the request unanswered. A pending request expires after ten minutes. If the dialog times out, you can still approve a matching request while it appears as waiting. After an explicit refusal the computer blocks another request from that device for ten minutes.
+If you did not make the request or the codes differ, refuse it or leave it unanswered. A pending request expires after ten minutes. If the dialog times out, you can still approve a matching request while it appears as waiting. After an explicit refusal the computer blocks another request from that device for ten minutes.
 
-Close access in the chat to stop the full-access agent session. When time runs out, the terminal disconnects but work already started by the agent can continue. If you lose a device, use `breans devices forget CODE` on the computer to withdraw its approval and close its access.
+Close access in the chat to stop the full-access agent session. When time runs out, the terminal disconnects but work already started by the agent can continue. If you lose a device, use `breans devices forget CODE` on the computer to withdraw its approval and close its access. Devices it approved stay approved: `breans devices` shows who approved each one, so check that you know them all.
 
 ### Personal assistants and the computer agent
 

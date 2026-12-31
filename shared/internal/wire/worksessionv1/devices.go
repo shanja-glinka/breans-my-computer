@@ -28,6 +28,10 @@ const (
 	DevicesClose = "close"
 	// DevicesForget removes an approved device with the accesses it opened; no signature either.
 	DevicesForget = "forget"
+	// DevicesDecisionChallenge gives DeviceID, an approved device, a one-time challenge for one [DevicesDecide]; it opens no access.
+	DevicesDecisionChallenge = "decision_challenge"
+	// DevicesDecide answers for the person by the signature of DeviceID, an approved device: RequestedID gets its place in the list or leaves it.
+	DevicesDecide = "decide"
 )
 
 // States of the device a request names.
@@ -50,6 +54,10 @@ const (
 	DevicesRefusedStore = "list_unavailable"
 	// DevicesRefusedStopping: what ran under the access the person took away in this conversation has not stopped yet.
 	DevicesRefusedStopping = "still_stopping"
+	// DevicesRefusedRequest: the device to decide about waits no more. It was answered elsewhere or its time is over.
+	DevicesRefusedRequest = "request_closed"
+	// DevicesRefusedFull: the list holds no more approved devices.
+	DevicesRefusedFull = "too_many_devices"
 )
 
 // DevicesRequest is one question to the computer about its devices. The computer trusts none of it but the signature.
@@ -64,6 +72,22 @@ type DevicesRequest struct {
 	TTLSeconds     int64  `json:"ttlSeconds,omitempty"`
 	Challenge      string `json:"challenge,omitempty"`
 	Signature      string `json:"signature,omitempty"`
+	// RequestedID is the waiting device a decision is about, and Allow is the answer; both are signed.
+	RequestedID string `json:"requestedId,omitempty"`
+	Allow       bool   `json:"allow,omitempty"`
+}
+
+// WaitingDevice is one device that waits for the person. Whoever decides computes its ID and its code from PublicKey.
+type WaitingDevice struct {
+	ID string `json:"id"`
+	// RequestID names this one asking, for the message about it. A request made before the program knew it has none.
+	RequestID string `json:"requestId,omitempty"`
+	Name      string `json:"name"`
+	PublicKey string `json:"publicKey"`
+	// SecondsLeft is counted by the computer.
+	SecondsLeft int64 `json:"secondsLeft"`
+	// Tell allows one message about the request in the chat of the computer: an approved device can answer, and the hour holds few of them.
+	Tell bool `json:"tell,omitempty"`
 }
 
 // ApprovedDevice is one device the person approved on the computer; the times are the computer's, RFC 3339.
@@ -93,6 +117,13 @@ type DevicesReply struct {
 	Challenge          string           `json:"challenge,omitempty"`
 	Devices            []ApprovedDevice `json:"devices"`
 	Access             []OpenAccess     `json:"access"`
+	// Decides says that this program takes a [DevicesDecide]; an earlier one leaves the answer to the person at the computer.
+	Decides bool `json:"decides,omitempty"`
+	// Pending are the requests the named device may see: its own while it waits, those of the others when it is approved.
+	Pending []WaitingDevice `json:"pending,omitempty"`
+	// Decided is the request this operation answered, as the list held it, and DecidedBy the name of the approved device that answered.
+	Decided   *WaitingDevice `json:"decided,omitempty"`
+	DecidedBy string         `json:"decidedBy,omitempty"`
 }
 
 // Reach of a computer in a [DevicesResponse].

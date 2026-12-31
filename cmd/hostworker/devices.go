@@ -57,7 +57,11 @@ func devicesCommand(book *devicetrust.Book, args []string, stdout, stderr io.Wri
 			say(stdout, "Устройств нет. No devices.")
 		}
 		for _, d := range approved {
-			sayf(stdout, "%s  %s  одобрено / approved %s\n", deviceCode(d.PublicKey), d.Name, d.ApprovedAt.Local().Format("2006-01-02 15:04"))
+			from := ""
+			if d.ApprovedBy != "" {
+				from = ", с / from " + approverName(approved, d.ApprovedBy)
+			}
+			sayf(stdout, "%s  %s  одобрено / approved %s%s\n", deviceCode(d.PublicKey), d.Name, d.ApprovedAt.Local().Format("2006-01-02 15:04"), from)
 		}
 		for _, r := range waiting {
 			sayf(stdout, "%s  %s  ждёт / waiting: breans devices allow %s\n", deviceCode(r.PublicKey), r.Name, deviceCode(r.PublicKey))
@@ -95,6 +99,16 @@ func devicesCommand(book *devicetrust.Book, args []string, stdout, stderr io.Wri
 	}
 	say(stderr, devicesUsage)
 	return 2
+}
+
+// approverName names the approved device that answered for the person; it may be forgotten since.
+func approverName(approved []devicetrust.Device, id string) string {
+	for _, d := range approved {
+		if d.ID == id {
+			return d.Name
+		}
+	}
+	return "другого устройства / another device"
 }
 
 func deviceCode(publicKey string) string {

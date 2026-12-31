@@ -33,6 +33,8 @@ const (
 	refusedFor = 10 * time.Minute
 	// dialogsPerHour bounds the windows that ended without an approval; after them the command in the terminal is left.
 	dialogsPerHour = 3
+	// tellsPerHour bounds the messages about requests in the chat of the computer; a request past it still waits for an answer.
+	tellsPerHour = 5
 	// dialogFor is how long one window stays open.
 	dialogFor = 5 * time.Minute
 	// challengeFor is how long a one-time challenge can be signed.
@@ -63,6 +65,8 @@ type Device struct {
 	PublicKey  string    `json:"publicKey"`
 	ApprovedAt time.Time `json:"approvedAt"`
 	LastUsedAt time.Time `json:"lastUsedAt,omitzero"`
+	// ApprovedBy is the device whose signature approved this one; empty when the person did it at the computer.
+	ApprovedBy string `json:"approvedBy,omitempty"`
 }
 
 // Request is one device that waits for the person.
@@ -71,6 +75,10 @@ type Request struct {
 	Name      string    `json:"name"`
 	PublicKey string    `json:"publicKey"`
 	Until     time.Time `json:"until"`
+	// Ref names this one asking: the message about it is written once, and a later request of the same device is another one.
+	Ref string `json:"ref,omitempty"`
+	// Tell allows that message.
+	Tell bool `json:"tell,omitempty"`
 }
 
 type access struct {
@@ -128,7 +136,10 @@ type Book struct {
 	challenges map[string]challenge
 	refused    map[string]time.Time
 	dialogs    []time.Time
+	tells      []time.Time
 	asking     string
+	// closeWindow ends the window about asking when the person answers elsewhere.
+	closeWindow context.CancelFunc
 }
 
 // New returns the book of the state directory cfg.Dir.
@@ -281,7 +292,7 @@ func (b *Book) AllowCode(code string) (Device, error) {
 		for _, r := range s.Pending {
 			if key, err := devicegrant.ParseKey(r.PublicKey); err == nil && devicegrant.SameCode(code, key.Code()) {
 				var err error
-				out, err = approve(s, r, now)
+				out, err = approve(s, r, "", now)
 				return err
 			}
 		}
@@ -290,8 +301,8 @@ func (b *Book) AllowCode(code string) (Device, error) {
 	return out, err
 }
 
-// approve moves a request into the approved devices.
-func approve(s *state, r Request, now time.Time) (Device, error) {
+// approve moves a request into the approved devices; by is the device that answered, empty at the computer.
+func approve(s *state, r Request, by string, now time.Time) (Device, error) {
 	s.Pending = slices.DeleteFunc(s.Pending, func(p Request) bool { return p.ID == r.ID })
 	if i := slices.IndexFunc(s.Devices, func(d Device) bool { return d.ID == r.ID }); i >= 0 {
 		return s.Devices[i], nil
@@ -299,7 +310,7 @@ func approve(s *state, r Request, now time.Time) (Device, error) {
 	if len(s.Devices) >= maxDevices {
 		return Device{}, errFull
 	}
-	d := Device{ID: r.ID, Name: r.Name, PublicKey: r.PublicKey, ApprovedAt: now.UTC().Truncate(time.Second)}
+	d := Device{ID: r.ID, Name: r.Name, PublicKey: r.PublicKey, ApprovedAt: now.UTC().Truncate(time.Second), ApprovedBy: by}
 	s.Devices = append(s.Devices, d)
 	return d, nil
 }
@@ -322,12 +333,18 @@ func (b *Book) Forget(id string) error {
 // Handle answers one request that came through the server.
 func (b *Book) Handle(ctx context.Context, in ws1.DevicesRequest) ws1.DevicesReply {
 	refusal, made := "", ""
+	var decided *ws1.WaitingDevice
+	by := ""
 	switch in.Op {
 	case ws1.DevicesStatus:
 	case ws1.DevicesApprove:
 		in.DeviceID, refusal = b.ask(ctx, in)
 	case ws1.DevicesChallenge:
 		made, refusal = b.challenge(in.DeviceID, ws1.DevicesChallenge)
+	case ws1.DevicesDecisionChallenge:
+		made, refusal = b.challenge(in.DeviceID, ws1.DevicesDecisionChallenge)
+	case ws1.DevicesDecide:
+		decided, by, refusal = b.decide(in)
 	case ws1.DevicesOpen:
 		refusal = b.open(in)
 	case ws1.DevicesClose:
@@ -345,7 +362,7 @@ func (b *Book) Handle(ctx context.Context, in ws1.DevicesRequest) ws1.DevicesRep
 		refusal = ws1.DevicesRefusedInvalid
 	}
 	out := b.view(in.DeviceID)
-	out.Challenge = made
+	out.Challenge, out.Decided, out.DecidedBy = made, decided, by
 	if refusal != "" {
 		out.Refusal = refusal
 	}
@@ -361,7 +378,7 @@ func stored(err error) string {
 
 // view is the answer without an operation: the list, the open accesses and the state of the device id.
 func (b *Book) view(id string) ws1.DevicesReply {
-	out := ws1.DevicesReply{Device: ws1.DeviceUnknown, Devices: []ws1.ApprovedDevice{}, Access: []ws1.OpenAccess{}}
+	out := ws1.DevicesReply{Device: ws1.DeviceUnknown, Devices: []ws1.ApprovedDevice{}, Access: []ws1.OpenAccess{}, Decides: true}
 	s, err := b.read()
 	if err != nil {
 		out.Refusal = ws1.DevicesRefusedStore
@@ -383,10 +400,15 @@ func (b *Book) view(id string) ws1.DevicesReply {
 			out.Access = append(out.Access, ws1.OpenAccess{ConversationID: a.ConversationID, DeviceID: a.DeviceID, SecondsLeft: int64(a.Until.Sub(now) / time.Second)})
 		}
 	}
-	if out.Device == ws1.DeviceApproved {
-		out.OtherDevicePending = slices.ContainsFunc(s.Pending, func(r Request) bool {
-			return r.ID != id && now.Before(r.Until)
-		})
+	// An approved device sees what waits for an answer, and the one that waits only its own request.
+	approved := out.Device == ws1.DeviceApproved
+	for _, r := range s.Pending {
+		if now.Before(r.Until) && approved != (r.ID == id) {
+			out.Pending = append(out.Pending, waiting(r, now))
+		}
+	}
+	if approved {
+		out.OtherDevicePending = len(out.Pending) > 0
 		return out
 	}
 	if id == "" {
@@ -418,7 +440,7 @@ func (b *Book) ask(ctx context.Context, in ws1.DevicesRequest) (id, refusal stri
 	if refused {
 		return id, ""
 	}
-	request := Request{ID: id, Name: devicegrant.CleanName(in.Name), PublicKey: key.String(), Until: now.Add(pendingFor).UTC()}
+	request := Request{ID: id, Name: devicegrant.CleanName(in.Name), PublicKey: key.String(), Until: now.Add(pendingFor).UTC(), Ref: rand.Text()}
 	fresh := false
 	err = b.change(func(s *state, _ time.Time) error {
 		if slices.ContainsFunc(s.Devices, func(d Device) bool { return d.ID == id }) || slices.ContainsFunc(s.Pending, func(r Request) bool { return r.ID == id }) {
@@ -427,6 +449,8 @@ func (b *Book) ask(ctx context.Context, in ws1.DevicesRequest) (id, refusal stri
 		if len(s.Pending) >= maxPending {
 			return errFull
 		}
+		// Without an approved device nobody could answer in the chat.
+		request.Tell = len(s.Devices) > 0 && b.mayTell(now)
 		s.Pending, fresh = append(s.Pending, request), true
 		return nil
 	})
@@ -435,11 +459,15 @@ func (b *Book) ask(ctx context.Context, in ws1.DevicesRequest) (id, refusal stri
 		return id, ws1.DevicesRefusedLimit
 	case err != nil:
 		return id, ws1.DevicesRefusedStore
-	case !fresh || b.cfg.Dialog == nil || !b.mayAsk(id, now):
+	case !fresh || b.cfg.Dialog == nil:
 		return id, ""
 	}
-	// The window outlives the request that opened it and ends with its own time.
+	// The window outlives the request that opened it and ends with its own time, or with an answer given elsewhere.
 	window, cancel := context.WithTimeout(context.WithoutCancel(ctx), dialogFor)
+	if !b.mayAsk(id, now, cancel) {
+		cancel()
+		return id, ""
+	}
 	go func() {
 		defer cancel()
 		b.window(window, request, key.Code())
@@ -447,46 +475,46 @@ func (b *Book) ask(ctx context.Context, in ws1.DevicesRequest) (id, refusal stri
 	return id, ""
 }
 
-// mayAsk takes the one window and its place in the hourly bound.
-func (b *Book) mayAsk(id string, now time.Time) bool {
+// mayTell takes a place in the hourly bound of the messages.
+func (b *Book) mayTell(now time.Time) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.tells = slices.DeleteFunc(b.tells, func(at time.Time) bool { return now.Sub(at) >= time.Hour })
+	if len(b.tells) >= tellsPerHour {
+		return false
+	}
+	b.tells = append(b.tells, now)
+	return true
+}
+
+// mayAsk takes the one window and its place in the hourly bound; closeWindow ends that window.
+func (b *Book) mayAsk(id string, now time.Time, closeWindow context.CancelFunc) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.dialogs = slices.DeleteFunc(b.dialogs, func(at time.Time) bool { return now.Sub(at) >= time.Hour })
 	if b.asking != "" || len(b.dialogs) >= dialogsPerHour {
 		return false
 	}
-	b.asking, b.dialogs = id, append(b.dialogs, now)
+	b.asking, b.dialogs, b.closeWindow = id, append(b.dialogs, now), closeWindow
 	return true
 }
 
 func (b *Book) window(ctx context.Context, r Request, code string) {
 	allowed, err := b.cfg.Dialog.Ask(ctx, r.Name, code)
-	switch {
-	case err != nil:
-		// Nobody answered, or this computer shows no windows: the request still waits for the command in the terminal.
+	if err != nil {
+		// Nobody answered here, or this computer shows no windows: the request still waits for an approved device or the command in the terminal.
 		b.cfg.Log.InfoContext(ctx, "the window about a new device ended without an answer", slog.Any("error", err))
-	case allowed:
-		err = b.change(func(s *state, now time.Time) error { _, err := approve(s, r, now); return err })
-		if err != nil {
-			b.cfg.Log.WarnContext(ctx, "an approved device is not saved", slog.Any("error", err))
-		}
-	default:
-		err = b.change(func(s *state, _ time.Time) error {
-			s.Pending = slices.DeleteFunc(s.Pending, func(p Request) bool { return p.ID == r.ID })
-			return nil
-		})
-		if err != nil {
-			b.cfg.Log.WarnContext(ctx, "a refused device is not saved", slog.Any("error", err))
-		}
+	} else if err = b.change(func(s *state, now time.Time) error { return answer(s, r.ID, "", allowed, now) }); errors.Is(err, ErrNotFound) {
+		b.cfg.Log.InfoContext(ctx, "a new device was answered elsewhere before its window")
+	} else if err != nil {
+		b.cfg.Log.WarnContext(ctx, "the answer about a new device is not saved", slog.Any("error", err))
 	}
+	// The place of the window is free only now: the same device asked again before its answer was saved would open another one.
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.asking = ""
-	if err == nil && allowed {
-		b.dialogs = nil
-	}
-	if err == nil && !allowed {
-		b.refused[r.ID] = b.cfg.Now().Add(refusedFor)
+	b.asking, b.closeWindow = "", nil
+	if err == nil {
+		b.remember(r.ID, allowed)
 	}
 }
 

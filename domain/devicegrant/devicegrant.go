@@ -147,8 +147,35 @@ func (s Statement) Bytes() ([]byte, error) {
 	}, "\n")), nil
 }
 
+// Decision is what an approved device signs to answer for the person about a device that waits (D-279): this computer, the answer, the key
+// it is about and a one-time challenge. Its first line differs from the one of an access, so neither signature is good for the other.
+type Decision struct {
+	HostID string
+	// DeviceID is the ID of the key that waits.
+	DeviceID  string
+	Allow     bool
+	Challenge string
+}
+
+// Bytes is the exact text that is signed.
+func (d Decision) Bytes() ([]byte, error) {
+	if !idPattern.MatchString(d.HostID) || !ValidID(d.DeviceID) || !challengePattern.MatchString(d.Challenge) {
+		return nil, ErrInvalid
+	}
+	action := "refuse_device"
+	if d.Allow {
+		action = "approve_device"
+	}
+	return []byte(strings.Join([]string{
+		"breans-device-approval/v1", "computer:" + d.HostID, "action:" + action, "device:" + d.DeviceID, "challenge:" + d.Challenge,
+	}, "\n")), nil
+}
+
+// Signed is a text a device signs.
+type Signed interface{ Bytes() ([]byte, error) }
+
 // Verify reports whether signature, the base64url text of r and s, is the signature of k over s.
-func (k Key) Verify(s Statement, signature string) bool {
+func (k Key) Verify(s Signed, signature string) bool {
 	text, err := s.Bytes()
 	if err != nil || k.public == nil {
 		return false
