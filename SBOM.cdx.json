@@ -878,12 +878,12 @@
       "version": "v0.5.4"
     },
     {
-      "bom-ref": "pkg:golang/github.com/shanja-glinka/breans-speech@v0.1.0",
+      "bom-ref": "pkg:golang/github.com/shanja-glinka/breans-speech@v0.2.0",
       "name": "github.com/shanja-glinka/breans-speech",
       "properties": [
         {
           "name": "breans:go_zip_sum",
-          "value": "h1:4uRkouUldqJBjmqrXJftMzOcggwRjStnygbjqJPixKY="
+          "value": "h1:vhq1ZzttgjqDvX2VeFYMl2wwxaJW0jJ76lrvMqFi6V4="
         },
         {
           "name": "breans:go_mod_sum",
@@ -898,9 +898,9 @@
           "value": "copied"
         }
       ],
-      "purl": "pkg:golang/github.com/shanja-glinka/breans-speech@v0.1.0",
+      "purl": "pkg:golang/github.com/shanja-glinka/breans-speech@v0.2.0",
       "type": "library",
-      "version": "v0.1.0"
+      "version": "v0.2.0"
     },
     {
       "bom-ref": "pkg:golang/github.com/tetratelabs/wazero@v1.11.0",
